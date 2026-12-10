@@ -68,6 +68,29 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
         const body: Body<"POST /runs/:runId/tools/:tool"> = await readJson(req);
         return send(res, 200, await engine.callTool(parts[1]!, parts[3]!, body));
       }
+      // POST /runs/:runId/approvals
+      if (method === "POST" && parts[0] === "runs" && parts[2] === "approvals" && parts.length === 3) {
+        const body: Body<"POST /runs/:runId/approvals"> = await readJson(req);
+        return send(res, 200, await engine.requestApproval(parts[1]!, body));
+      }
+      // GET /approvals?target=
+      if (method === "GET" && path === "/approvals") {
+        const [target] = targets(url);
+        return send(res, 200, await engine.approvals(target!));
+      }
+      // GET /approvals/:id?wait=
+      if (method === "GET" && parts[0] === "approvals" && parts.length === 2) {
+        const abort = new AbortController();
+        res.on("close", () => abort.abort());
+        const wait = Number(url.searchParams.get("wait") ?? 0);
+        if (!Number.isFinite(wait) || wait < 0) throw new EngineError(400, `wait must be milliseconds, e.g. ?wait=30000 (max 60000).`);
+        return send(res, 200, await engine.approval(parts[1]!, wait, abort.signal));
+      }
+      // POST /approvals/:id/answer
+      if (method === "POST" && parts[0] === "approvals" && parts[2] === "answer" && parts.length === 3) {
+        const body: Body<"POST /approvals/:approvalId/answer"> = await readJson(req);
+        return send(res, 200, await engine.answer(parts[1]!, body));
+      }
       // POST /runs/:runId/cancel
       if (method === "POST" && parts[0] === "runs" && parts[2] === "cancel" && parts.length === 3) {
         const body: Body<"POST /runs/:runId/cancel"> = await readJson(req);

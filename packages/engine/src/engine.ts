@@ -6,10 +6,13 @@
 import { randomUUID } from "node:crypto";
 import {
   StaleError,
+  requestApprovalInput,
   toolsFor,
   validateRegistry,
   type ActionDefinition,
   type Actor,
+  type ApprovalAnswer,
+  type ApprovalRequest,
   type ArtifactRef,
   type ContextPackage,
   type EventInput,
@@ -60,6 +63,17 @@ export interface Engine {
   runs(target: ArtifactRef): Promise<RunView[]>;
   run(runId: string): Promise<{ run: RunView; detail: RunDetailEntry[] }>;
   cancel(runId: string, by: Principal): Promise<Run>;
+  /** A harness adapter's native approval hook: create a request for a running run. */
+  requestApproval(runId: string, body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string }): Promise<ApprovalRequest>;
+  /**
+   * Read a request; with `waitMs`, long-poll (max 60 s) until it is answered or
+   * expired. A long-poll that returns an answer marks it consumed by the run
+   * that asked, so it starts no continuation run.
+   */
+  approval(approvalId: string, waitMs?: number, signal?: AbortSignal): Promise<ApprovalRequest>;
+  approvals(target: ArtifactRef): Promise<ApprovalRequest[]>;
+  /** Record a human's answer. A run that already ended `needs_input` gets a continuation run. */
+  answer(approvalId: string, answer: ApprovalAnswer): Promise<ApprovalRequest>;
   /** Queues a new run of the same interaction for the same trigger event (used by `npm run replay`). */
   replay(runId: string): Promise<Run>;
   /** Live events for the given artifacts (matching `artifact` or `meta.target`). Returns unsubscribe. */
@@ -68,9 +82,12 @@ export interface Engine {
 
 const ARTIFACT_RE = /^[a-z][a-z0-9_-]*(:[^:\s]+)+$/i;
 const TERMINAL = new Set(["done", "failed", "cancelled", "needs_input"]);
+const ACTIVE = new Set(["running", "awaiting_approval"]);
+const MAX_WAIT_MS = 60_000;
 
 const progressInput = z.object({ message: z.string().min(1).max(140) });
 const finishInput = z.object({ outcome: z.enum(["done", "needs_input", "failed"]), summary: z.string() });
+const harnessApprovalInput = requestApprovalInput.extend({ expiresAt: z.iso.datetime().optional() });
 
 /** `comment:c_1` -> `comment`; `slack:thread:C1.2` -> `slack:thread`. */
 export function artifactType(ref: string): string {
@@ -226,13 +243,24 @@ export function createEngine(options: EngineOptions): Engine {
         return null;
       }
     }
-    return {
+    const pkg: ContextPackage = {
       run: { id: run.id, interaction: run.interaction },
       onBehalfOf,
       context,
       instructions: interaction.instructions,
       tools: toolsFor(interaction),
     };
+    if (run.continues) {
+      const previous = await storage.run(run.continues.run);
+      const approval = await storage.approval(run.continues.approval);
+      if (previous && approval) {
+        pkg.continuation = {
+          previousRun: { id: previous.id, ...(previous.summary ? { summary: previous.summary } : {}) },
+          approval,
+        };
+      }
+    }
+    return pkg;
   }
 
   async function claim(body: { harness: string; interactions?: string[] }, signal?: AbortSignal) {
@@ -344,7 +372,7 @@ export function createEngine(options: EngineOptions): Engine {
     const scope = `run:${runId}`;
     const seen = (await storage.idempotent(scope, body.idempotencyKey)) as ToolResult | undefined;
     if (seen) return seen;
-    if (run.status !== "running") {
+    if (!ACTIVE.has(run.status)) {
       return { status: "error", message: `Run ${runId} is ${run.status} and accepts no more tool calls. Stop working on it.` };
     }
     const interaction = interactionOf(run);
@@ -377,8 +405,21 @@ export function createEngine(options: EngineOptions): Engine {
       if (!parsed.success) {
         result = { status: "error", message: `Invalid input for finish: ${zodMessage(parsed.error)}. Send { outcome: "done" | "needs_input" | "failed", summary }.` };
       } else {
-        await setRunStatus(run, { status: parsed.data.outcome, summary: parsed.data.summary }, run.actor);
+        const finished = await setRunStatus(run, { status: parsed.data.outcome, summary: parsed.data.summary }, run.actor);
         result = { status: "executed", output: { status: parsed.data.outcome } };
+        // An answer that arrived before the run ended was never seen by the agent: continue now.
+        if (parsed.data.outcome === "needs_input") {
+          const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").at(-1);
+          if (answered) await startContinuation(finished, answered);
+        }
+      }
+    } else if (tool === "request_approval") {
+      const parsed = requestApprovalInput.safeParse(body.input);
+      if (!parsed.success) {
+        result = { status: "error", message: `Invalid input for request_approval: ${zodMessage(parsed.error)}. Send { question, options?: [at least 2], target?: "type:id" }.` };
+      } else {
+        const approval = await createApproval(run, parsed.data, "tool");
+        result = { status: "executed", output: { approvalId: approval.id } };
       }
     } else {
       const action = interaction.actions.find((a) => a.name === tool);
@@ -482,10 +523,175 @@ export function createEngine(options: EngineOptions): Engine {
     return run;
   }
 
+  // --- approval requests ----------------------------------------------------
+  const approvalWaiters = new Map<string, Set<() => void>>();
+  const wakeApproval = (approvalId: string) => approvalWaiters.get(approvalId)?.forEach((w) => w());
+
+  async function createApproval(
+    run: Run,
+    input: { question: string; options?: string[] | undefined; target?: string | undefined; expiresAt?: string | undefined },
+    source: ApprovalRequest["source"],
+  ): Promise<ApprovalRequest> {
+    if (!ACTIVE.has(run.status)) {
+      throw new EngineError(409, `Run ${run.id} is ${run.status}; only a running run can ask for approval. Ask from the run that is doing the work.`);
+    }
+    const approval: ApprovalRequest = {
+      id: id("a"),
+      run: run.id,
+      question: input.question,
+      target: (input.target as ArtifactRef | undefined) ?? run.about,
+      source,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+      ...(input.options ? { options: input.options } : {}),
+      ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt).toISOString() } : {}),
+    };
+    await storage.insertApproval(approval);
+    await emit({
+      artifact: `approval:${approval.id}`,
+      change: "created",
+      actor: run.actor,
+      cause: { run: run.id },
+      meta: { target: approval.target!, status: "pending", source },
+    });
+    if (run.status === "running") await setRunStatus(run, { status: "awaiting_approval" }, run.actor);
+    return approval;
+  }
+
+  async function startContinuation(previous: Run, approval: ApprovalRequest): Promise<Run | undefined> {
+    const runId = id("r");
+    if (!(await storage.consumeApproval(approval.id, runId))) return undefined;
+    interactionOf(previous);
+    const run: Run = {
+      id: runId,
+      interaction: previous.interaction,
+      status: "queued",
+      about: previous.about,
+      trigger: previous.trigger,
+      actor: previous.actor,
+      createdAt: new Date().toISOString(),
+      continues: { run: previous.id, approval: approval.id },
+    };
+    await storage.insertRun(run);
+    await emit({
+      artifact: `run:${run.id}`,
+      change: "created",
+      actor: run.actor,
+      cause: { run: previous.id },
+      meta: { target: run.about, status: "queued", interaction: run.interaction, approval: approval.id },
+    });
+    wakeClaimers();
+    return run;
+  }
+
+  async function expireDue(): Promise<void> {
+    for (const due of await storage.dueApprovals(new Date().toISOString())) {
+      const expired = await storage.settleApproval(due.id, "expired");
+      if (!expired) continue;
+      await emit({
+        artifact: `approval:${due.id}`,
+        change: "expired",
+        actor: { kind: "system", id: "engine" },
+        cause: { run: due.run },
+        meta: { target: due.target!, status: "expired" },
+      });
+      wakeApproval(due.id);
+    }
+  }
+  const sweeper = setInterval(() => void expireDue().catch(() => undefined), 1000);
+  sweeper.unref?.();
+
+  async function requireApproval(approvalId: string): Promise<ApprovalRequest> {
+    const approval = await storage.approval(approvalId);
+    if (!approval) throw new EngineError(404, `Approval ${approvalId} does not exist. Use an id from GET /approvals?target=… or from request_approval's output.`);
+    return approval;
+  }
+
+  async function requestApproval(runId: string, body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string }) {
+    const parsed = harnessApprovalInput.safeParse(body);
+    if (!parsed.success) {
+      throw new EngineError(400, `Invalid approval request: ${zodMessage(parsed.error)}. Send { question, options?: [at least 2], target?: "type:id", expiresAt?: ISO time }.`);
+    }
+    return createApproval(await requireRun(runId), parsed.data, "harness");
+  }
+
+  async function approval(approvalId: string, waitMs = 0, signal?: AbortSignal): Promise<ApprovalRequest> {
+    await expireDue();
+    let current = await requireApproval(approvalId);
+    if (current.status === "pending" && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        let set = approvalWaiters.get(approvalId);
+        if (!set) approvalWaiters.set(approvalId, (set = new Set()));
+        const done = () => {
+          clearTimeout(timer);
+          set!.delete(done);
+          if (!set!.size) approvalWaiters.delete(approvalId);
+          signal?.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, Math.min(waitMs, MAX_WAIT_MS));
+        set.add(done);
+        signal?.addEventListener("abort", done);
+      });
+      current = await requireApproval(approvalId);
+    }
+    // Delivered to the harness that is waiting: the asking run consumes it.
+    if (waitMs > 0 && current.status === "answered" && !signal?.aborted) await storage.consumeApproval(current.id, current.run);
+    return current;
+  }
+
+  async function answer(approvalId: string, body: ApprovalAnswer): Promise<ApprovalRequest> {
+    if (!body?.by?.id) throw new EngineError(400, `by is required: the principal answering, e.g. { kind: "human", id: "u_1" }.`);
+    await expireDue();
+    const request = await requireApproval(approvalId);
+    if (request.status !== "pending") {
+      throw new EngineError(409, `Approval ${approvalId} is ${request.status} and cannot be answered. Reload approvals; ask the agent again if it expired.`);
+    }
+    if (request.options) {
+      if (!body.choice || !request.options.includes(body.choice)) {
+        throw new EngineError(400, `Answer with choice set to one of: ${request.options.map((o) => JSON.stringify(o)).join(", ")}.`);
+      }
+    } else if (!body.text?.trim()) {
+      throw new EngineError(400, `This request has no options; answer with { text: "…" }.`);
+    }
+    const answerValue: ApprovalAnswer = {
+      by: { ...body.by },
+      ...(body.choice ? { choice: body.choice } : {}),
+      ...(body.text ? { text: body.text } : {}),
+    };
+    const answered = await storage.settleApproval(approvalId, "answered", answerValue);
+    if (!answered) throw new EngineError(409, `Approval ${approvalId} was settled by someone else just now. Reload approvals.`);
+    await emit({
+      artifact: `approval:${approvalId}`,
+      change: "answered",
+      actor: { ...body.by },
+      cause: { run: request.run },
+      meta: { target: request.target!, status: "answered" },
+    });
+    wakeApproval(approvalId);
+
+    const run = await storage.run(request.run);
+    if (run?.status === "needs_input") {
+      await startContinuation(run, answered);
+    } else if (run?.status === "awaiting_approval") {
+      const stillPending = (await storage.approvalsOfRun(run.id)).some((a) => a.status === "pending");
+      if (!stillPending) await setRunStatus(run, { status: "running" }, { ...body.by });
+    }
+    return answered;
+  }
+
   return {
     storage,
     interactions,
     replay,
+    requestApproval,
+    approval,
+    approvals: async (target) => {
+      assertArtifact(target, "target");
+      await expireDue();
+      return storage.approvalsFor(target);
+    },
+    answer,
     record,
     claim,
     callTool,

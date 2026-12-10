@@ -7,8 +7,19 @@ import type { Model } from "@mariozechner/pi-ai";
 import type { ContextPackage, ToolSpec } from "@agentos/core";
 import { describeResult, systemPrompt, type AgentosClient } from "./index.js";
 
-/** Converts engine tool specs to Pi tools that call back into the engine. */
-export function toPiTools(pkg: ContextPackage, client: AgentosClient, onFinish?: () => void): AgentTool[] {
+/**
+ * Converts engine tool specs to Pi tools that call back into the engine.
+ *
+ * Approvals: Pi has no native "ask the user" hook (its beforeToolCall can only
+ * block a call), so the engine's built-in `request_approval` tool is exposed as
+ * the fallback. We never set beforeToolCall: engine policy already governs
+ * every agentos tool, without blocking, so there is no second approval prompt.
+ */
+export function toPiTools(
+  pkg: ContextPackage,
+  client: AgentosClient,
+  hooks: { onFinish?: () => void; onApprovalRequested?: () => void } = {},
+): AgentTool[] {
   return pkg.tools.map((spec: ToolSpec): AgentTool => ({
     name: spec.name,
     label: spec.name,
@@ -20,7 +31,8 @@ export function toPiTools(pkg: ContextPackage, client: AgentosClient, onFinish?:
       const result = await client.callTool(pkg.run.id, spec.name, params, toolCallId);
       if (result.status === "error" || result.status === "denied") throw new Error(describeResult(result));
       const finished = spec.name === "finish";
-      if (finished) onFinish?.();
+      if (finished) hooks.onFinish?.();
+      if (spec.name === "request_approval") hooks.onApprovalRequested?.();
       return { content: [{ type: "text", text: describeResult(result) }], details: result, terminate: finished };
     },
   }));
@@ -35,11 +47,12 @@ export interface RunWithPiOptions {
 /** Runs one claimed package to completion. Always ends the run, calling finish itself if the model did not. */
 export async function runWithPi(pkg: ContextPackage, client: AgentosClient, options: RunWithPiOptions): Promise<void> {
   let finished = false;
+  let asked = false;
   const agent = new Agent({
     initialState: {
       systemPrompt: systemPrompt(pkg),
       model: options.model,
-      tools: toPiTools(pkg, client, () => (finished = true)),
+      tools: toPiTools(pkg, client, { onFinish: () => (finished = true), onApprovalRequested: () => (asked = true) }),
     },
     toolExecution: "sequential",
   });
@@ -57,7 +70,11 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
     await client.callTool(
       pkg.run.id,
       "finish",
-      error ? { outcome: "failed", summary: `Model error: ${error}` } : { outcome: "done", summary: "Ended without calling finish." },
+      error
+        ? { outcome: "failed", summary: `Model error: ${error}` }
+        : asked
+          ? { outcome: "needs_input", summary: "Waiting for an answer to the approval request." }
+          : { outcome: "done", summary: "Ended without calling finish." },
       `${pkg.run.id}:harness-finish`,
     );
   }

@@ -46,7 +46,7 @@ test("comment -> run -> proposal -> approve applies", async () => {
   assert.ok(pkg);
   assert.equal(await engine.claim({ harness: "t" }), null, "idempotent record queues one run");
   assert.deepEqual(pkg.context, { doc: { text: getText() } });
-  assert.deepEqual(pkg.tools.map((t) => t.name), ["propose_edit", "report_progress", "finish"]);
+  assert.deepEqual(pkg.tools.map((t) => t.name), ["propose_edit", "report_progress", "finish", "request_approval"]);
   assert.equal(pkg.onBehalfOf.id, "u1");
 
   const denied = await engine.callTool(pkg.run.id, "nuke", { input: {}, idempotencyKey: "a" });

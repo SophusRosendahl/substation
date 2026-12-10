@@ -47,6 +47,38 @@ const json = async (url: string, init?: RequestInit) => {
 const post = (url: string, body: unknown) => json(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 await until("dev server", () => json("/api/docs"));
+
+// --- Scenario 1: the agent asks first (request_approval -> needs_input -> answer -> continuation run) ---
+{
+  const ask = await post("/api/comments", {
+    docId: "contract",
+    body: "@agent ask first: align this with our liability cap in the playbook",
+    anchorBlockId: "s7",
+    anchorText: "two (2) times the fees paid by Customer",
+  });
+  const question = await until("the agent's question in the thread", async () => {
+    const list = (await json(`/agentos/approvals?target=thread:${ask.threadId}`)) as { id: string; status: string; options?: string[] }[];
+    return list.find((a) => a.status === "pending");
+  });
+  await until("the first run to end needs_input", async () => {
+    const [run] = (await json(`/agentos/runs?target=comment:${ask.id}`)) as { status: string }[];
+    return run?.status === "needs_input" ? run : undefined;
+  });
+  if ((await json("/agentos/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
+  await post(`/agentos/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
+  const proposal = await until("a proposal from the continuation run", async () => {
+    const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; run: string }[];
+    return list.find((p) => p.status === "pending");
+  });
+  const runs = (await json(`/agentos/runs?target=comment:${ask.id}`)) as { id: string; status: string; continues?: { approval: string } }[];
+  if (runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
+    fail(`expected the proposal to come from a continuation run of ${question.id}`);
+  }
+  await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
+  console.log("E2E: ask-first scenario passed (question -> needs_input -> answer -> continuation -> proposal)");
+}
+
+// --- Scenario 2: the hero comment ---
 const comment = await post("/api/comments", {
   docId: "contract",
   body: "@agent align this with our liability cap in the playbook",

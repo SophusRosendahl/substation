@@ -2,7 +2,25 @@
  * TypeScript client for harnesses: claim work, call tools. Speaks only the
  * HTTP contract, so it works the same against an embedded or standalone engine.
  */
-import type { ContextPackage, HttpContract, ToolResult } from "@agentos/core";
+import type { ApprovalAnswer, ApprovalRequest, ArtifactRef, ContextPackage, HttpContract, ToolResult } from "@agentos/core";
+
+/** Default time a harness waits for a human's answer before ending the run `needs_input`. */
+export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
+
+export interface ApprovalQuestion {
+  question: string;
+  /** Buttons in the UI; free text if absent. */
+  options?: string[];
+  /** Where the UI shows it. Defaults to the artifact the run is about. */
+  target?: ArtifactRef;
+  /** How long to wait for an answer. Default 10 minutes. The request stays pending after a timeout. */
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export type ApprovalOutcome =
+  | { answer: ApprovalAnswer; approval: ApprovalRequest }
+  | { timedOut: true; approval: ApprovalRequest };
 
 export interface ClientOptions {
   /** Engine URL including the mount path, e.g. `http://localhost:5173/agentos`. Default: $AGENTOS_URL. */
@@ -18,6 +36,13 @@ export interface AgentosClient {
   claim(signal?: AbortSignal): Promise<ContextPackage | null>;
   /** Calls a tool through the engine, which applies policy. Use the model's tool call id as the key. */
   callTool(runId: string, tool: string, input: unknown, idempotencyKey: string): Promise<ToolResult>;
+  /**
+   * For adapters of harnesses with a native "ask the user" hook: creates an
+   * approval request and long-polls for the answer. Returns `{ answer }`, or
+   * `{ timedOut: true }` after `timeoutMs`; then end the run with
+   * finish({ outcome: "needs_input" }) and a later answer starts a continuation run.
+   */
+  requestApproval(runId: string, question: ApprovalQuestion): Promise<ApprovalOutcome>;
 }
 
 export function createClient(options: ClientOptions): AgentosClient {
@@ -27,12 +52,11 @@ export function createClient(options: ClientOptions): AgentosClient {
   }
 
   async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-    const res = await fetch(`${url}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
-    });
+    return request<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, signal);
+  }
+
+  async function request<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+    const res = await fetch(`${url}${path}`, { ...init, ...(signal ? { signal } : {}) });
     const data = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (!res.ok) throw new Error(`agentos ${path} -> ${res.status}: ${data.error ?? res.statusText}`);
     return data;
@@ -47,6 +71,20 @@ export function createClient(options: ClientOptions): AgentosClient {
     callTool: (runId, tool, input, idempotencyKey) => {
       const body: HttpContract["POST /runs/:runId/tools/:tool"]["body"] = { input, idempotencyKey };
       return post<ToolResult>(`/runs/${encodeURIComponent(runId)}/tools/${encodeURIComponent(tool)}`, body);
+    },
+    async requestApproval(runId, { timeoutMs = DEFAULT_APPROVAL_TIMEOUT_MS, signal, ...question }) {
+      const body: HttpContract["POST /runs/:runId/approvals"]["body"] = { question: question.question };
+      if (question.options) body.options = question.options;
+      if (question.target) body.target = question.target;
+      let approval = await post<ApprovalRequest>(`/runs/${encodeURIComponent(runId)}/approvals`, body, signal);
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        if (approval.status === "answered" && approval.answer) return { answer: approval.answer, approval };
+        const remaining = deadline - Date.now();
+        if (approval.status === "expired" || remaining <= 0 || signal?.aborted) return { timedOut: true, approval };
+        const wait = Math.min(remaining, 30_000);
+        approval = await request<ApprovalRequest>(`/approvals/${encodeURIComponent(approval.id)}?wait=${wait}`, { method: "GET" }, signal);
+      }
     },
   };
 }
@@ -77,5 +115,18 @@ export function systemPrompt(pkg: ContextPackage): string {
     "",
     "## Context",
     ...Object.entries(pkg.context).map(([name, value]) => `### ${name}\n${JSON.stringify(value, null, 2)}`),
+    ...(pkg.continuation ? ["", continuationPrompt(pkg.continuation)] : []),
+  ].join("\n");
+}
+
+function continuationPrompt(c: NonNullable<ContextPackage["continuation"]>): string {
+  const a = c.approval.answer;
+  const answer = [a?.choice && `"${a.choice}"`, a?.text && `"${a.text}"`].filter(Boolean).join(" with the note ");
+  return [
+    "## Continuation",
+    `This run continues run ${c.previousRun.id}${c.previousRun.summary ? ` ("${c.previousRun.summary}")` : ""}.`,
+    `You asked: "${c.approval.question}"`,
+    `${a?.by.name ?? a?.by.id ?? "The user"} answered: ${answer || "(no answer)"}.`,
+    "Carry on with the work accordingly. Do not ask the same question again.",
   ].join("\n");
 }

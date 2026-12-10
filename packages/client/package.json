@@ -5,8 +5,14 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./pi": { "types": "./dist/pi.d.ts", "default": "./dist/pi.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./pi": {
+      "types": "./dist/pi.d.ts",
+      "default": "./dist/pi.js"
+    }
   },
   "dependencies": {
     "@agentos/core": "0.0.0"
@@ -16,11 +22,16 @@
     "@mariozechner/pi-ai": ">=0.73.0"
   },
   "peerDependenciesMeta": {
-    "@mariozechner/pi-agent-core": { "optional": true },
-    "@mariozechner/pi-ai": { "optional": true }
+    "@mariozechner/pi-agent-core": {
+      "optional": true
+    },
+    "@mariozechner/pi-ai": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@mariozechner/pi-agent-core": "0.73.1",
-    "@mariozechner/pi-ai": "0.73.1"
+    "@mariozechner/pi-ai": "0.73.1",
+    "@agentos/engine": "0.0.0"
   }
 }

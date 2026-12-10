@@ -14,6 +14,13 @@ npm run dev
 
 Open http://localhost:5173, select text in §7 of the contract, and comment `@agent align this with our liability cap in the playbook`. The agent reads the playbook, proposes edits to §7 and §12 (shown as tracked changes) and replies in the thread. Accept applies both.
 
+Comment `@agent ask first: …` instead and the agent asks whether to rewrite or just flag, as a question with buttons in the thread. Answering starts a continuation run that does what you chose.
+
+## Two kinds of approval
+
+- **Proposals** (`policy: "propose"`): a human approves an action's effect. The agent never waits.
+- **Approval requests**: the agent asks before acting. The engine stores and shows the request; the harness pauses and resumes through its own mechanism (`client.requestApproval()`), or, for harnesses without one such as Pi, the agent calls the built-in `request_approval` tool and finishes `needs_input`, and the answer starts a continuation run. See `docs/BRIEF-approvals.md`.
+
 ## The idea in one file
 
 ```ts
@@ -34,8 +41,8 @@ All backend code an app developer writes is in `agent/interactions.ts`, `agent/r
 | --- | --- |
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `validateRegistry` |
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
-| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()`; `@agentos/client/pi` runs packages on Pi's agent loop |
-| `@agentos/react` | `AgentosBrowserClient` (framework-agnostic) and hooks: `useProposals`, `useRunStatus`, `useToolCall`, `useAgentosEvents` |
+| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`; `@agentos/client/pi` runs packages on Pi's agent loop |
+| `@agentos/react` | `AgentosBrowserClient` (framework-agnostic) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useToolCall`, `useAgentosEvents` |
 
 ## Commands
 
@@ -43,8 +50,8 @@ All backend code an app developer writes is in `agent/interactions.ts`, `agent/r
 | --- | --- |
 | `npm run dev` | Demo app with engine and Pi worker, one process tree |
 | `npm run check` | Typecheck, then registry validation as JSON (exit 1 on errors) |
-| `npm test` | Engine tests |
-| `npm run e2e` | Starts the app with the mocked model, fires the hero comment, asserts proposal, reply and approval |
+| `npm test` | Engine and client tests |
+| `npm run e2e` | Starts the app with the mocked model; runs the ask-first scenario (question, answer, continuation, proposal) and the hero scenario (proposal, reply, approval) |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model on a copy of the current data |
 | `npm run eval` | Agent-DX eval (see `evals/agent-dx`) |
 

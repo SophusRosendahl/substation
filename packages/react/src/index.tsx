@@ -3,9 +3,9 @@
  * these hooks return data, and `useToolCall` calls your `render`.
  */
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
-import type { ArtifactRef, LogEvent, Proposal, RunView } from "@agentos/core";
+import type { ApprovalRequest, ArtifactRef, LogEvent, Proposal, RunView } from "@agentos/core";
 import { AgentosBrowserClient, type ToolCallView } from "./client.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 export { AgentosBrowserClient, type AgentosBrowserClientOptions, type ToolCallView } from "./client.js";
 
@@ -45,7 +45,25 @@ export function useRunStatus(target: ArtifactRef): { run: RunView | undefined; r
     () => client.runs(target) ?? (EMPTY as RunView[]),
   );
   const run = runs[0];
-  return { run, runs, active: run?.status === "queued" || run?.status === "running" };
+  return { run, runs, active: run?.status === "queued" || run?.status === "running" || run?.status === "awaiting_approval" };
+}
+
+/**
+ * The agent's open questions shown at `target`, live. `pending` is what to
+ * render; `all` includes answered and expired ones. Rendering is the app's.
+ */
+export function useApprovals(target: ArtifactRef) {
+  const client = useAgentos();
+  const all = useSyncExternalStore(
+    useCallback((cb) => client.subscribeApprovals(target, cb), [client, target]),
+    () => client.approvals(target) ?? (EMPTY as ApprovalRequest[]),
+  );
+  const pending = useMemo(() => all.filter((a) => a.status === "pending"), [all]);
+  return {
+    pending,
+    all,
+    answer: (id: string, answer: { choice: string } | { text: string }) => client.answer(id, answer),
+  };
 }
 
 /** Renders each call of tool `name` that acted on `target` (proposals and executed calls). */

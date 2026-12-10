@@ -110,6 +110,8 @@ export interface PolicyContext {
 export type RunStatus =
   | "queued"
   | "running"
+  /** The harness is paused waiting on an answer to an approval request. */
+  | "awaiting_approval"
   | "needs_input"
   | "done"
   | "failed"
@@ -133,6 +135,8 @@ export interface Run extends RunRef {
   createdAt: string;
   /** Final summary from `finish`. */
   summary?: string;
+  /** Set on a continuation run: the run it continues and the answered approval that started it. */
+  continues?: { run: string; approval: string };
 }
 
 /**
@@ -163,6 +167,48 @@ export interface Proposal {
 }
 
 // ---------------------------------------------------------------------------
+// Approval requests (the agent asking first)
+// ---------------------------------------------------------------------------
+
+/**
+ * The agent asking a human before it acts ("rewrite or just flag it?"). Not a
+ * policy approval: those are proposals. The engine owns the request (logged as
+ * `approval:<id>` created / answered / expired, shown at `target`); the harness
+ * owns pausing and resuming.
+ */
+export type ApprovalStatus = "pending" | "answered" | "expired";
+
+export interface ApprovalAnswer {
+  /** One of `options`, when the request has options. */
+  choice?: string;
+  /** Free text, when the request has no options (or as a note with a choice). */
+  text?: string;
+  by: Principal;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  run: string;
+  question: string;
+  /** Buttons in the UI; free text if absent. */
+  options?: string[];
+  /** Where the UI shows it (thread, task, doc). Defaults to the run's `about`. */
+  target?: ArtifactRef;
+  /** A native harness hook (`POST /runs/:runId/approvals`), or the `request_approval` fallback tool. */
+  source: "harness" | "tool";
+  status: ApprovalStatus;
+  answer?: ApprovalAnswer;
+  createdAt: string;
+  expiresAt?: string;
+}
+
+/** Added to a continuation run's context package. */
+export interface Continuation {
+  previousRun: { id: string; summary?: string };
+  approval: ApprovalRequest;
+}
+
+// ---------------------------------------------------------------------------
 // Tools as the agent sees them
 // ---------------------------------------------------------------------------
 
@@ -189,7 +235,7 @@ export type ToolResult =
   | { status: "error"; message: string };
 
 /** Built-in tools every run gets, whatever the interaction. */
-export const BUILTIN_TOOLS = ["report_progress", "finish"] as const;
+export const BUILTIN_TOOLS = ["report_progress", "finish", "request_approval"] as const;
 export type BuiltinTool = (typeof BUILTIN_TOOLS)[number];
 
 export type FinishOutcome = "done" | "needs_input" | "failed";
@@ -209,6 +255,8 @@ export interface ContextPackage {
   context: Record<string, unknown>;
   instructions: string;
   tools: ToolSpec[];
+  /** Present when this run continues an earlier one after an approval was answered. */
+  continuation?: Continuation;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +314,30 @@ export interface HttpContract {
   "GET /runs/:runId": {
     body: never;
     response: { run: RunView; detail: RunDetailEntry[] };
+  };
+  /** A harness adapter creates an approval request from its native hook. Sets the run to `awaiting_approval`. */
+  "POST /runs/:runId/approvals": {
+    body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string };
+    response: ApprovalRequest;
+  };
+  /**
+   * Long-poll for the answer: returns when answered or expired, or after `wait`
+   * ms (max 60 s) with the request as is. A long-poll that returns an answer
+   * delivers it to the asking run, so it starts no continuation run.
+   */
+  "GET /approvals/:approvalId?wait=:ms": {
+    body: never;
+    response: ApprovalRequest;
+  };
+  /** The app records the human's answer. A run that ended `needs_input` gets a continuation run. */
+  "POST /approvals/:approvalId/answer": {
+    body: ApprovalAnswer;
+    response: ApprovalRequest;
+  };
+  /** Approval requests shown at an artifact, for the UI on load. */
+  "GET /approvals?target=:artifact": {
+    body: never;
+    response: ApprovalRequest[];
   };
   "POST /runs/:runId/cancel": {
     body: { by: Principal };

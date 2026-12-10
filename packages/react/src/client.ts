@@ -3,7 +3,7 @@
  * every watched artifact, plus cached proposals and run state per artifact.
  * React hooks in `./index` are thin wrappers over this.
  */
-import type { ArtifactRef, LogEvent, Principal, Proposal, RunDetailEntry, RunView } from "@agentos/core";
+import type { ApprovalRequest, ArtifactRef, LogEvent, Principal, Proposal, RunDetailEntry, RunView } from "@agentos/core";
 
 type Listener = (event: LogEvent) => void;
 
@@ -40,6 +40,7 @@ export class AgentosBrowserClient {
   private proposalCache = new Map<string, Cache<Proposal[]>>();
   private runCache = new Map<string, Cache<RunView[]>>();
   private toolCache = new Map<string, Cache<ToolCallView[]>>();
+  private approvalCache = new Map<string, Cache<ApprovalRequest[]>>();
 
   constructor(options: AgentosBrowserClientOptions) {
     this.baseUrl = (options.baseUrl ?? "/agentos").replace(/\/$/, "");
@@ -131,6 +132,17 @@ export class AgentosBrowserClient {
   proposals = (target: ArtifactRef) => this.proposalCache.get(target)?.data;
   runs = (target: ArtifactRef) => this.runCache.get(target)?.data;
   toolCalls = (key: string) => this.toolCache.get(key)?.data;
+  approvals = (target: ArtifactRef) => this.approvalCache.get(target)?.data;
+
+  subscribeApprovals(target: ArtifactRef, onChange: () => void) {
+    return this.subscribeCache(
+      this.approvalCache,
+      target,
+      () => this.get<ApprovalRequest[]>(`/approvals?target=${encodeURIComponent(target)}`),
+      (e) => e.artifact.startsWith("approval:"),
+      onChange,
+    );
+  }
 
   subscribeProposals(target: ArtifactRef, onChange: () => void) {
     return this.subscribeCache(
@@ -189,6 +201,11 @@ export class AgentosBrowserClient {
 
   reject(proposalId: string, reason?: string) {
     return this.post<Proposal>(`/proposals/${encodeURIComponent(proposalId)}/reject`, { by: this.user, reason });
+  }
+
+  /** Answers an agent's question: `{ choice }` for a request with options, `{ text }` otherwise. */
+  answer(approvalId: string, answer: { choice?: string; text?: string }) {
+    return this.post<ApprovalRequest>(`/approvals/${encodeURIComponent(approvalId)}/answer`, { ...answer, by: this.user });
   }
 
   cancel(runId: string) {

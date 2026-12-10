@@ -7,6 +7,13 @@ import { z } from "zod";
 import type { BuiltinTool, ToolSpec } from "./contract.js";
 import type { ActionDefinition, InteractionDefinition } from "./define.js";
 
+/** Input of the built-in `request_approval` tool. */
+export const requestApprovalInput = z.object({
+  question: z.string().min(1),
+  options: z.array(z.string().min(1)).min(2).optional(),
+  target: z.string().regex(/^[a-z][a-z0-9_-]*(:[^:\s]+)+$/i, "an artifact reference such as thread:t_1").optional(),
+});
+
 const builtinSpecs: Record<BuiltinTool, ToolSpec> = {
   report_progress: {
     name: "report_progress",
@@ -24,6 +31,13 @@ const builtinSpecs: Record<BuiltinTool, ToolSpec> = {
         summary: z.string(),
       }),
     ),
+    policy: "auto",
+  },
+  request_approval: {
+    name: "request_approval",
+    description:
+      "Ask the user a question before you act, e.g. 'Rewrite §7 or just flag it?'. Give options for buttons, or none for a free-text answer. Then call finish with outcome 'needs_input'; the answer starts a new run that continues your work.",
+    inputSchema: z.toJSONSchema(requestApprovalInput),
     policy: "auto",
   },
 };

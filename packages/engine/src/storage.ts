@@ -5,6 +5,9 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import type {
+  ApprovalAnswer,
+  ApprovalRequest,
+  ApprovalStatus,
   ArtifactRef,
   LogEvent,
   Proposal,
@@ -39,6 +42,21 @@ export interface Storage {
   proposal(id: string): Promise<Proposal | undefined>;
   proposalsFor(target: ArtifactRef): Promise<Proposal[]>;
   setProposalStatus(id: string, status: ProposalStatus): Promise<Proposal>;
+
+  insertApproval(approval: ApprovalRequest): Promise<void>;
+  approval(id: string): Promise<ApprovalRequest | undefined>;
+  approvalsFor(target: ArtifactRef): Promise<ApprovalRequest[]>;
+  approvalsOfRun(runId: string): Promise<ApprovalRequest[]>;
+  /** Moves a pending request to `answered` or `expired`. Returns undefined if it was no longer pending. */
+  settleApproval(id: string, status: Exclude<ApprovalStatus, "pending">, answer?: ApprovalAnswer): Promise<ApprovalRequest | undefined>;
+  /** Pending requests whose expiresAt is at or before `now`. */
+  dueApprovals(now: string): Promise<ApprovalRequest[]>;
+  /**
+   * Marks an answered request as consumed by `runId`: either the run that asked
+   * (its harness received the answer) or the continuation run it started.
+   * Returns false if it was already consumed, so it is acted on once.
+   */
+  consumeApproval(approvalId: string, runId: string): Promise<boolean>;
 
   /** Stored result for an idempotency key in a scope (`event`, `run:<id>`), if any. */
   idempotent(scope: string, key: string): Promise<unknown | undefined>;
@@ -89,6 +107,22 @@ CREATE TABLE IF NOT EXISTS proposals (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS proposals_target ON proposals(target);
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  question TEXT NOT NULL,
+  options TEXT,
+  target TEXT,
+  source TEXT NOT NULL,
+  status TEXT NOT NULL,
+  answer TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  consumed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS approvals_target ON approvals(target);
+CREATE INDEX IF NOT EXISTS approvals_run ON approvals(run_id);
+CREATE INDEX IF NOT EXISTS approvals_due ON approvals(status, expires_at);
 CREATE TABLE IF NOT EXISTS idempotency (
   scope TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -129,9 +163,29 @@ function toRun(r: Row): Run {
   };
   const harness = str(r.harness);
   const summary = str(r.summary);
+  const continues = json<Run["continues"]>(r.continues);
   if (harness) run.harness = harness;
   if (summary) run.summary = summary;
+  if (continues) run.continues = continues;
   return run;
+}
+
+function toApproval(r: Row): ApprovalRequest {
+  const a: ApprovalRequest = {
+    id: String(r.id),
+    run: String(r.run_id),
+    question: String(r.question),
+    source: r.source as ApprovalRequest["source"],
+    status: r.status as ApprovalStatus,
+    createdAt: String(r.created_at),
+  };
+  const options = json<string[]>(r.options);
+  const answer = json<ApprovalAnswer>(r.answer);
+  if (options) a.options = options;
+  if (r.target != null) a.target = r.target as ArtifactRef;
+  if (answer) a.answer = answer;
+  if (r.expires_at != null) a.expiresAt = String(r.expires_at);
+  return a;
 }
 
 function toProposal(r: Row): Proposal {
@@ -154,6 +208,9 @@ export function sqliteStorage(path: string): Storage {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
+  // Migrations for logs created before a column existed.
+  const runColumns = (db.prepare("PRAGMA table_info(runs)").all() as Row[]).map((c) => c.name);
+  if (!runColumns.includes("continues")) db.exec("ALTER TABLE runs ADD COLUMN continues TEXT");
 
   return {
     async appendEvent(input) {
@@ -201,8 +258,8 @@ export function sqliteStorage(path: string): Storage {
 
     async insertRun(run) {
       db.prepare(
-        `INSERT INTO runs (id, interaction, status, about, trigger_seq, actor, harness, created_at, summary)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO runs (id, interaction, status, about, trigger_seq, actor, harness, created_at, summary, continues)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         run.id,
         run.interaction,
@@ -213,6 +270,7 @@ export function sqliteStorage(path: string): Storage {
         run.harness ?? null,
         run.createdAt,
         run.summary ?? null,
+        run.continues ? JSON.stringify(run.continues) : null,
       );
     },
     async run(id) {
@@ -276,6 +334,51 @@ export function sqliteStorage(path: string): Storage {
         | undefined;
       if (!r) throw new Error(`Proposal ${id} does not exist. Use an id from GET /proposals?target=…`);
       return toProposal(r);
+    },
+
+    async insertApproval(a) {
+      db.prepare(
+        `INSERT INTO approvals (id, run_id, question, options, target, source, status, answer, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        a.id,
+        a.run,
+        a.question,
+        a.options ? JSON.stringify(a.options) : null,
+        a.target ?? null,
+        a.source,
+        a.status,
+        a.answer ? JSON.stringify(a.answer) : null,
+        a.createdAt,
+        a.expiresAt ?? null,
+      );
+    },
+    async approval(id) {
+      const r = db.prepare("SELECT * FROM approvals WHERE id = ?").get(id) as Row | undefined;
+      return r ? toApproval(r) : undefined;
+    },
+    async approvalsFor(target) {
+      return (db.prepare("SELECT * FROM approvals WHERE target = ? ORDER BY created_at, rowid").all(target) as Row[]).map(toApproval);
+    },
+    async approvalsOfRun(runId) {
+      return (db.prepare("SELECT * FROM approvals WHERE run_id = ? ORDER BY created_at, rowid").all(runId) as Row[]).map(toApproval);
+    },
+    async settleApproval(id, status, answer) {
+      const r = db
+        .prepare("UPDATE approvals SET status = ?, answer = ? WHERE id = ? AND status = 'pending' RETURNING *")
+        .get(status, answer ? JSON.stringify(answer) : null, id) as Row | undefined;
+      return r ? toApproval(r) : undefined;
+    },
+    async dueApprovals(now) {
+      return (
+        db.prepare("SELECT * FROM approvals WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?").all(now) as Row[]
+      ).map(toApproval);
+    },
+    async consumeApproval(approvalId, runId) {
+      const r = db
+        .prepare("UPDATE approvals SET consumed_by = ? WHERE id = ? AND consumed_by IS NULL RETURNING id")
+        .get(runId, approvalId);
+      return r !== undefined;
     },
 
     async idempotent(scope, key) {

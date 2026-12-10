@@ -1,7 +1,8 @@
 /** Comment threads anchored to text, with the agent's live status under the comment that tagged it. */
-import { useAgentosEvents, useRunStatus } from "@agentos/react";
+import type { ArtifactRef } from "@agentos/core";
+import { useAgentosEvents, useApprovals, useRunStatus } from "@agentos/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bot, Loader2, MessageSquare, Quote } from "lucide-react";
+import { Bot, CircleHelp, Loader2, MessageSquare, Quote } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,9 +19,61 @@ function useAddComment(docId: string) {
   });
 }
 
+/** The agent's open questions at `target`, with option buttons or a text box. Answering continues the work. */
+function AgentQuestions({ target }: { target: ArtifactRef }) {
+  const { pending, answer } = useApprovals(target);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const send = (id: string, value: { choice: string } | { text: string }) => {
+    setError(null);
+    answer(id, value).then(() => setText(""), (err: Error) => setError(err.message));
+  };
+  if (!pending.length) return null;
+  return (
+    <>
+      {pending.map((a) => (
+        <div key={a.id} className="my-2 rounded-md border border-amber-200 bg-amber-50 p-3" data-testid="agent-question">
+          <div className="flex items-center gap-1.5 text-xs font-medium">
+            <CircleHelp className="size-3.5" /> Agent asks
+          </div>
+          <p className="mt-1 text-sm">{a.question}</p>
+          {a.options ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {a.options.map((option) => (
+                <Button key={option} size="xs" variant="outline" onClick={() => send(a.id, { choice: option })}>
+                  {option}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <form
+              className="mt-2 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (text.trim()) send(a.id, { text });
+              }}
+            >
+              <Textarea className="min-h-9 bg-card" rows={1} placeholder="Your answer…" value={text} onChange={(e) => setText(e.target.value)} />
+              <Button size="sm" type="submit">Answer</Button>
+            </form>
+          )}
+          {error && <p className="mt-1 text-xs text-red-700">{error}</p>}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function AgentStatus({ commentId }: { commentId: string }) {
   const { run, active } = useRunStatus(`comment:${commentId}`);
   if (!run) return null;
+  if (run.status === "awaiting_approval") {
+    return (
+      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status">
+        <CircleHelp className="size-3" /> Waiting for your answer
+      </div>
+    );
+  }
   if (active) {
     return (
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status">
@@ -47,7 +100,12 @@ function CommentItem({ comment }: { comment: Comment }) {
         {isAgent ? "Agent" : "Sam (Legal)"}
       </div>
       <p className="mt-1 text-sm whitespace-pre-wrap">{comment.body}</p>
-      {!isAgent && /@agent\b/i.test(comment.body) && <AgentStatus commentId={comment.id} />}
+      {!isAgent && /@agent\b/i.test(comment.body) && (
+        <>
+          <AgentStatus commentId={comment.id} />
+          <AgentQuestions target={`comment:${comment.id}`} />
+        </>
+      )}
     </div>
   );
 }
@@ -74,6 +132,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
             <CommentItem key={c.id} comment={c} />
           ))}
         </div>
+        <AgentQuestions target={`thread:${first.threadId}`} />
         <form
           className="mt-2 flex gap-2"
           onSubmit={(e) => {

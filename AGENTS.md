@@ -34,16 +34,18 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 8. Edits target exact quotes, not positions. When an action's input can go out of date, give it a `check` that throws `StaleError`.
 9. Events whose actor is an agent never trigger interactions (no loops). App code records human changes with `engine.record()`.
 10. Keep `meta` to small scalars. Use `meta.target` to route an event to the artifact it concerns.
+11. Two kinds of approval, never mixed (see `docs/BRIEF-approvals.md`): policy approval of an action's effect is `propose` (a proposal); the agent asking first is an approval request (`approval:<id>`). The engine owns requests; the harness owns pausing and resuming. Harness adapters map their native "ask the user" hook to `client.requestApproval()`; only harnesses without one (Pi) expose the built-in `request_approval` tool. Never let an agentos tool trigger the harness's own approval prompt.
+12. An answer to a run that ended `needs_input` starts a continuation run with `continuation` in its context package. Don't add another way to resume.
 
 ## Commands
 
 - `npm install` — also builds `packages/*`
 - `npm run check` — typecheck plus registry validation (JSON). Run it before you finish.
-- `npm test` — engine tests
-- `npm run e2e` — hero scenario against the mocked model
+- `npm test` — engine and client tests
+- `npm run e2e` — ask-first and hero scenarios against the mocked model
 - `npm run dev` — the demo app (`AGENTOS_MODEL=mock` to force the mocked model)
 - After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.
 
 ## Decision log
 
-Architecture decisions are recorded in the project's decision log (not in this repo); follow it over anything inferred from code. The decisions in `docs/BRIEF.md` are binding for v0.
+Architecture decisions are recorded in the project's decision log (not in this repo); follow it over anything inferred from code. The decisions in `docs/BRIEF.md` and `docs/BRIEF-approvals.md` are binding for v0.
