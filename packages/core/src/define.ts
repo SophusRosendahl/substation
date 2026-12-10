@@ -37,6 +37,13 @@ export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> 
   /** Which artifact the call acts on; the UI renders results there. */
   target: (input: z.infer<S>) => ArtifactRef;
   policy: Policy<z.infer<S>>;
+  /**
+   * Optional precondition against current app data, e.g. "every quoted passage
+   * exists exactly once". Throw `StaleError` (or any Error) when it fails.
+   * The engine runs it before creating a proposal, so the agent gets the error
+   * immediately, and again on approval, where a failure marks the proposal stale.
+   */
+  check?: (input: z.infer<S>) => Promise<void> | void;
   /** Runs when policy is `auto`, or when a human approves a proposal. */
   execute: (input: z.infer<S>, ctx: ActionContext) => Promise<O> | O;
 }

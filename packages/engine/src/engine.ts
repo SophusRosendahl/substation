@@ -60,6 +60,8 @@ export interface Engine {
   runs(target: ArtifactRef): Promise<RunView[]>;
   run(runId: string): Promise<{ run: RunView; detail: RunDetailEntry[] }>;
   cancel(runId: string, by: Principal): Promise<Run>;
+  /** Queues a new run of the same interaction for the same trigger event (used by `npm run replay`). */
+  replay(runId: string): Promise<Run>;
   /** Live events for the given artifacts (matching `artifact` or `meta.target`). Returns unsubscribe. */
   subscribe(targets: ArtifactRef[], listener: EventListener): () => void;
 }
@@ -287,6 +289,14 @@ export function createEngine(options: EngineOptions): Engine {
       return { status: "error", message: (err as Error).message };
     }
 
+    if (action.check) {
+      try {
+        await action.check(input);
+      } catch (err) {
+        return { status: "error", message: `${action.name} cannot be applied: ${(err as Error).message}` };
+      }
+    }
+
     if (decision === "propose") {
       const rationale = (input as { rationale?: unknown }).rationale;
       const proposal: Proposal = {
@@ -423,6 +433,7 @@ export function createEngine(options: EngineOptions): Engine {
       throw new EngineError(403, `Policy now denies ${action.name} for this input, so the proposal cannot be applied. Reject it instead.`);
     }
     try {
+      if (action.check) await action.check(parsed.data);
       await action.execute(parsed.data, { run: runRef, actor: { ...run.actor, onBehalfOf: by } });
     } catch (err) {
       if (err instanceof StaleError || (err as Error)?.name === "StaleError") return setProposal(proposal, "stale", by);
@@ -453,9 +464,28 @@ export function createEngine(options: EngineOptions): Engine {
     return setRunStatus(run, { status: "cancelled" }, { ...by });
   }
 
+  async function replay(runId: string): Promise<Run> {
+    const original = await requireRun(runId);
+    interactionOf(original);
+    const run: Run = { ...original, id: id("r"), status: "queued", createdAt: new Date().toISOString() };
+    delete run.harness;
+    delete run.summary;
+    await storage.insertRun(run);
+    await emit({
+      artifact: `run:${run.id}`,
+      change: "created",
+      actor: { kind: "system", id: "replay" },
+      cause: { event: run.trigger, run: original.id },
+      meta: { target: run.about, status: "queued", interaction: run.interaction },
+    });
+    wakeClaimers();
+    return run;
+  }
+
   return {
     storage,
     interactions,
+    replay,
     record,
     claim,
     callTool,

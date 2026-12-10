@@ -20,6 +20,8 @@ export interface Storage {
   event(seq: number): Promise<LogEvent | undefined>;
   /** Events whose artifact or meta.target is one of `targets`, after `afterSeq`. */
   eventsFor(targets: ArtifactRef[], afterSeq?: number): Promise<LogEvent[]>;
+  /** The highest seq in the log, 0 when empty. */
+  latestSeq(): Promise<number>;
   /** All events in order, for replay and debugging. */
   allEvents(afterSeq?: number): Promise<LogEvent[]>;
 
@@ -188,6 +190,10 @@ export function sqliteStorage(path: string): Storage {
         )
         .all(afterSeq, ...targets, ...targets) as Row[];
       return rows.map(toEvent);
+    },
+    async latestSeq() {
+      const r = db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM events").get() as Row;
+      return Number(r.seq);
     },
     async allEvents(afterSeq = 0) {
       return (db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq").all(afterSeq) as Row[]).map(toEvent);

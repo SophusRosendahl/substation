@@ -113,7 +113,11 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
   };
 }
 
-/** SSE: one `LogEvent` per message, `id` = seq. Pass `?after=<seq>` or Last-Event-ID to catch up. */
+/**
+ * SSE: one `LogEvent` per message, `id` = seq. Pass `?after=<seq>` or
+ * Last-Event-ID to catch up. The first message is `event: ready` with the log
+ * position the stream starts from, so a client can resume without gaps.
+ */
 async function stream(engine: Engine, url: URL, req: IncomingMessage, res: ServerResponse) {
   const list = targets(url);
   const afterParam = url.searchParams.get("after") ?? req.headers["last-event-id"];
@@ -140,6 +144,7 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
   if (after !== undefined) {
     for (const e of await engine.storage.eventsFor(list, after)) write(e);
   }
+  res.write(`event: ready\ndata: ${JSON.stringify({ seq: Math.max(lastSent, await engine.storage.latestSeq()) })}\n\n`);
   live = true;
   buffer.sort((a, b) => a.seq - b.seq).forEach(write);
 
