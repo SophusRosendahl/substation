@@ -1,13 +1,16 @@
 /**
  * Thin React hooks over AgentosBrowserClient. Rendering belongs to the app:
  * these hooks return data, and `useToolCall` calls your `render`.
+ *
+ * Every data hook also returns `loading` (true until the first load settles)
+ * and `error` (the last failed load; its message states the fix). A target
+ * that is not "type:id" fails only the hook that uses it.
  */
-import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ApprovalRequest, ArtifactRef, LogEvent, Proposal, RunView } from "@agentos/core";
 import { AgentosBrowserClient, type ToolCallView } from "./client.js";
-import { useEffect, useMemo, useRef } from "react";
 
-export { AgentosBrowserClient, type AgentosBrowserClientOptions, type ToolCallView } from "./client.js";
+export { AgentosBrowserClient, type AgentosBrowserClientOptions, type Loadable, type ToolCallView } from "./client.js";
 
 const Ctx = createContext<AgentosBrowserClient | null>(null);
 
@@ -26,26 +29,30 @@ const EMPTY: never[] = [];
 /** Proposals acting on `target`, live. Includes every status; filter for "pending" to render suggestions. */
 export function useProposals(target: ArtifactRef) {
   const client = useAgentos();
-  const proposals = useSyncExternalStore(
-    useCallback((cb) => client.subscribeProposals(target, cb), [client, target]),
-    () => client.proposals(target) ?? (EMPTY as Proposal[]),
+  const { data, loading, error } = useSyncExternalStore(
+    useCallback((cb: () => void) => client.subscribeProposals(target, cb), [client, target]),
+    () => client.proposals(target),
   );
   return {
-    proposals,
+    proposals: data ?? (EMPTY as Proposal[]),
+    loading,
+    error,
     approve: (id: string) => client.approve(id),
-    reject: (id: string, reason?: string) => client.reject(id, reason),
+    reject: (id: string) => client.reject(id),
   };
 }
 
 /** The latest run about `target` (e.g. the comment that tagged the agent), live, with its progress line. */
-export function useRunStatus(target: ArtifactRef): { run: RunView | undefined; runs: RunView[]; active: boolean } {
+export function useRunStatus(target: ArtifactRef) {
   const client = useAgentos();
-  const runs = useSyncExternalStore(
-    useCallback((cb) => client.subscribeRuns(target, cb), [client, target]),
-    () => client.runs(target) ?? (EMPTY as RunView[]),
+  const { data, loading, error } = useSyncExternalStore(
+    useCallback((cb: () => void) => client.subscribeRuns(target, cb), [client, target]),
+    () => client.runs(target),
   );
-  const run = runs[0];
-  return { run, runs, active: run?.status === "queued" || run?.status === "running" || run?.status === "awaiting_approval" };
+  const runs = data ?? (EMPTY as RunView[]);
+  const run: RunView | undefined = runs[0];
+  const active = run?.status === "queued" || run?.status === "running" || run?.status === "awaiting_approval";
+  return { run, runs, active, loading, error };
 }
 
 /**
@@ -54,32 +61,52 @@ export function useRunStatus(target: ArtifactRef): { run: RunView | undefined; r
  */
 export function useApprovals(target: ArtifactRef) {
   const client = useAgentos();
-  const all = useSyncExternalStore(
-    useCallback((cb) => client.subscribeApprovals(target, cb), [client, target]),
-    () => client.approvals(target) ?? (EMPTY as ApprovalRequest[]),
+  const { data, loading, error } = useSyncExternalStore(
+    useCallback((cb: () => void) => client.subscribeApprovals(target, cb), [client, target]),
+    () => client.approvals(target),
   );
+  const all = data ?? (EMPTY as ApprovalRequest[]);
   const pending = useMemo(() => all.filter((a) => a.status === "pending"), [all]);
   return {
     pending,
     all,
+    loading,
+    error,
     answer: (id: string, answer: { choice: string } | { text: string }) => client.answer(id, answer),
   };
 }
 
-/** Renders each call of tool `name` that acted on `target` (proposals and executed calls). */
-export function useToolCall(name: string, options: { target: ArtifactRef; render: (call: ToolCallView) => ReactNode }): ReactNode[] {
+/**
+ * Renders each call of tool `name` that acted on `target`: its proposals, and
+ * calls the policy applied directly that this page saw happen (not those from
+ * before the page loaded). Key the rendered elements by `call.id`.
+ */
+export function useToolCall(name: string, options: { target: ArtifactRef; render: (call: ToolCallView) => ReactNode }) {
   const client = useAgentos();
-  const calls = useSyncExternalStore(
-    useCallback((cb) => client.subscribeToolCalls(name, options.target, cb), [client, name, options.target]),
-    () => client.toolCalls(`${name}@${options.target}`) ?? (EMPTY as ToolCallView[]),
+  const { data, loading, error } = useSyncExternalStore(
+    useCallback((cb: () => void) => client.subscribeToolCalls(name, options.target, cb), [client, name, options.target]),
+    () => client.toolCalls(name, options.target),
   );
-  return calls.map(options.render);
+  return { rendered: (data ?? (EMPTY as ToolCallView[])).map(options.render), loading, error };
 }
 
 /** Calls `onEvent` for each log event about `target`, e.g. to refetch app data after the agent changed it. */
-export function useAgentosEvents(target: ArtifactRef, onEvent: (event: LogEvent) => void) {
+export function useAgentosEvents(target: ArtifactRef, onEvent: (event: LogEvent) => void): { error: Error | undefined } {
   const client = useAgentos();
   const ref = useRef(onEvent);
   ref.current = onEvent;
-  useEffect(() => client.watch(target, (e) => ref.current(e)), [client, target]);
+  const [error, setError] = useState<Error>();
+  useEffect(() => {
+    try {
+      const unwatch = client.watch(target, (e) => ref.current(e));
+      setError(undefined);
+      return unwatch;
+    } catch (err) {
+      // A bad target fails only this hook.
+      console.error(err);
+      setError(err as Error);
+      return undefined;
+    }
+  }, [client, target]);
+  return { error };
 }

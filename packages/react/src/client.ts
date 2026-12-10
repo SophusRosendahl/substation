@@ -1,46 +1,101 @@
 /**
- * Framework-agnostic browser client for agentos: one shared SSE connection for
- * every watched artifact, plus cached proposals and run state per artifact.
- * React hooks in `./index` are thin wrappers over this.
+ * Framework-agnostic browser client for agentos: live event streams for the
+ * watched artifacts, plus cached proposals, runs, approval requests and tool
+ * calls per artifact. React hooks in `./index` are thin wrappers over this.
  */
-import type { ApprovalRequest, ArtifactRef, LogEvent, Principal, Proposal, RunDetailEntry, RunView } from "@agentos/core";
+import {
+  ENGINE_HEADER,
+  isArtifactRef,
+  type ApprovalRequest,
+  type ArtifactRef,
+  type ErrorBody,
+  type LogEvent,
+  type Principal,
+  type Proposal,
+  type ProposalStatus,
+  type Run,
+  type RunDetailEntry,
+  type RunView,
+  type StreamReady,
+} from "@agentos/core";
 
 type Listener = (event: LogEvent) => void;
 
-interface Cache<T> {
+/**
+ * Cached data as the hooks return it. `loading` is true until the first load
+ * settles. `error` is the last failed load (its message states the fix); `data`
+ * then stays as last loaded.
+ */
+export interface Loadable<T> {
   data: T | undefined;
-  subs: Set<() => void>;
-  loading?: Promise<void>;
+  loading: boolean;
+  error: Error | undefined;
 }
 
+/** One call of a tool that acted on an artifact: a proposal, or a call the policy applied directly. */
 export interface ToolCallView {
+  /** The proposal id, or `<run>#<n>` for a call applied directly (`n`: its position in the run's detail). */
+  id: string;
   run: string;
   tool: string;
   input: unknown;
-  status: "executed" | "pending" | "applied" | "rejected" | "stale" | "approved";
-  proposal?: Proposal;
+  status: "executed" | ProposalStatus;
+  /** For `executed` calls: the policy's reason for applying it directly, when it gave one. */
+  reason?: string;
   output?: unknown;
+  /** Set for proposals. A `stale` one has `staleReason`: why it could not be applied. */
+  proposal?: Proposal;
 }
 
 export interface AgentosBrowserClientOptions {
   /** Engine mount path or URL. Default `/agentos`. */
   baseUrl?: string;
-  /** The person using the app; recorded on approvals and rejections. */
+  /** The person using the app; recorded on approvals, rejections and answers. */
   user: Principal;
+}
+
+/** Servers refuse long request lines (e.g. HTTP 431), so targets that do not fit in one stream URL get another stream. */
+const MAX_STREAM_URL = 6000;
+const LOADING: Loadable<never> = Object.freeze({ data: undefined, loading: true, error: undefined });
+
+interface Entry<T = unknown> {
+  target: ArtifactRef;
+  state: Loadable<T>;
+  subs: Set<() => void>;
+  /** Bumped on every load, so an older answer that arrives late cannot overwrite a newer one. */
+  gen: number;
+  load: () => Promise<T>;
+  relevant: (event: LogEvent) => boolean;
+  unwatch?: () => void;
+}
+
+/** One SSE connection for some of the watched targets, resuming from its own log position. */
+interface Stream {
+  targets: Set<ArtifactRef>;
+  /** Targets added since the last `ready`: their caches reload once the stream is live, so nothing falls in between. */
+  fresh: Set<ArtifactRef>;
+  source?: EventSource;
+  /** Log position delivered so far; undefined until the first `ready`. */
+  seq?: number;
+  retries: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+function targetError(target: string): Error | undefined {
+  if (isArtifactRef(target)) return undefined;
+  return new Error(
+    `agentos: target must be an artifact reference "type:id" with no empty part or whitespace, e.g. "doc:contract"; got ${JSON.stringify(target)}. If the id is still loading, render the component once it is known.`,
+  );
 }
 
 export class AgentosBrowserClient {
   readonly baseUrl: string;
   readonly user: Principal;
-  private listeners = new Map<string, Set<Listener>>();
-  private source: EventSource | undefined;
-  /** Log position we have seen up to; undefined until the first stream says `ready`. */
-  private lastSeq: number | undefined;
-  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-  private proposalCache = new Map<string, Cache<Proposal[]>>();
-  private runCache = new Map<string, Cache<RunView[]>>();
-  private toolCache = new Map<string, Cache<ToolCallView[]>>();
-  private approvalCache = new Map<string, Cache<ApprovalRequest[]>>();
+  private listeners = new Map<ArtifactRef, Set<Listener>>();
+  private streams: Stream[] = [];
+  private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  private entries = new Map<string, Entry>();
+  private closed = false;
 
   constructor(options: AgentosBrowserClientOptions) {
     this.baseUrl = (options.baseUrl ?? "/agentos").replace(/\/$/, "");
@@ -49,188 +104,281 @@ export class AgentosBrowserClient {
 
   // --- live events ----------------------------------------------------------
 
-  /** Calls `listener` for each log event about `target` (its own changes, and runs and proposals acting on it). */
+  /**
+   * Calls `listener` for each log event about `target` (its own changes, and
+   * runs and proposals acting on it). Throws if `target` is not an artifact
+   * reference. Returns a function that stops watching.
+   */
   watch(target: ArtifactRef, listener: Listener): () => void {
+    const error = targetError(target);
+    if (error) throw error;
     let set = this.listeners.get(target);
-    const isNew = !set;
-    if (!set) this.listeners.set(target, (set = new Set()));
-    set.add(listener);
-    if (isNew) this.reconnect();
+    if (!set) {
+      this.listeners.set(target, (set = new Set()));
+      this.scheduleSync();
+    }
+    const listeners = set;
+    listeners.add(listener);
     return () => {
-      set!.delete(listener);
-      if (set!.size === 0) {
+      listeners.delete(listener);
+      if (!listeners.size && this.listeners.get(target) === listeners) {
         this.listeners.delete(target);
-        this.reconnect();
+        this.scheduleSync();
       }
     };
   }
 
-  private reconnect() {
-    clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => this.connect(), 10);
+  /** Closes the live streams and stops reconnecting, e.g. on app teardown or at the end of a test. */
+  close() {
+    this.closed = true;
+    clearTimeout(this.syncTimer);
+    for (const s of this.streams) {
+      clearTimeout(s.timer);
+      s.source?.close();
+    }
+    this.streams = [];
   }
 
-  private connect() {
-    this.source?.close();
-    this.source = undefined;
-    const targets = [...this.listeners.keys()];
-    if (!targets.length) return;
-    const qs = new URLSearchParams(targets.map((t) => ["target", t]));
-    if (this.lastSeq !== undefined) qs.set("after", String(this.lastSeq));
-    const source = new EventSource(`${this.baseUrl}/events/stream?${qs}`);
+  private scheduleSync() {
+    if (this.closed) return;
+    clearTimeout(this.syncTimer);
+    this.syncTimer = setTimeout(() => this.sync(), 10);
+  }
+
+  /** Puts each watched target on exactly one stream, and reopens only the streams whose targets changed. */
+  private sync() {
+    const unplaced = new Set(this.listeners.keys());
+    const changed = new Set<Stream>();
+    for (const s of this.streams) {
+      for (const t of s.targets) {
+        if (unplaced.delete(t)) continue;
+        s.targets.delete(t);
+        s.fresh.delete(t);
+        changed.add(s);
+      }
+    }
+    for (const t of unplaced) {
+      let s = this.streams.find((s) => this.streamUrl([...s.targets, t]).length <= MAX_STREAM_URL);
+      if (!s) this.streams.push((s = { targets: new Set(), fresh: new Set(), retries: 0 }));
+      s.targets.add(t);
+      s.fresh.add(t);
+      changed.add(s);
+    }
+    for (const s of changed) this.open(s);
+  }
+
+  private streamUrl(targets: Iterable<ArtifactRef>, after?: number) {
+    const qs = new URLSearchParams([...targets].map((t) => ["target", t]));
+    if (after !== undefined) qs.set("after", String(after));
+    return `${this.baseUrl}/events/stream?${qs}`;
+  }
+
+  private open(s: Stream) {
+    clearTimeout(s.timer);
+    s.source?.close();
+    s.source = undefined;
+    if (!s.targets.size || this.closed) {
+      this.streams = this.streams.filter((x) => x !== s);
+      return;
+    }
+    const source = new EventSource(this.streamUrl(s.targets, s.seq));
     source.onmessage = (msg) => {
       const event = JSON.parse(msg.data) as LogEvent;
-      this.lastSeq = Math.max(this.lastSeq ?? 0, event.seq);
-      const keys = new Set([event.artifact, typeof event.meta?.target === "string" ? event.meta.target : ""]);
-      for (const key of keys) this.listeners.get(key)?.forEach((l) => l(event));
+      if (s.seq !== undefined && event.seq <= s.seq) return; // already delivered
+      s.seq = event.seq;
+      // Only this stream's targets: another stream delivers the event to its own.
+      for (const key of new Set([event.artifact, event.meta?.target])) {
+        if (s.targets.has(key as ArtifactRef)) this.listeners.get(key as ArtifactRef)?.forEach((l) => l(event));
+      }
     };
     source.addEventListener("ready", (msg) => {
-      if (this.lastSeq !== undefined) return;
-      // First connection: anything that happened between loading state and connecting is missed, so reload.
-      this.lastSeq = (JSON.parse((msg as MessageEvent).data) as { seq: number }).seq;
-      this.reloadAll();
+      const { seq } = JSON.parse((msg as MessageEvent).data) as StreamReady;
+      // A live position behind ours means the log was reset (e.g. dev data wiped): reload everything.
+      const reload = s.seq !== undefined && seq < s.seq ? s.targets : s.fresh;
+      s.seq = seq;
+      s.retries = 0;
+      for (const e of this.entries.values()) if (e.subs.size && reload.has(e.target)) this.refresh(e);
+      s.fresh = new Set();
     });
-    this.source = source;
-  }
-
-  private reloaders = new Set<() => void>();
-  private reloadAll() {
-    this.reloaders.forEach((r) => r());
+    source.onerror = () => {
+      // The browser retries a dropped connection itself, resuming from the last id; it gives up (CLOSED) on a non-200 answer.
+      if (source.readyState !== EventSource.CLOSED || s.source !== source || this.closed) return;
+      if (!s.retries) {
+        console.warn(
+          `agentos: the live event stream at ${this.baseUrl}/events/stream was refused; retrying with backoff (1 s to 30 s). Check that the app server is running and serves agentos at ${this.baseUrl}.`,
+        );
+      }
+      s.timer = setTimeout(() => this.open(s), Math.min(30_000, 1000 * 2 ** s.retries++));
+    };
+    s.source = source;
   }
 
   // --- cached state ---------------------------------------------------------
 
-  /** Caches `load()` under `key`, reloading it on relevant events about `target`. */
-  private subscribeCache<T>(
-    caches: Map<string, Cache<T>>,
+  /**
+   * Shares one cache per key: the first subscriber (again, after a remount)
+   * loads fresh data and watches `target`; relevant events reload it.
+   */
+  private subscribe<T>(
     key: string,
     target: ArtifactRef,
-    load: () => Promise<T>,
-    relevant: (e: LogEvent) => boolean,
     onChange: () => void,
+    make: () => Pick<Entry<T>, "load" | "relevant">,
   ): () => void {
-    let cache = caches.get(key);
-    if (!cache) caches.set(key, (cache = { data: undefined, subs: new Set() }));
-    const c = cache;
-    const refresh = () => {
-      c.loading = load()
-        .then((data) => {
-          c.data = data;
-          c.subs.forEach((s) => s());
-        })
-        .catch(() => undefined);
-    };
-    c.subs.add(onChange);
-    if (!c.data && !c.loading) refresh();
-    this.reloaders.add(refresh);
-    const stop = this.watch(target, (e) => relevant(e) && refresh());
+    let entry = this.entries.get(key) as Entry<T> | undefined;
+    if (!entry) this.entries.set(key, (entry = { target, state: LOADING, subs: new Set(), gen: 0, ...make() }) as Entry);
+    const e = entry;
+    const bad = targetError(target);
+    if (!e.subs.size) {
+      if (bad) {
+        // Only this cache fails; the shared stream never sees the bad target.
+        console.error(bad);
+        e.state = { data: undefined, loading: false, error: bad };
+      } else {
+        e.unwatch = this.watch(target, (event) => e.relevant(event) && this.refresh(e));
+      }
+    }
+    if (!bad && (!e.subs.size || e.state.error)) this.refresh(e);
+    e.subs.add(onChange);
     return () => {
-      c.subs.delete(onChange);
-      this.reloaders.delete(refresh);
-      stop();
+      e.subs.delete(onChange);
+      if (!e.subs.size) {
+        e.unwatch?.();
+        e.unwatch = undefined;
+      }
     };
   }
 
-  proposals = (target: ArtifactRef) => this.proposalCache.get(target)?.data;
-  runs = (target: ArtifactRef) => this.runCache.get(target)?.data;
-  toolCalls = (key: string) => this.toolCache.get(key)?.data;
-  approvals = (target: ArtifactRef) => this.approvalCache.get(target)?.data;
-
-  subscribeApprovals(target: ArtifactRef, onChange: () => void) {
-    return this.subscribeCache(
-      this.approvalCache,
-      target,
-      target,
-      () => this.get<ApprovalRequest[]>(`/approvals?target=${encodeURIComponent(target)}`),
-      (e) => e.artifact.startsWith("approval:"),
-      onChange,
+  private refresh<T>(e: Entry<T>) {
+    const gen = ++e.gen;
+    e.load().then(
+      (data) => gen === e.gen && this.set(e, { data, loading: false, error: undefined }),
+      (error: Error) => gen === e.gen && this.set(e, { data: e.state.data, loading: false, error }),
     );
+  }
+
+  private set<T>(e: Entry<T>, state: Loadable<T>) {
+    e.state = state;
+    e.subs.forEach((s) => s());
+  }
+
+  private state<T>(key: string): Loadable<T> {
+    return (this.entries.get(key)?.state ?? LOADING) as Loadable<T>;
+  }
+
+  proposals(target: ArtifactRef) {
+    return this.state<Proposal[]>(`proposals ${target}`);
+  }
+  runs(target: ArtifactRef) {
+    return this.state<RunView[]>(`runs ${target}`);
+  }
+  approvals(target: ArtifactRef) {
+    return this.state<ApprovalRequest[]>(`approvals ${target}`);
+  }
+  toolCalls(tool: string, target: ArtifactRef) {
+    return this.state<ToolCallView[]>(`tool ${tool} ${target}`);
   }
 
   subscribeProposals(target: ArtifactRef, onChange: () => void) {
-    return this.subscribeCache(
-      this.proposalCache,
-      target,
-      target,
-      () => this.get<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`),
-      (e) => e.artifact.startsWith("proposal:"),
-      onChange,
-    );
+    return this.subscribe(`proposals ${target}`, target, onChange, () => ({
+      load: () => this.request<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`),
+      relevant: (e) => e.artifact.startsWith("proposal:"),
+    }));
   }
 
   subscribeRuns(target: ArtifactRef, onChange: () => void) {
-    return this.subscribeCache(
-      this.runCache,
-      target,
-      target,
-      () => this.get<RunView[]>(`/runs?target=${encodeURIComponent(target)}`),
-      (e) => e.artifact.startsWith("run:"),
-      onChange,
-    );
+    return this.subscribe(`runs ${target}`, target, onChange, () => ({
+      load: () => this.request<RunView[]>(`/runs?target=${encodeURIComponent(target)}`),
+      relevant: (e) => e.artifact.startsWith("run:"),
+    }));
+  }
+
+  subscribeApprovals(target: ArtifactRef, onChange: () => void) {
+    return this.subscribe(`approvals ${target}`, target, onChange, () => ({
+      load: () => this.request<ApprovalRequest[]>(`/approvals?target=${encodeURIComponent(target)}`),
+      relevant: (e) => e.artifact.startsWith("approval:"),
+    }));
   }
 
   /**
-   * Calls of one tool that acted on `target`: proposals (also on load) and
-   * executed calls seen live (read from the run's detail).
+   * Calls of one tool that acted on `target`: its proposals (loaded from the
+   * engine), and calls applied directly that this client saw happen (read from
+   * their runs' detail). Calls applied directly before the page loaded are not
+   * listed; a remount keeps the ones already seen.
    */
   subscribeToolCalls(tool: string, target: ArtifactRef, onChange: () => void) {
-    const runs = new Set<string>();
-    const load = async (): Promise<ToolCallView[]> => {
-      const proposals = (await this.get<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`)).filter((p) => p.action === tool);
-      const executed: ToolCallView[] = [];
-      for (const run of runs) {
-        const { detail } = await this.get<{ detail: RunDetailEntry[] }>(`/runs/${encodeURIComponent(run)}`);
-        for (const d of detail) {
-          if (d.kind === "tool_call" && d.tool === tool && d.result.status === "executed") {
-            executed.push({ run, tool, input: d.input, status: "executed", output: d.result.output });
+    return this.subscribe(`tool ${tool} ${target}`, target, onChange, () => {
+      // Runs seen applying the tool to `target`; kept with the cache, not the subscriber.
+      const runs = new Set<string>();
+      return {
+        load: async (): Promise<ToolCallView[]> => {
+          const [proposals, details] = await Promise.all([
+            this.request<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`),
+            Promise.all(
+              [...runs].map(async (run) => ({
+                run,
+                detail: (await this.request<{ detail: RunDetailEntry[] }>(`/runs/${encodeURIComponent(run)}`)).detail,
+              })),
+            ),
+          ]);
+          const executed = details.flatMap(({ run, detail }) =>
+            detail.flatMap((d, i): ToolCallView[] =>
+              d.kind === "tool_call" && d.tool === tool && d.result.status === "executed"
+                ? [{ id: `${run}#${i}`, run, tool, input: d.input, status: "executed", output: d.result.output, reason: d.result.reason }]
+                : [],
+            ),
+          );
+          const proposed = proposals
+            .filter((p) => p.action === tool)
+            .map((p): ToolCallView => ({ id: p.id, run: p.run, tool, input: p.input, status: p.status, proposal: p }));
+          return [...executed, ...proposed];
+        },
+        relevant: (e) => {
+          if (e.artifact === target && e.meta?.tool === tool && e.cause?.run) {
+            runs.add(e.cause.run);
+            return true;
           }
-        }
-      }
-      return [...executed, ...proposals.map((p): ToolCallView => ({ run: p.run, tool, input: p.input, status: p.status, proposal: p }))];
-    };
-    const relevant = (e: LogEvent) => {
-      if (e.artifact === target && e.meta?.tool === tool && e.cause?.run) {
-        runs.add(e.cause.run);
-        return true;
-      }
-      return e.artifact.startsWith("proposal:") && e.meta?.action === tool;
-    };
-    return this.subscribeCache(this.toolCache, `${tool}@${target}`, target, load, relevant, onChange);
+          return e.artifact.startsWith("proposal:") && e.meta?.action === tool;
+        },
+      };
+    });
   }
 
   // --- commands -------------------------------------------------------------
 
   approve(proposalId: string) {
-    return this.post<Proposal>(`/proposals/${encodeURIComponent(proposalId)}/approve`, { by: this.user });
+    return this.request<Proposal>(`/proposals/${encodeURIComponent(proposalId)}/approve`, { by: this.user });
   }
 
-  reject(proposalId: string, reason?: string) {
-    return this.post<Proposal>(`/proposals/${encodeURIComponent(proposalId)}/reject`, { by: this.user, reason });
+  reject(proposalId: string) {
+    return this.request<Proposal>(`/proposals/${encodeURIComponent(proposalId)}/reject`, { by: this.user });
   }
 
   /** Answers an agent's question: `{ choice }` for a request with options, `{ text }` otherwise. */
   answer(approvalId: string, answer: { choice?: string; text?: string }) {
-    return this.post<ApprovalRequest>(`/approvals/${encodeURIComponent(approvalId)}/answer`, { ...answer, by: this.user });
+    return this.request<ApprovalRequest>(`/approvals/${encodeURIComponent(approvalId)}/answer`, { ...answer, by: this.user });
   }
 
   cancel(runId: string) {
-    return this.post<RunView>(`/runs/${encodeURIComponent(runId)}/cancel`, { by: this.user });
+    return this.request<Run>(`/runs/${encodeURIComponent(runId)}/cancel`, { by: this.user });
   }
 
-  private async get<T>(path: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`);
-    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
-    return res.json() as Promise<T>;
-  }
-
-  private async post<T>(path: string, body: unknown): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((data as { error?: string }).error ?? res.statusText);
+  /** GET, or POST when there is a body. Errors carry the engine's message, which states the fix. */
+  private async request<T>(path: string, body?: object): Promise<T> {
+    const url = `${this.baseUrl}${path}`;
+    let res: Response;
+    try {
+      res = await fetch(url, body && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    } catch (err) {
+      throw new Error(`Cannot reach the agentos engine at ${url} (${(err as Error).message}). Is the app server running?`);
+    }
+    if (!res.headers.has(ENGINE_HEADER)) {
+      throw new Error(
+        `${url} answered HTTP ${res.status} but is not the agentos engine. Set baseUrl to the path the app serves agentos at (default "/agentos").`,
+      );
+    }
+    const data = (await res.json().catch(() => undefined)) as unknown;
+    if (!res.ok) throw new Error((data as ErrorBody | undefined)?.error ?? `The agentos engine answered HTTP ${res.status} for ${url}.`);
     return data as T;
   }
 }
