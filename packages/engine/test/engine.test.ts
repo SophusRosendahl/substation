@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { defineAction, defineInteraction, defineResolver, StaleError } from "@agentos/core";
+import { z } from "zod";
+import { createEngine, sqliteStorage } from "../src/index.js";
+
+function setup() {
+  let text = "Liability is capped at 2x fees.";
+  const edit = defineAction({
+    name: "propose_edit",
+    description: "edit",
+    input: z.object({ find: z.string(), replace: z.string(), rationale: z.string() }),
+    target: () => "doc:d1",
+    policy: "propose",
+    execute: ({ find, replace }) => {
+      if (!text.includes(find)) throw new StaleError("quote gone");
+      text = text.replace(find, replace);
+    },
+  });
+  const hidden = defineAction({ name: "nuke", description: "", input: z.object({}), target: () => "doc:d1", policy: "deny", execute: () => {} });
+  const doc = defineResolver({ name: "doc", resolve: () => ({ text }) });
+  const mention = defineInteraction({
+    name: "comment.mention",
+    trigger: { on: "comment.created", when: (e) => e.meta?.mentionsAgent === true },
+    context: [doc],
+    instructions: "do it",
+    actions: [edit, hidden],
+  });
+  const engine = createEngine({ interactions: [mention], storage: sqliteStorage(":memory:"), claimWaitMs: 50 });
+  return { engine, getText: () => text, setText: (t: string) => (text = t) };
+}
+
+const human = { kind: "human" as const, id: "u1" };
+
+test("comment -> run -> proposal -> approve applies", async () => {
+  const { engine, getText } = setup();
+  const seen: string[] = [];
+  engine.subscribe(["doc:d1"], (e) => seen.push(`${e.artifact} ${e.change} ${e.meta?.status ?? ""}`.trim()));
+
+  await engine.record({ artifact: "comment:c1", change: "created", actor: human, meta: { mentionsAgent: false } });
+  assert.equal(await engine.claim({ harness: "t" }), null, "no run without mention");
+
+  await engine.record({ artifact: "comment:c2", change: "created", actor: human, meta: { mentionsAgent: true }, idempotencyKey: "k" });
+  await engine.record({ artifact: "comment:c2", change: "created", actor: human, meta: { mentionsAgent: true }, idempotencyKey: "k" });
+  const pkg = await engine.claim({ harness: "t" });
+  assert.ok(pkg);
+  assert.equal(await engine.claim({ harness: "t" }), null, "idempotent record queues one run");
+  assert.deepEqual(pkg.context, { doc: { text: getText() } });
+  assert.deepEqual(pkg.tools.map((t) => t.name), ["propose_edit", "report_progress", "finish"]);
+  assert.equal(pkg.onBehalfOf.id, "u1");
+
+  const denied = await engine.callTool(pkg.run.id, "nuke", { input: {}, idempotencyKey: "a" });
+  assert.equal(denied.status, "denied");
+  const bad = await engine.callTool(pkg.run.id, "propose_edit", { input: { find: 1 }, idempotencyKey: "b" });
+  assert.equal(bad.status, "error");
+
+  const input = { find: "2x", replace: "1x", rationale: "playbook says 1x" };
+  const r1 = await engine.callTool(pkg.run.id, "propose_edit", { input, idempotencyKey: "c" });
+  const r2 = await engine.callTool(pkg.run.id, "propose_edit", { input, idempotencyKey: "c" });
+  assert.equal(r1.status, "proposed");
+  assert.deepEqual(r1, r2, "tool idempotency");
+  assert.equal((await engine.proposals("doc:d1")).length, 1);
+
+  await engine.callTool(pkg.run.id, "report_progress", { input: { message: "Reading playbook…" }, idempotencyKey: "d" });
+  const [view] = await engine.runs("comment:c2");
+  assert.equal(view?.progress, "Reading playbook…");
+  await engine.callTool(pkg.run.id, "finish", { input: { outcome: "done", summary: "ok" }, idempotencyKey: "e" });
+  assert.equal((await engine.run(pkg.run.id)).run.status, "done");
+
+  assert.equal(getText(), "Liability is capped at 2x fees.", "propose does not apply");
+  const applied = await engine.approve(r1.status === "proposed" ? r1.proposalId : "", human);
+  assert.equal(applied.status, "applied");
+  assert.equal(getText(), "Liability is capped at 1x fees.");
+  assert.ok(seen.includes("proposal:" + applied.id + " created pending"));
+  assert.ok(seen.includes("doc:d1 updated"));
+  await assert.rejects(engine.approve(applied.id, human), /only pending/);
+});
+
+test("approval of a stale quote marks the proposal stale", async () => {
+  const { engine, setText } = setup();
+  await engine.record({ artifact: "comment:c1", change: "created", actor: human, meta: { mentionsAgent: true } });
+  const pkg = (await engine.claim({ harness: "t" }))!;
+  const r = await engine.callTool(pkg.run.id, "propose_edit", { input: { find: "2x", replace: "1x", rationale: "" }, idempotencyKey: "x" });
+  setText("Someone rewrote this.");
+  const p = await engine.approve(r.status === "proposed" ? r.proposalId : "", human);
+  assert.equal(p.status, "stale");
+});
+
+test("agent events never trigger runs; claim long-polls", async () => {
+  const { engine } = setup();
+  await engine.record({ artifact: "comment:c1", change: "created", actor: { kind: "agent", id: "agent" }, meta: { mentionsAgent: true } });
+  const pending = engine.claim({ harness: "t" });
+  setTimeout(() => engine.record({ artifact: "comment:c9", change: "created", actor: human, meta: { mentionsAgent: true } }), 10);
+  const pkg = await pending;
+  assert.ok(pkg, "claim woke up on record");
+});

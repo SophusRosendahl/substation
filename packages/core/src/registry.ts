@@ -1,0 +1,115 @@
+/**
+ * Registry validation, shared by `createEngine` (throws on errors) and
+ * `npm run check` (prints JSON). Every issue states the fix.
+ */
+import { BUILTIN_TOOLS } from "./contract.js";
+import type { ActionDefinition, InteractionDefinition } from "./define.js";
+
+export interface RegistryIssue {
+  severity: "error" | "warning";
+  code:
+    | "duplicate_interaction"
+    | "duplicate_action"
+    | "builtin_shadowed"
+    | "not_an_action"
+    | "not_a_resolver"
+    | "duplicate_resolver"
+    | "denied_action_listed"
+    | "policy_override";
+  interaction?: string;
+  action?: string;
+  message: string;
+}
+
+export function validateRegistry(interactions: InteractionDefinition[]): RegistryIssue[] {
+  const issues: RegistryIssue[] = [];
+  const interactionNames = new Set<string>();
+  const actionsByName = new Map<string, ActionDefinition>();
+
+  for (const interaction of interactions) {
+    if (interaction?.kind !== "interaction") {
+      issues.push({
+        severity: "error",
+        code: "duplicate_interaction",
+        message: `An entry in interactions is not an interaction. Pass objects created with defineInteraction().`,
+      });
+      continue;
+    }
+    if (interactionNames.has(interaction.name)) {
+      issues.push({
+        severity: "error",
+        code: "duplicate_interaction",
+        interaction: interaction.name,
+        message: `Interaction "${interaction.name}" is registered twice. Rename one or remove the duplicate from the interactions list.`,
+      });
+    }
+    interactionNames.add(interaction.name);
+
+    const resolverNames = new Set<string>();
+    for (const resolver of interaction.context) {
+      if (resolver?.kind !== "resolver") {
+        issues.push({
+          severity: "error",
+          code: "not_a_resolver",
+          interaction: interaction.name,
+          message: `Interaction "${interaction.name}" lists something in context that is not a resolver. Import it from agent/resolvers.ts, created with defineResolver().`,
+        });
+        continue;
+      }
+      if (resolverNames.has(resolver.name)) {
+        issues.push({
+          severity: "error",
+          code: "duplicate_resolver",
+          interaction: interaction.name,
+          message: `Interaction "${interaction.name}" has two resolvers named "${resolver.name}"; the second would overwrite the first in the context package. Rename one.`,
+        });
+      }
+      resolverNames.add(resolver.name);
+    }
+
+    for (const action of interaction.actions) {
+      if (action?.kind !== "action") {
+        issues.push({
+          severity: "error",
+          code: "not_an_action",
+          interaction: interaction.name,
+          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Import it from agent/actions.ts, created with defineAction().`,
+        });
+        continue;
+      }
+      if ((BUILTIN_TOOLS as readonly string[]).includes(action.name)) {
+        issues.push({
+          severity: "error",
+          code: "builtin_shadowed",
+          interaction: interaction.name,
+          action: action.name,
+          message: `Action "${action.name}" has the name of a built-in tool. Rename it; built-ins are added to every run automatically.`,
+        });
+      }
+      const existing = actionsByName.get(action.name);
+      if (existing && existing !== action) {
+        const sameShape = existing.policy === action.policy;
+        issues.push({
+          severity: "error",
+          code: sameShape ? "duplicate_action" : "policy_override",
+          interaction: interaction.name,
+          action: action.name,
+          message: sameShape
+            ? `Two different actions are named "${action.name}". Give each a unique name, or reuse the same object from agent/actions.ts.`
+            : `Action "${action.name}" is defined twice with different policies, which would let one interaction override another's policy. Define it once in agent/actions.ts; use a policy function if the decision depends on input.`,
+        });
+      }
+      actionsByName.set(action.name, action);
+      if (action.policy === "deny") {
+        issues.push({
+          severity: "warning",
+          code: "denied_action_listed",
+          interaction: interaction.name,
+          action: action.name,
+          message: `Action "${action.name}" has policy "deny", so it is never shown to the agent. Remove it from "${interaction.name}".actions or change its policy.`,
+        });
+      }
+    }
+  }
+  return issues;
+}

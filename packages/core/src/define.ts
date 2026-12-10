@@ -41,6 +41,18 @@ export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> 
   execute: (input: z.infer<S>, ctx: ActionContext) => Promise<O> | O;
 }
 
+/**
+ * Throw from `execute` when the input no longer matches the app's data, e.g.
+ * a quoted passage was edited since the agent proposed the change. On approval
+ * the engine marks the proposal `stale` instead of failing.
+ */
+export class StaleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StaleError";
+  }
+}
+
 export function defineAction<S extends z.ZodType, O>(
   def: Omit<ActionDefinition<S, O>, "kind">,
 ): ActionDefinition<S, O> {

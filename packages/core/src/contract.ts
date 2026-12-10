@@ -65,6 +65,10 @@ export interface LogEvent {
   /**
    * Small scalar fields used only for filtering triggers and views
    * (e.g. `{ mentionsAgent: true }`). Never content.
+   *
+   * The engine sets `meta.target` on events about its own artifacts (runs,
+   * proposals) to the app artifact they concern, so a stream for `doc:12`
+   * also carries the proposals and runs that act on it.
    */
   meta?: Record<string, string | number | boolean>;
 }
@@ -118,6 +122,8 @@ export interface RunRef {
 
 export interface Run extends RunRef {
   status: RunStatus;
+  /** The artifact the run is about: the triggering event's artifact, e.g. `comment:c_1`. */
+  about: ArtifactRef;
   /** The log event that triggered the run. */
   trigger: number;
   /** The agent doing the work, acting on behalf of the triggering human. */
@@ -136,6 +142,11 @@ export interface Run extends RunRef {
 export type RunDetailEntry =
   | { kind: "progress"; ts: string; message: string }
   | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult };
+
+/** A run as the UI shows it: the run plus its latest progress line. */
+export interface RunView extends Run {
+  progress?: string;
+}
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "applied" | "stale";
 
@@ -225,7 +236,10 @@ export interface HttpContract {
     body: EventInput;
     response: LogEvent;
   };
-  /** Live event stream for one or more artifacts (SSE). */
+  /**
+   * Live event stream for one or more artifacts (SSE). Repeat `target` for
+   * several. Matches `event.artifact` or `event.meta.target`.
+   */
   "GET /events/stream?target=:artifact": {
     body: never;
     response: LogEvent; // one per SSE message
@@ -242,6 +256,16 @@ export interface HttpContract {
   "POST /proposals/:proposalId/reject": {
     body: { by: Principal; reason?: string };
     response: Proposal;
+  };
+  /** Runs about an artifact, newest first, so the UI can show status on load. */
+  "GET /runs?target=:artifact": {
+    body: never;
+    response: RunView[];
+  };
+  /** One run with its detail (progress lines and tool calls). */
+  "GET /runs/:runId": {
+    body: never;
+    response: { run: RunView; detail: RunDetailEntry[] };
   };
   "POST /runs/:runId/cancel": {
     body: { by: Principal };
