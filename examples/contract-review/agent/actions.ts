@@ -1,6 +1,28 @@
-import { defineAction } from "@agentos/core";
+import { defineAction, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
-import { db } from "./db.js";
+import { db, type Rule, type RuleDecision } from "./db.js";
+
+const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
+const label = (rule: Rule) =>
+  `${rule.blockId ? db.sectionName(rule.docId, rule.blockId) : "the whole document"} in ${db.doc(rule.docId)?.title ?? rule.docId}${rule.note ? ` ("${rule.note}")` : ""}`;
+
+/**
+ * Approval rules for edits, as set on the app's Rules page. For each edit the
+ * most specific rule wins (section over document; none means propose); across
+ * the edits of one call the strictest decision wins. The engine evaluates this
+ * on every call and again when a proposal is approved.
+ */
+export function editPolicy(docId: string, finds: string[]): PolicyVerdict {
+  const rules = db.rules().filter((r) => r.docId === docId);
+  const verdicts = finds.map((find): PolicyVerdict => {
+    const block = db.blockOf(docId, find);
+    const rule = (block && rules.find((r) => r.blockId === block.id)) ?? rules.find((r) => !r.blockId);
+    if (!rule) return { decision: "propose", reason: `No rule covers ${block ? db.sectionName(docId, block.id) : "this text"}, so edits need approval.` };
+    const effect = { auto: "apply edits directly", propose: "edits need approval", deny: "edits are not allowed" }[rule.decision];
+    return { decision: rule.decision, reason: `Rule for ${label(rule)}: ${effect}.` };
+  });
+  return verdicts.reduce((a, b) => (strictness[b.decision] > strictness[a.decision] ? b : a));
+}
 
 export const readDocument = defineAction({
   name: "read_document",
@@ -14,7 +36,7 @@ export const readDocument = defineAction({
 export const proposeEdit = defineAction({
   name: "propose_edit",
   description:
-    "Propose edits to a document. Each edit quotes the exact current text to replace (copy it character for character; it must occur exactly once). All edits in one call become one proposal that a human approves. Fix the same issue everywhere it occurs, in one call.",
+    "Edit a document. Each edit quotes the exact current text to replace (copy it character for character; it must occur exactly once). Fix the same issue everywhere it occurs, in one call. The user's approval rules decide what happens: usually all edits become one proposal a human approves; some sections apply directly; some may not be edited at all (you get the reason).",
   input: z.object({
     docId: z.string(),
     edits: z
@@ -22,7 +44,7 @@ export const proposeEdit = defineAction({
       .min(1),
   }),
   target: ({ docId }) => `doc:${docId}`,
-  policy: "propose",
+  policy: ({ docId, edits }) => editPolicy(docId, edits.map((e) => e.find)),
   check: ({ docId, edits }) => db.checkQuotes(docId, edits.map((e) => e.find)),
   execute: ({ docId, edits }) => {
     db.replaceAll(docId, edits);

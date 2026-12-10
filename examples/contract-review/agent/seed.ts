@@ -1,5 +1,10 @@
 /** Seed data: a contract whose §7 and §12 disagree on the liability cap, and the playbook that settles it. */
-import type { Doc } from "./db.js";
+import type { Doc, Rule } from "./db.js";
+
+/** Default approval rules: the playbook is owned by Legal Ops; the agent may never edit it. */
+export const seedRules: Omit<Rule, "createdAt">[] = [
+  { id: "rule_playbook", docId: "playbook", decision: "deny", note: "The playbook is owned by Legal Ops." },
+];
 
 export const seed: Doc[] = [
   {

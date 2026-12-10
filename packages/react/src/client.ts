@@ -100,15 +100,17 @@ export class AgentosBrowserClient {
 
   // --- cached state ---------------------------------------------------------
 
+  /** Caches `load()` under `key`, reloading it on relevant events about `target`. */
   private subscribeCache<T>(
     caches: Map<string, Cache<T>>,
+    key: string,
     target: ArtifactRef,
     load: () => Promise<T>,
     relevant: (e: LogEvent) => boolean,
     onChange: () => void,
   ): () => void {
-    let cache = caches.get(target);
-    if (!cache) caches.set(target, (cache = { data: undefined, subs: new Set() }));
+    let cache = caches.get(key);
+    if (!cache) caches.set(key, (cache = { data: undefined, subs: new Set() }));
     const c = cache;
     const refresh = () => {
       c.loading = load()
@@ -138,6 +140,7 @@ export class AgentosBrowserClient {
     return this.subscribeCache(
       this.approvalCache,
       target,
+      target,
       () => this.get<ApprovalRequest[]>(`/approvals?target=${encodeURIComponent(target)}`),
       (e) => e.artifact.startsWith("approval:"),
       onChange,
@@ -148,6 +151,7 @@ export class AgentosBrowserClient {
     return this.subscribeCache(
       this.proposalCache,
       target,
+      target,
       () => this.get<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`),
       (e) => e.artifact.startsWith("proposal:"),
       onChange,
@@ -157,6 +161,7 @@ export class AgentosBrowserClient {
   subscribeRuns(target: ArtifactRef, onChange: () => void) {
     return this.subscribeCache(
       this.runCache,
+      target,
       target,
       () => this.get<RunView[]>(`/runs?target=${encodeURIComponent(target)}`),
       (e) => e.artifact.startsWith("run:"),
@@ -190,7 +195,7 @@ export class AgentosBrowserClient {
       }
       return e.artifact.startsWith("proposal:") && e.meta?.action === tool;
     };
-    return this.subscribeCache(this.toolCache, `${tool}@${target}` as ArtifactRef, load, relevant, onChange);
+    return this.subscribeCache(this.toolCache, `${tool}@${target}`, target, load, relevant, onChange);
   }
 
   // --- commands -------------------------------------------------------------

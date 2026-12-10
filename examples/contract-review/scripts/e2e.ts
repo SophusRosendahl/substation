@@ -47,6 +47,23 @@ const json = async (url: string, init?: RequestInit) => {
 const post = (url: string, body: unknown) => json(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 await until("dev server", () => json("/api/docs"));
+const del = (url: string) => json(url, { method: "DELETE" });
+const hero = (body = "@agent align this with our liability cap in the playbook") =>
+  post("/api/comments", { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer" });
+
+// --- Scenario 0: an approval rule denies the edit; the agent is told why and says so ---
+{
+  const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
+  const c = await hero();
+  const reply = await until("the agent's reply after a denied edit", async () => {
+    const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
+    return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
+  });
+  if (!reply.body.includes("Indemnities are locked")) fail(`the reply should give the rule's reason, got: ${reply.body}`);
+  if ((await json("/agentos/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
+  await del(`/api/rules/${lock.id}`);
+  console.log("E2E: approval-rule scenario passed (deny rule -> agent refused with the rule's reason)");
+}
 
 // --- Scenario 1: the agent asks first (request_approval -> needs_input -> answer -> continuation run) ---
 {
@@ -74,6 +91,15 @@ await until("dev server", () => json("/api/docs"));
   if (runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
     fail(`expected the proposal to come from a continuation run of ${question.id}`);
   }
+  // A rule added while the proposal is pending is enforced on approval.
+  const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
+  const refused = await fetch(`${base}/agentos/proposals/${proposal.id}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ by: { kind: "human", id: "ci" } }),
+  });
+  if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
+  await del(`/api/rules/${lock.id}`);
   await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
   console.log("E2E: ask-first scenario passed (question -> needs_input -> answer -> continuation -> proposal)");
 }

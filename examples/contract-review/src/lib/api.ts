@@ -13,6 +13,15 @@ export const Comment = z.object({
   anchorText: z.string().optional(),
   createdAt: z.string().optional(),
 });
+export const Rule = z.object({
+  id: z.string(),
+  docId: z.string(),
+  blockId: z.string().optional(),
+  section: z.string().nullable().optional(),
+  decision: z.enum(["auto", "propose", "deny"]),
+  note: z.string(),
+});
+export type Rule = z.infer<typeof Rule>;
 export type Doc = z.infer<typeof Doc>;
 export type Comment = z.infer<typeof Comment>;
 
@@ -32,6 +41,16 @@ export const api = {
   docs: () => get("/api/docs", z.array(z.object({ id: z.string(), title: z.string() }))),
   doc: (id: string) => get(`/api/docs/${id}`, Doc),
   comments: (docId: string) => get(`/api/docs/${docId}/comments`, z.array(Comment)),
+  rules: () => get("/api/rules", z.array(Rule)),
+  addRule: async (input: { docId: string; blockId?: string; decision: Rule["decision"]; note: string }) => {
+    const res = await fetch("/api/rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
+    if (!res.ok) throw new Error(((await res.json()) as { error: string }).error);
+    return Rule.parse(await res.json());
+  },
+  deleteRule: async (id: string) => {
+    const res = await fetch(`/api/rules/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error(((await res.json()) as { error: string }).error);
+  },
   addComment: async (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string }) => {
     const res = await fetch("/api/comments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
     if (!res.ok) throw new Error(((await res.json()) as { error: string }).error);

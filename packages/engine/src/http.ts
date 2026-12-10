@@ -112,7 +112,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // GET /events/stream?target=
       if (method === "GET" && path === "/events/stream") {
-        return stream(engine, url, req, res);
+        return await stream(engine, url, req, res);
       }
       // GET /proposals?target=
       if (method === "GET" && path === "/proposals") {
@@ -129,7 +129,8 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
         error: `No route ${method} ${path}. See HttpContract in @agentos/core for the routes under ${base}.`,
       });
     } catch (err) {
-      const status = err instanceof EngineError ? err.status : 500;
+      // Not instanceof: under Vite dev the engine and this handler can load separate copies of the class.
+      const status = (err as Error)?.name === "EngineError" && typeof (err as EngineError).status === "number" ? (err as EngineError).status : 500;
       if (!res.headersSent) send(res, status, { error: (err as Error).message });
       else res.end();
     }
@@ -143,6 +144,8 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
  */
 async function stream(engine: Engine, url: URL, req: IncomingMessage, res: ServerResponse) {
   const list = targets(url);
+  // Validate before the stream opens, so a bad target is a 400 rather than a silently closed stream.
+  engine.subscribe(list, () => undefined)();
   const afterParam = url.searchParams.get("after") ?? req.headers["last-event-id"];
   const after = afterParam ? Number(afterParam) : undefined;
 

@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { DocPage } from "@/pages/DocPage";
+import { RulesPage } from "@/pages/RulesPage";
 import "./index.css";
 
 const queryClient = new QueryClient();
@@ -17,6 +18,7 @@ createRoot(document.getElementById("root")!).render(
           <Routes>
             <Route path="/" element={<Navigate to="/docs/contract" replace />} />
             <Route path="/docs/:docId" element={<DocPage />} />
+            <Route path="/rules" element={<RulesPage />} />
           </Routes>
         </BrowserRouter>
       </AgentosProvider>

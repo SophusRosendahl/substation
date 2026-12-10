@@ -16,10 +16,10 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
   - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do
   - `agent/resolvers.ts` — functions that fetch context from app data
   - `agent/actions.ts` — tools the agent can call, each with a policy
-  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite); `agent/engine.ts` — wiring
+  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite), including approval rules; `agent/engine.ts` — wiring
   - `server/api.ts` — the app's own API (docs, comments); records `comment.created`
   - `harness/` — the Pi worker, model choice, mocked model
-  - `src/` — React UI; `scripts/` — `replay`, `e2e`
+  - `src/` — React UI (document page, Rules page); `scripts/` — `replay`, `e2e`; `test/` — rule policy tests
 - `evals/agent-dx` — standard tasks for coding agents and a runner.
 
 ## Rules
@@ -35,14 +35,15 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 9. Events whose actor is an agent never trigger interactions (no loops). App code records human changes with `engine.record()`.
 10. Keep `meta` to small scalars. Use `meta.target` to route an event to the artifact it concerns.
 11. Two kinds of approval, never mixed (see `docs/BRIEF-approvals.md`): policy approval of an action's effect is `propose` (a proposal); the agent asking first is an approval request (`approval:<id>`). The engine owns requests; the harness owns pausing and resuming. Harness adapters map their native "ask the user" hook to `client.requestApproval()`; only harnesses without one (Pi) expose the built-in `request_approval` tool. Never let an agentos tool trigger the harness's own approval prompt.
-12. An answer to a run that ended `needs_input` starts a continuation run with `continuation` in its context package. Don't add another way to resume.
+12. Rules your users set (e.g. "edits to §12 need approval") belong in a policy function that reads app data and returns `{ decision, reason }`; see `editPolicy` in `examples/contract-review/agent/actions.ts`. Never enforce them in the harness or the UI.
+13. An answer to a run that ended `needs_input` starts a continuation run with `continuation` in its context package. Don't add another way to resume.
 
 ## Commands
 
 - `npm install` — also builds `packages/*`
 - `npm run check` — typecheck plus registry validation (JSON). Run it before you finish.
-- `npm test` — engine and client tests
-- `npm run e2e` — ask-first and hero scenarios against the mocked model
+- `npm test` — engine, client and example tests
+- `npm run e2e` — approval-rule, ask-first and hero scenarios against the mocked model
 - `npm run dev` — the demo app (`AGENTOS_MODEL=mock` to force the mocked model)
 - After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.
 

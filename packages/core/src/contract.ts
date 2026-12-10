@@ -93,10 +93,20 @@ export type EventType = `${string}.${string}`;
  */
 export type PolicyDecision = "auto" | "propose" | "deny";
 
-/** A fixed decision, or one that depends on the input and who is asking. */
+/** A decision with the reason for it, e.g. which rule matched. A deny reason is shown to the agent. */
+export interface PolicyVerdict {
+  decision: PolicyDecision;
+  reason?: string;
+}
+
+/**
+ * A fixed decision, or one that depends on the input and who is asking (e.g.
+ * rules the app's users configure). A function is evaluated on every call and
+ * again when a proposal is approved.
+ */
 export type Policy<I = unknown> =
   | PolicyDecision
-  | ((input: I, ctx: PolicyContext) => PolicyDecision);
+  | ((input: I, ctx: PolicyContext) => PolicyDecision | PolicyVerdict);
 
 export interface PolicyContext {
   actor: Actor;

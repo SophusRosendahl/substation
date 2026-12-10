@@ -18,6 +18,7 @@ import {
   type EventInput,
   type InteractionDefinition,
   type LogEvent,
+  type PolicyVerdict,
   type Principal,
   type Proposal,
   type Run,
@@ -298,6 +299,12 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- tool calls -----------------------------------------------------------
+  function decide(action: ActionDefinition, input: unknown, run: Run): PolicyVerdict {
+    if (typeof action.policy !== "function") return { decision: action.policy };
+    const verdict = action.policy(input, { actor: run.actor, run: { id: run.id, interaction: run.interaction } });
+    return typeof verdict === "string" ? { decision: verdict } : verdict;
+  }
+
   async function runAction(run: Run, action: ActionDefinition, rawInput: unknown): Promise<ToolResult> {
     const parsed = action.input.safeParse(rawInput);
     if (!parsed.success) {
@@ -305,9 +312,12 @@ export function createEngine(options: EngineOptions): Engine {
     }
     const input = parsed.data;
     const runRef = { id: run.id, interaction: run.interaction };
-    const decision = typeof action.policy === "function" ? action.policy(input, { actor: run.actor, run: runRef }) : action.policy;
+    const { decision, reason } = decide(action, input, run);
     if (decision === "deny") {
-      return { status: "denied", reason: `Policy denies ${action.name} for this input. Do not retry it; tell the user what you could not do.` };
+      return {
+        status: "denied",
+        reason: `${reason ?? `Policy denies ${action.name} for this input.`} Do not retry the same change; tell the user what you could not do.`,
+      };
     }
     let target: ArtifactRef;
     try {
@@ -469,9 +479,9 @@ export function createEngine(options: EngineOptions): Engine {
     const parsed = action.input.safeParse(proposal.input);
     if (!parsed.success) return setProposal(proposal, "stale", by);
     const runRef = { id: run.id, interaction: run.interaction };
-    const decision = typeof action.policy === "function" ? action.policy(parsed.data, { actor: run.actor, run: runRef }) : action.policy;
+    const { decision, reason } = decide(action, parsed.data, run);
     if (decision === "deny") {
-      throw new EngineError(403, `Policy now denies ${action.name} for this input, so the proposal cannot be applied. Reject it instead.`);
+      throw new EngineError(403, `${reason ?? `Policy now denies ${action.name} for this input.`} The proposal cannot be applied; reject it, or change the rule and approve again.`);
     }
     try {
       if (action.check) await action.check(parsed.data);

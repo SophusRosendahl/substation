@@ -23,6 +23,20 @@ const FLAG = "Just flag it";
 
 let model: Model<any> | undefined;
 
+/** The reply depends on what the user's approval rules did with propose_edit. */
+function editReply(context: Parameters<FauxResponseFactory>[0]): string {
+  const result = [...context.messages].reverse().find((m) => m.role === "toolResult" && m.toolName === "propose_edit");
+  const text = result?.role === "toolResult" ? result.content.map((c) => (c.type === "text" ? c.text : "")).join("") : "";
+  if (result?.role === "toolResult" && result.isError) {
+    const reason = text.replace(/^(Error: )?(Denied: )?/, "").replace(/ Do not retry.*$/, "");
+    return `I could not change the contract: ${reason} §7 and §12 still differ from the playbook's cap (12 months' fees); please update them or change the rule.`;
+  }
+  if (text.includes("Proposal")) {
+    return "I aligned §7 with the playbook's cap (12 months' fees) and changed §12 so indemnities sit under the same cap. Both edits are waiting for your approval.";
+  }
+  return "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.";
+}
+
 export function mockModel(): Model<any> {
   if (model) return model;
   const registration = registerFauxProvider({ provider: "mock", models: [{ id: "scripted" }] });
@@ -62,7 +76,7 @@ export function mockModel(): Model<any> {
           ],
         }),
       ],
-      [fauxToolCall("reply_to_thread", { threadId, body: "I aligned §7 with the playbook's cap (12 months' fees) and changed §12 so indemnities sit under the same cap. Both edits are waiting for your approval." })],
+      [fauxToolCall("reply_to_thread", { threadId, body: editReply(context) })],
       [fauxToolCall("finish", { outcome: "done", summary: "Proposed edits to §7 and §12 to match the playbook's liability cap." })],
     ];
     const script = /ask first/i.test(request) && !continuing ? ask : continuing && answer.includes(FLAG) ? flag : rewrite;

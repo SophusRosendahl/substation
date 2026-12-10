@@ -20,6 +20,13 @@ const newComment = z.object({
   anchorText: z.string().optional(),
 });
 
+const newRule = z.object({
+  docId: z.string().min(1),
+  blockId: z.string().min(1).optional(),
+  decision: z.enum(["auto", "propose", "deny"]),
+  note: z.string().max(200).default(""),
+});
+
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -43,6 +50,23 @@ export async function api(req: IncomingMessage, res: ServerResponse, next?: () =
       return doc ? send(res, 200, doc) : send(res, 404, { error: `No document ${parts[2]}` });
     }
     if (req.method === "GET" && parts[1] === "docs" && parts[3] === "comments") return send(res, 200, db.comments(parts[2]!));
+    if (req.method === "GET" && parts[1] === "rules" && parts.length === 2) {
+      return send(res, 200, db.rules().map((r) => ({ ...r, section: r.blockId ? db.sectionName(r.docId, r.blockId) : null })));
+    }
+    if (req.method === "POST" && parts[1] === "rules" && parts.length === 2) {
+      const parsed = newRule.safeParse(await json(req));
+      if (!parsed.success) return send(res, 400, { error: parsed.error.message });
+      const doc = db.doc(parsed.data.docId);
+      if (!doc) return send(res, 400, { error: `No document ${parsed.data.docId}.` });
+      if (parsed.data.blockId && !doc.blocks.some((b) => b.id === parsed.data.blockId)) {
+        return send(res, 400, { error: `No section ${parsed.data.blockId} in ${doc.title}.` });
+      }
+      const { blockId, ...rest } = parsed.data;
+      return send(res, 200, db.addRule(blockId ? { ...rest, blockId } : rest));
+    }
+    if (req.method === "DELETE" && parts[1] === "rules" && parts.length === 3) {
+      return db.deleteRule(parts[2]!) ? send(res, 200, { ok: true }) : send(res, 404, { error: `No rule ${parts[2]}.` });
+    }
     if (req.method === "POST" && parts[1] === "comments") {
       const parsed = newComment.safeParse(await json(req));
       if (!parsed.success) return send(res, 400, { error: parsed.error.message });
