@@ -2,22 +2,34 @@
  * Picks the model: $AGENTOS_MODEL as "provider/model-id" or "mock"; otherwise
  * the first provider with an API key set; otherwise the mocked model.
  */
-import { getModel, type Model } from "@mariozechner/pi-ai";
+import { fileURLToPath } from "node:url";
+import { getEnvApiKey, getModel, type Model } from "@mariozechner/pi-ai";
 import { mockModel } from "./mock.js";
 
+/** The app's .env, wherever the worker is started from. */
+export const envFile = fileURLToPath(new URL("../.env", import.meta.url));
+
 const defaults: [envKey: string, provider: string, model: string][] = [
-  ["ANTHROPIC_API_KEY", "anthropic", "claude-sonnet-4-5"],
-  ["OPENAI_API_KEY", "openai", "gpt-5-mini"],
-  ["GEMINI_API_KEY", "google", "gemini-2.5-flash"],
+  ["ANTHROPIC_API_KEY", "anthropic", "claude-sonnet-4-6"],
+  ["OPENAI_API_KEY", "openai", "gpt-5.4-mini"],
+  ["GEMINI_API_KEY", "google", "gemini-3-flash-preview"],
 ];
 
 export function pickModel(log: (line: string) => void): Model<any> {
   const choice = process.env.AGENTOS_MODEL;
-  if (choice === "mock") return mockModel();
+  if (choice === "mock") {
+    log("using the mocked model (AGENTOS_MODEL=mock)");
+    return mockModel();
+  }
   if (choice) {
-    const [provider, ...rest] = choice.split("/");
+    const [provider = "", ...rest] = choice.split("/");
     const model = (getModel as any)(provider, rest.join("/"));
-    if (!model) throw new Error(`Unknown model "${choice}". Set AGENTOS_MODEL to "provider/model-id" (e.g. anthropic/claude-sonnet-4-5) or "mock".`);
+    if (!model) throw new Error(`Unknown model "${choice}". Set AGENTOS_MODEL to "provider/model-id" (e.g. anthropic/claude-sonnet-4-6) or "mock".`);
+    if (!getEnvApiKey(provider)) {
+      const key = defaults.find(([, p]) => p === provider)?.[0] ?? `${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+      throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${key} (the variable pi-ai reads for ${provider}) in ${envFile}.`);
+    }
+    log(`using ${choice} (from AGENTOS_MODEL)`);
     return model;
   }
   for (const [key, provider, id] of defaults) {
@@ -26,6 +38,6 @@ export function pickModel(log: (line: string) => void): Model<any> {
       return (getModel as any)(provider, id);
     }
   }
-  log("no model API key found (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY in .env); using the mocked model");
+  log(`no model API key found (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY in ${envFile}); using the mocked model`);
   return mockModel();
 }

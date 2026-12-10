@@ -1,0 +1,37 @@
+/** A real engine over HTTP on a free port, closed when the test ends. */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { TestContext } from "node:test";
+import { defineInteraction } from "@agentos/core";
+import { createEngine, createHandler, sqliteStorage } from "@agentos/engine";
+import { createClient } from "../src/index.js";
+
+export const human = { kind: "human", id: "u1", name: "Sam" } as const;
+
+export async function startEngine(t: TestContext) {
+  const engine = createEngine({
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "Help the user.", actions: [] })],
+    storage: sqliteStorage(":memory:"),
+    claimWaitMs: 50,
+  });
+  const server = createServer(createHandler(engine)).listen(0);
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    engine.close();
+  });
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/agentos`;
+  const client = createClient({ url, harness: "test" });
+  /** Records a comment, which queues one run. */
+  const trigger = (id = "c1") => engine.record({ artifact: `comment:${id}`, change: "created", actor: human });
+  return { engine, client, url, trigger };
+}
+
+/** Starts an engine and claims one run. */
+export async function claimedRun(t: TestContext) {
+  const setup = await startEngine(t);
+  await setup.trigger();
+  const pkg = (await setup.client.claim())!;
+  return { ...setup, pkg };
+}

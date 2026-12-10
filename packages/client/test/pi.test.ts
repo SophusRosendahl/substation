@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { ContextPackage, ToolResult } from "@agentos/core";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+  registerFauxProvider,
+  type Context,
+  type FauxResponseStep,
+  type StreamOptions,
+} from "@mariozechner/pi-ai";
+import type { AgentosClient } from "../src/index.js";
+import { runWithPi } from "../src/pi.js";
+import { claimedRun, human } from "./setup.js";
+
+const quiet = () => {};
+
+/** A scripted model. `calls` counts model requests that were not already aborted. */
+function scripted(t: TestContext, steps: ((context: Context) => ReturnType<typeof fauxAssistantMessage> | Promise<ReturnType<typeof fauxAssistantMessage>>)[]) {
+  const faux = registerFauxProvider();
+  t.after(() => faux.unregister());
+  const counter = { calls: 0 };
+  faux.setResponses(
+    steps.map(
+      (step): FauxResponseStep =>
+        (context: Context, options: StreamOptions | undefined) => {
+          if (!options?.signal?.aborted) counter.calls++;
+          return step(context);
+        },
+    ),
+  );
+  return { model: faux.getModel(), counter };
+}
+
+const calls = (...c: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(c, { stopReason: "toolUse" });
+const lastToolText = (context: Context) => {
+  const m = [...context.messages].reverse().find((m) => m.role === "toolResult");
+  return m?.role === "toolResult" ? m.content.map((c) => (c.type === "text" ? c.text : "")).join("") : "";
+};
+
+test("tool calls without an id get numbered keys, so each one runs", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const { model } = scripted(t, [
+    () => calls(fauxToolCall("report_progress", { message: "One" }, { id: "" }), fauxToolCall("report_progress", { message: "Two" }, { id: "" })),
+    () => calls(fauxToolCall("finish", { outcome: "done", summary: "Did it." }, { id: "" })),
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  const { run, detail } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.deepEqual(detail.filter((d) => d.kind === "progress").map((d) => d.kind === "progress" && d.message), ["One", "Two"]);
+});
+
+test("finish in a batch with other tools stops the agent: no further model call", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const { model, counter } = scripted(t, [
+    () => calls(fauxToolCall("report_progress", { message: "Replying" }), fauxToolCall("finish", { outcome: "done", summary: "Replied." })),
+    () => calls(fauxToolCall("report_progress", { message: "Should not happen" })),
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  assert.equal(counter.calls, 1);
+  assert.equal((await engine.run(pkg.run.id)).run.summary, "Replied.");
+});
+
+test("maxTurns: the agent is stopped and the run fails with a summary that says so", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const loop = () => calls(fauxToolCall("report_progress", { message: "Still going" }));
+  const { model, counter } = scripted(t, [loop, loop, loop, loop, loop]);
+  await runWithPi(pkg, client, { model, maxTurns: 3, log: quiet });
+  assert.equal(counter.calls, 3);
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "failed");
+  assert.match(run.summary!, /Stopped after 3 model turns without calling finish\. Raise maxTurns/);
+});
+
+test("a run that ended (cancelled) stops the agent, and the harness does not call finish", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const { model, counter } = scripted(t, [
+    async () => {
+      await engine.cancel(pkg.run.id, human);
+      return calls(fauxToolCall("report_progress", { message: "Working" }));
+    },
+    () => calls(fauxToolCall("report_progress", { message: "Should not happen" })),
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  assert.equal(counter.calls, 1);
+  const { run, detail } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "cancelled");
+  assert.equal(run.summary, undefined);
+  assert.equal(detail.length, 0);
+});
+
+test("ending without finish: done, with the model's last text as the summary", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const { model } = scripted(t, [() => fauxAssistantMessage("Nothing to change: the clause already matches the playbook.")]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.equal(run.summary, "Nothing to change: the clause already matches the playbook.");
+});
+
+test("output cut off at max tokens, or a model error: the run fails with the reason and the fix", async (t) => {
+  const cases = [
+    { message: fauxAssistantMessage("Half a sen", { stopReason: "length" }), summary: /cut off \(max tokens\).*Raise the model's maxTokens/ },
+    {
+      message: fauxAssistantMessage([], { stopReason: "error", errorMessage: "No API key for provider: anthropic" }),
+      summary: /^Model error: No API key for provider: anthropic\. Check the model provider's API key/,
+    },
+  ];
+  for (const c of cases) {
+    const { engine, client, pkg } = await claimedRun(t);
+    const { model } = scripted(t, [() => c.message]);
+    await runWithPi(pkg, client, { model, log: quiet });
+    const { run } = await engine.run(pkg.run.id);
+    assert.equal(run.status, "failed");
+    assert.match(run.summary!, c.summary);
+  }
+});
+
+test("the harness's own finish is retried when the engine cannot be reached", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  let finishCalls = 0;
+  const flaky: AgentosClient = {
+    ...client,
+    callTool: async (runId, tool, input, key) => {
+      if (tool === "finish" && ++finishCalls === 1) throw new Error("Cannot reach the agentos engine");
+      return client.callTool(runId, tool, input, key);
+    },
+  };
+  const lines: string[] = [];
+  const { model } = scripted(t, [() => fauxAssistantMessage("Done here.")]);
+  await runWithPi(pkg, flaky, { model, log: (line) => lines.push(line) });
+  assert.equal(finishCalls, 2);
+  assert.match(lines.join("\n"), /could not end run .* retrying/);
+  assert.equal((await engine.run(pkg.run.id)).run.status, "done");
+});
+
+test("a tool the run does not have reaches the engine, which records it, and the model sees the engine's answer", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  let seen = "";
+  const { model } = scripted(t, [
+    () => calls(fauxToolCall("delete_everything", { really: true })),
+    (context) => {
+      seen = lastToolText(context);
+      return calls(fauxToolCall("finish", { outcome: "done", summary: "Stopped." }));
+    },
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  assert.match(seen, /^Denied, nothing from this call was applied: Tool "delete_everything" is not available in "mention"\. Use one of: /);
+  const { detail } = await engine.run(pkg.run.id);
+  const call = detail.find((d) => d.kind === "tool_call" && d.tool === "delete_everything");
+  assert.ok(call && call.kind === "tool_call");
+  assert.deepEqual(call.input, { really: true });
+  assert.equal(call.result.status, "denied");
+});
+
+test("asked, then a model error: the run ends needs_input and the answer starts a continuation", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  let toolText = "";
+  const { model } = scripted(t, [
+    () => calls(fauxToolCall("request_approval", { question: "Rewrite §7 or just flag it?", options: ["Rewrite", "Flag"] })),
+    (context) => {
+      toolText = lastToolText(context);
+      return fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate limited" });
+    },
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  assert.match(toolText, /^Question sent\. Now call finish with outcome needs_input/);
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "needs_input");
+  assert.match(run.summary!, /Waiting for an answer.*Model error: 429 rate limited/);
+  const [approval] = await engine.approvals("comment:c1");
+  await engine.answer(approval!.id, { choice: "Flag", by: human });
+  const next = await client.claim();
+  assert.equal(next?.continuation?.approval.answer?.choice, "Flag");
+});
+
+test("the abort signal stops the agent and ends the run failed", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t);
+  const stop = new AbortController();
+  const { model } = scripted(t, [
+    () => {
+      stop.abort();
+      return calls(fauxToolCall("report_progress", { message: "Working" }));
+    },
+  ]);
+  await runWithPi(pkg, client, { model, signal: stop.signal, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "failed");
+  assert.equal(run.summary, "Harness stopped before the run finished.");
+});
+
+test("tool descriptions say what the policy does", async (t) => {
+  const spec = (name: string, policy: "auto" | "propose" | "dynamic") => ({
+    name,
+    description: `Does ${name}.`,
+    inputSchema: { type: "object", properties: {} },
+    policy,
+  });
+  const pkg: ContextPackage = {
+    run: { id: "r_1", interaction: "mention", about: "comment:c1" },
+    onBehalfOf: human,
+    context: {},
+    instructions: "",
+    tools: [spec("reply", "auto"), spec("edit", "propose"), spec("fix", "dynamic")],
+  };
+  const fake: AgentosClient = {
+    claim: async () => null,
+    requestApproval: async () => assert.fail("not used"),
+    callTool: async (): Promise<ToolResult> => ({ status: "executed", output: null }),
+  };
+  let descriptions: Record<string, string> = {};
+  const { model } = scripted(t, [
+    (context) => {
+      descriptions = Object.fromEntries((context.tools ?? []).map((tool) => [tool.name, tool.description]));
+      return fauxAssistantMessage("ok");
+    },
+  ]);
+  await runWithPi(pkg, fake, { model, log: quiet });
+  assert.equal(descriptions.reply, "Does reply.");
+  assert.equal(descriptions.edit, "Does edit.\n(Creates a proposal for a human to approve; nothing changes until they do.)");
+  assert.equal(
+    descriptions.fix,
+    "Does fix.\n(The app's rules decide each call: it is applied, becomes a proposal for a human, or is refused. The result says which.)",
+  );
+});
