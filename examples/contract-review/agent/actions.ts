@@ -8,13 +8,13 @@ export const readDocument = defineAction({
   input: z.object({ docId: z.string() }),
   target: ({ docId }) => `doc:${docId}`,
   policy: "auto",
-  execute: ({ docId }) => db.doc(docId) ?? { error: `No document ${docId}` },
+  execute: ({ docId }) => db.doc(docId) ?? { error: `No document ${docId}. Use an id from the related list.` },
 });
 
 export const proposeEdit = defineAction({
   name: "propose_edit",
   description:
-    "Propose edits to a document. Each edit quotes the exact text to replace. All edits in one call become one proposal that a human approves. Fix the same issue everywhere it occurs.",
+    "Propose edits to a document. Each edit quotes the exact current text to replace (copy it character for character; it must occur exactly once). All edits in one call become one proposal that a human approves. Fix the same issue everywhere it occurs, in one call.",
   input: z.object({
     docId: z.string(),
     edits: z
@@ -23,8 +23,9 @@ export const proposeEdit = defineAction({
   }),
   target: ({ docId }) => `doc:${docId}`,
   policy: "propose",
+  check: ({ docId, edits }) => db.checkQuotes(docId, edits.map((e) => e.find)),
   execute: ({ docId, edits }) => {
-    for (const edit of edits) db.replaceInDoc(docId, edit.find, edit.replace);
+    db.replaceAll(docId, edits);
     return { applied: edits.length };
   },
 });
@@ -37,8 +38,9 @@ export const replyToThread = defineAction({
   policy: "auto",
   execute: ({ threadId, body }, { actor }) => {
     const first = db.thread(threadId)[0];
-    const id = `c_${Date.now()}`;
-    db.addComment({ id, threadId, docId: first?.docId ?? "", authorId: actor.id, body });
+    if (!first) throw new Error(`No thread ${threadId}. Use thread.threadId from the context.`);
+    const id = `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    db.addComment({ id, threadId, docId: first.docId, authorId: actor.id, body });
     return { commentId: id };
   },
 });

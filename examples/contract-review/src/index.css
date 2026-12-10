@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: oklch(0.985 0 0);
+  --color-foreground: oklch(0.205 0 0);
+  --color-card: oklch(1 0 0);
+  --color-muted: oklch(0.97 0 0);
+  --color-muted-foreground: oklch(0.556 0 0);
+  --color-border: oklch(0.922 0 0);
+  --color-primary: oklch(0.205 0 0);
+  --color-primary-foreground: oklch(0.985 0 0);
+  --color-secondary: oklch(0.97 0 0);
+  --color-secondary-foreground: oklch(0.205 0 0);
+  --color-destructive: oklch(0.577 0.245 27.325);
+  --color-ring: oklch(0.708 0 0);
+  --radius-lg: 0.625rem;
+  --radius-md: 0.5rem;
+}
+
+body { @apply bg-background text-foreground antialiased; }
+
+/* Tracked changes and comment anchors (Tiptap decorations). */
+.doc .ProseMirror p { @apply my-3 leading-7; }
+.doc .ProseMirror:focus { outline: none; }
+.tc-del { @apply bg-red-50 text-red-700 line-through decoration-red-500; }
+.tc-ins { @apply bg-emerald-50 text-emerald-800 underline decoration-emerald-500 underline-offset-2; }
+.comment-anchor { @apply bg-amber-100 rounded-sm; }

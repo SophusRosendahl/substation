@@ -12,7 +12,7 @@ export const commentMention = defineInteraction({
   instructions: [
     "You were tagged in a comment. Work out what is being asked.",
     "Make changes in the document, not just replies. Fix the same issue wherever it occurs.",
-    "Edits become proposals for a human to approve.",
+    "Edits become proposals for a human to approve. Put every change for one document in a single propose_edit call.",
     "Always finish with a short reply in the thread saying what you did.",
   ].join("\n"),
   actions: [readDocument, proposeEdit, replyToThread],
