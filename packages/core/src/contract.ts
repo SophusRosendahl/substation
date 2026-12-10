@@ -2,11 +2,12 @@
  * The agentos contract.
  *
  * Everything that crosses a boundary (app <-> engine, engine <-> harness,
- * engine <-> frontend) is defined here. The engine, the TypeScript SDK, the
- * React package and the Python client all follow these types; the HTTP
- * contract at the bottom is what harnesses and a future standalone engine use.
+ * engine <-> frontend) is defined here. The engine, the TypeScript client and
+ * the React package follow these types; the HTTP contract at the bottom is
+ * what harnesses in any language and a future standalone engine use.
+ * docs/guide.md walks through the lifecycle these types describe.
  *
- * Design rules (see the decision log):
+ * Design rules (docs/BRIEF.md):
  * - An event is a change to an artifact. Reads, progress and tool calls are
  *   not events; they live in the run's own detail.
  * - The log references details; it does not copy them.
@@ -24,6 +25,31 @@
  * artifacts carry their origin, e.g. `slack:thread:C123.456`.
  */
 export type ArtifactRef = `${string}:${string}`;
+
+/** The form every artifact reference must have: `type:id`, no whitespace. */
+export const ARTIFACT_REF_PATTERN = /^[a-z][a-z0-9_-]*(:[^:\s]+)+$/i;
+
+/** True for a well-formed artifact reference such as `doc:contract`. */
+export function isArtifactRef(value: unknown): value is ArtifactRef {
+  return typeof value === "string" && ARTIFACT_REF_PATTERN.test(value);
+}
+
+/**
+ * Split a reference at its last colon: `comment:c_1` -> `{ type: "comment",
+ * id: "c_1" }`; `slack:thread:C1.2` -> `{ type: "slack:thread", id: "C1.2" }`.
+ * Resolvers and actions use this rather than parsing refs by hand.
+ */
+export function parseArtifact(ref: ArtifactRef): { type: string; id: string } {
+  const at = ref.lastIndexOf(":");
+  return { type: ref.slice(0, at), id: ref.slice(at + 1) };
+}
+
+/**
+ * Every engine response carries this header. A client that gets a response
+ * without it is talking to some other server (usually: the URL is missing the
+ * mount path, e.g. `/agentos`).
+ */
+export const ENGINE_HEADER = "x-agentos";
 
 export type PrincipalKind = "human" | "agent" | "system";
 
@@ -64,11 +90,13 @@ export interface LogEvent {
   ref?: string;
   /**
    * Small scalar fields used only for filtering triggers and views
-   * (e.g. `{ mentionsAgent: true }`). Never content.
+   * (e.g. `{ mentionsAgent: true }`). Never content: strings are capped at 200
+   * characters.
    *
-   * The engine sets `meta.target` on events about its own artifacts (runs,
-   * proposals) to the app artifact they concern, so a stream for `doc:12`
-   * also carries the proposals and runs that act on it.
+   * `meta.target` routes an event to the artifact it concerns: a stream for
+   * `thread:t_1` also carries events whose `meta.target` is `thread:t_1`. Set it
+   * on events your app records (a new comment targets its thread); the engine
+   * sets it on its own artifacts (runs, proposals, approval requests).
    */
   meta?: Record<string, string | number | boolean>;
 }
@@ -93,7 +121,10 @@ export type EventType = `${string}.${string}`;
  */
 export type PolicyDecision = "auto" | "propose" | "deny";
 
-/** A decision with the reason for it, e.g. which rule matched. A deny reason is shown to the agent. */
+/**
+ * A decision with the reason for it, e.g. which rule matched. The reason is
+ * returned to the agent with the tool result and kept in the run's detail.
+ */
 export interface PolicyVerdict {
   decision: PolicyDecision;
   reason?: string;
@@ -102,15 +133,22 @@ export interface PolicyVerdict {
 /**
  * A fixed decision, or one that depends on the input and who is asking (e.g.
  * rules the app's users configure). A function is evaluated on every call and
- * again when a proposal is approved.
+ * again when a proposal is approved. It must be synchronous. The engine fails
+ * closed: a function that throws or returns anything but a decision denies.
+ * One verdict covers the whole call: when parts of one input need different
+ * outcomes, say in the action's description that the agent should split them
+ * into separate calls.
  */
 export type Policy<I = unknown> =
   | PolicyDecision
   | ((input: I, ctx: PolicyContext) => PolicyDecision | PolicyVerdict);
 
 export interface PolicyContext {
+  /** The agent, acting on behalf of the human who triggered the run. */
   actor: Actor;
   run: RunRef;
+  /** Set when a human is approving a proposal: the person approving. */
+  approvedBy?: Principal;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,12 +168,16 @@ export type RunStatus =
 export interface RunRef {
   id: string;
   interaction: string;
+  /**
+   * The artifact the run is about: the triggering event's artifact, e.g.
+   * `comment:c_1`. Policies and actions use it to keep the agent to the
+   * thing it was asked about.
+   */
+  about: ArtifactRef;
 }
 
 export interface Run extends RunRef {
   status: RunStatus;
-  /** The artifact the run is about: the triggering event's artifact, e.g. `comment:c_1`. */
-  about: ArtifactRef;
   /** The log event that triggered the run. */
   trigger: number;
   /** The agent doing the work, acting on behalf of the triggering human. */
@@ -162,6 +204,11 @@ export interface RunView extends Run {
   progress?: string;
 }
 
+/**
+ * `pending` until a human acts; `approved` while the approved action is being
+ * applied; then `applied`, or `stale` when its `check` failed against current
+ * data. `rejected` when a human rejects it.
+ */
 export type ProposalStatus = "pending" | "approved" | "rejected" | "applied" | "stale";
 
 export interface Proposal {
@@ -172,7 +219,10 @@ export interface Proposal {
   /** The artifact the proposal acts on; the UI renders it there. */
   target: ArtifactRef;
   status: ProposalStatus;
+  /** Copied from a top-level `rationale: string` in the action's input, when it has one. */
   rationale?: string;
+  /** Set when the proposal went `stale`: why it could not be applied (the check's message). */
+  staleReason?: string;
   createdAt: string;
 }
 
@@ -202,8 +252,8 @@ export interface ApprovalRequest {
   question: string;
   /** Buttons in the UI; free text if absent. */
   options?: string[];
-  /** Where the UI shows it (thread, task, doc). Defaults to the run's `about`. */
-  target?: ArtifactRef;
+  /** Where the UI shows it (thread, task, doc). The run's `about` unless the asker chose another. */
+  target: ArtifactRef;
   /** A native harness hook (`POST /runs/:runId/approvals`), or the `request_approval` fallback tool. */
   source: "harness" | "tool";
   status: ApprovalStatus;
@@ -233,18 +283,28 @@ export interface ToolSpec {
   name: string;
   description: string;
   inputSchema: JsonSchema;
-  policy: Exclude<PolicyDecision, "deny">;
-  /** The artifact type this tool acts on, e.g. `doc` or `task`. */
-  targetType?: string;
+  /**
+   * `auto`: applied when called. `propose`: becomes a proposal a human
+   * approves. `dynamic`: the action's policy function decides per call
+   * (applied, proposed or denied); the result says which.
+   */
+  policy: Exclude<PolicyDecision, "deny"> | "dynamic";
 }
 
+/** `reason`: the policy's reason for the decision, when it gave one. */
 export type ToolResult =
-  | { status: "executed"; output: unknown }
-  | { status: "proposed"; proposalId: string }
+  | { status: "executed"; output: unknown; reason?: string }
+  | { status: "proposed"; proposalId: string; reason?: string }
   | { status: "denied"; reason: string }
-  | { status: "error"; message: string };
+  /** `code: "run_ended"`: the run is no longer active; the harness should stop the agent. */
+  | { status: "error"; message: string; code?: "run_ended" };
 
-/** Built-in tools every run gets, whatever the interaction. */
+/**
+ * Built-in tools every context package includes. `request_approval` is the
+ * fallback for harnesses without a native "ask the user" hook: an adapter for a
+ * harness that has one drops it from the tools it gives the model and maps the
+ * hook to `client.requestApproval()` (AGENTS.md rule 11).
+ */
 export const BUILTIN_TOOLS = ["report_progress", "finish", "request_approval"] as const;
 export type BuiltinTool = (typeof BUILTIN_TOOLS)[number];
 
@@ -264,6 +324,7 @@ export interface ContextPackage {
   /** Output of the interaction's context resolvers, keyed by resolver name. */
   context: Record<string, unknown>;
   instructions: string;
+  /** The interaction's actions (minus `deny`) plus the built-ins; see BUILTIN_TOOLS about `request_approval`. */
   tools: ToolSpec[];
   /** Present when this run continues an earlier one after an approval was answered. */
   continuation?: Continuation;
@@ -273,18 +334,34 @@ export interface ContextPackage {
 // HTTP contract
 // ---------------------------------------------------------------------------
 
+/** Every non-2xx response: a message that states the fix. */
+export interface ErrorBody {
+  error: string;
+}
+
+/** The first SSE message on every stream (`event: ready`): the log position the stream is live from. */
+export interface StreamReady {
+  seq: number;
+}
+
 /**
  * The language-neutral contract. In v0 the engine is embedded in the app's
  * Node process and serves these routes under a mount path (default
- * `/agentos`); a standalone engine serves the same routes.
+ * `/agentos`); a standalone engine serves the same routes. Request bodies are
+ * JSON objects sent with `Content-Type: application/json`; errors are
+ * `ErrorBody`. Routes marked [harness] are for harness workers; the rest are
+ * for the app and its UI.
  */
 export interface HttpContract {
-  /** Harness asks for work (long poll). Returns null when nothing is queued. */
+  /** [harness] Ask for work (long poll, about 20 s). Returns null when nothing is queued; call again. */
   "POST /runs/claim": {
     body: { harness: string; interactions?: string[] };
     response: ContextPackage | null;
   };
-  /** Harness calls a tool. The engine applies policy and executes or proposes. */
+  /**
+   * [harness] Call a tool. The engine applies policy and executes or proposes.
+   * Use the model's tool call id as `idempotencyKey` (unique within the run).
+   */
   "POST /runs/:runId/tools/:tool": {
     body: { input: unknown; idempotencyKey: string };
     response: ToolResult;
@@ -296,9 +373,12 @@ export interface HttpContract {
   };
   /**
    * Live event stream for one or more artifacts (SSE). Repeat `target` for
-   * several. Matches `event.artifact` or `event.meta.target`.
+   * several. Matches `event.artifact` or `event.meta.target`. Each message is a
+   * LogEvent with `id: <seq>`. The first message is `event: ready` (StreamReady).
+   * To resume without gaps, reconnect with `?after=<last seq>` or the
+   * Last-Event-ID header; events after that seq are sent before `ready`.
    */
-  "GET /events/stream?target=:artifact": {
+  "GET /events/stream?target=:artifact&after=:seq": {
     body: never;
     response: LogEvent; // one per SSE message
   };
@@ -312,7 +392,7 @@ export interface HttpContract {
     response: Proposal;
   };
   "POST /proposals/:proposalId/reject": {
-    body: { by: Principal; reason?: string };
+    body: { by: Principal };
     response: Proposal;
   };
   /** Runs about an artifact, newest first, so the UI can show status on load. */
@@ -325,15 +405,18 @@ export interface HttpContract {
     body: never;
     response: { run: RunView; detail: RunDetailEntry[] };
   };
-  /** A harness adapter creates an approval request from its native hook. Sets the run to `awaiting_approval`. */
+  /**
+   * [harness] An adapter creates an approval request from its native hook. Sets
+   * the run to `awaiting_approval`. One open request per run at a time.
+   */
   "POST /runs/:runId/approvals": {
     body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string };
     response: ApprovalRequest;
   };
   /**
-   * Long-poll for the answer: returns when answered or expired, or after `wait`
-   * ms (max 60 s) with the request as is. A long-poll that returns an answer
-   * delivers it to the asking run, so it starts no continuation run.
+   * [harness] Long-poll for the answer: returns when answered or expired, or
+   * after `wait` ms (max 60 s) with the request as is. A long-poll that returns
+   * an answer delivers it to the asking run, so it starts no continuation run.
    */
   "GET /approvals/:approvalId?wait=:ms": {
     body: never;
@@ -349,6 +432,7 @@ export interface HttpContract {
     body: never;
     response: ApprovalRequest[];
   };
+  /** Stops a run. Its open approval requests expire; a harness's next tool call gets `code: "run_ended"`. */
   "POST /runs/:runId/cancel": {
     body: { by: Principal };
     response: Run;

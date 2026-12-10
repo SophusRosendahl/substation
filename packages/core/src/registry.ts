@@ -4,11 +4,20 @@
  */
 import { BUILTIN_TOOLS } from "./contract.js";
 import type { ActionDefinition, InteractionDefinition } from "./define.js";
+import { toToolSpec } from "./tools.js";
+
+/** Artifact types the engine owns; their events never trigger interactions. */
+const ENGINE_ARTIFACTS = new Set(["run", "proposal", "approval"]);
 
 export interface RegistryIssue {
   severity: "error" | "warning";
+  /** `unused_action`, `no_interactions` and `not_registered` come from `npm run check`, which also sees the app's files. */
   code:
+    | "not_an_interaction"
     | "duplicate_interaction"
+    | "engine_trigger"
+    | "invalid_input_schema"
+    | "not_registered"
     | "duplicate_action"
     | "builtin_shadowed"
     | "not_an_action"
@@ -32,7 +41,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
     if (interaction?.kind !== "interaction") {
       issues.push({
         severity: "error",
-        code: "duplicate_interaction",
+        code: "not_an_interaction",
         message: `An entry in interactions is not an interaction. Pass objects created with defineInteraction().`,
       });
       continue;
@@ -46,6 +55,15 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
       });
     }
     interactionNames.add(interaction.name);
+    const triggerType = interaction.trigger.on.slice(0, interaction.trigger.on.lastIndexOf("."));
+    if (ENGINE_ARTIFACTS.has(triggerType)) {
+      issues.push({
+        severity: "error",
+        code: "engine_trigger",
+        interaction: interaction.name,
+        message: `Interaction "${interaction.name}" triggers on "${interaction.trigger.on}", but the engine never triggers interactions on its own runs, proposals or approval requests. Trigger on an artifact your app records with engine.record(), e.g. "doc.updated".`,
+      });
+    }
 
     const resolverNames = new Set<string>();
     for (const resolver of interaction.context) {
@@ -102,6 +120,11 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
         });
       }
       actionsByName.set(action.name, action);
+      try {
+        toToolSpec(action);
+      } catch (err) {
+        issues.push({ severity: "error", code: "invalid_input_schema", interaction: interaction.name, action: action.name, message: (err as Error).message });
+      }
       if (action.policy === "deny") {
         issues.push({
           severity: "warning",

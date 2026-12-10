@@ -14,8 +14,10 @@ import type {
   EventType,
   LogEvent,
   Policy,
+  Principal,
   RunRef,
 } from "./contract.js";
+import { inputJsonSchema } from "./tools.js";
 
 // ---------------------------------------------------------------------------
 // Actions
@@ -25,33 +27,44 @@ export interface ActionContext {
   run: RunRef;
   /** The agent, acting on behalf of the human who triggered the run. */
   actor: Actor;
+  /** Set when the action runs because a human approved a proposal: the person approving. */
+  approvedBy?: Principal;
 }
 
 export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> {
   readonly kind: "action";
   /** Tool name the agent sees, snake_case, e.g. `propose_edit`. */
   name: string;
-  /** What the tool does, written for the agent. */
+  /** What the tool does, written for the agent. With a policy function, say what can happen (proposed, applied, refused). */
   description: string;
+  /** `z.object({...})` of JSON types. A top-level `rationale: string` becomes the proposal's rationale. */
   input: S;
   /** Which artifact the call acts on; the UI renders results there. */
   target: (input: z.infer<S>) => ArtifactRef;
   policy: Policy<z.infer<S>>;
   /**
-   * Optional precondition against current app data, e.g. "every quoted passage
-   * exists exactly once". Throw `StaleError` (or any Error) when it fails.
-   * The engine runs it before creating a proposal, so the agent gets the error
-   * immediately, and again on approval, where a failure marks the proposal stale.
+   * The action only reads (e.g. `read_document`): the engine records the call
+   * in the run's detail but logs no event, because reads are not changes.
+   * Its policy cannot be `propose`.
    */
-  check?: (input: z.infer<S>) => Promise<void> | void;
+  readOnly?: boolean;
+  /**
+   * Optional precondition against current app data, e.g. "every quoted passage
+   * exists exactly once". Throw an Error whose message states the fix when it
+   * fails. The engine runs it before creating a proposal, so the agent gets the
+   * error immediately, and again on approval, where any failure marks the
+   * proposal `stale` and stores the message as its `staleReason`.
+   */
+  check?: (input: z.infer<S>, ctx: ActionContext) => Promise<void> | void;
   /** Runs when policy is `auto`, or when a human approves a proposal. */
   execute: (input: z.infer<S>, ctx: ActionContext) => Promise<O> | O;
 }
 
 /**
- * Throw from `execute` when the input no longer matches the app's data, e.g.
- * a quoted passage was edited since the agent proposed the change. On approval
- * the engine marks the proposal `stale` instead of failing.
+ * Throw from `check` or `execute` when the input no longer matches the app's
+ * data, e.g. a quoted passage was edited since the agent proposed the change.
+ * On approval the engine marks the proposal `stale` instead of failing. (Any
+ * error from `check` counts as stale; in `execute` only StaleError does.)
  */
 export class StaleError extends Error {
   constructor(message: string) {
@@ -63,10 +76,14 @@ export class StaleError extends Error {
 export function defineAction<S extends z.ZodType, O>(
   def: Omit<ActionDefinition<S, O>, "kind">,
 ): ActionDefinition<S, O> {
-  if (!/^[a-z][a-z0-9_]*$/.test(def.name)) {
+  if (!/^[a-z][a-z0-9_]{0,63}$/.test(def.name)) {
     throw new Error(
-      `Action name "${def.name}" must be snake_case (e.g. "propose_edit"); agents see it as a tool name.`,
+      `Action name "${def.name}" must be snake_case and at most 64 characters (e.g. "propose_edit"); agents see it as a tool name.`,
     );
+  }
+  inputJsonSchema(def.name, def.input);
+  if (def.readOnly && def.policy === "propose") {
+    throw new Error(`Action "${def.name}" is readOnly, so it cannot be proposed. Use policy "auto" (or a function returning auto or deny).`);
   }
   return { kind: "action", ...def };
 }
@@ -100,7 +117,12 @@ export function defineResolver<T>(
 // ---------------------------------------------------------------------------
 
 export interface TriggerDefinition {
-  /** Event type to react to, e.g. `comment.created` or `task.assigned`. */
+  /**
+   * Event type to react to, `<artifact type>.<change>`, e.g. `comment.created`
+   * or `task.assigned`. Only events your app records with `engine.record()`
+   * trigger interactions: never the engine's own (`run.*`, `proposal.*`,
+   * `approval.*`) and never an agent's changes.
+   */
   on: EventType;
   /** Optional filter, e.g. only comments that mention the agent. */
   when?: (event: LogEvent) => boolean;
@@ -114,7 +136,7 @@ export interface InteractionDefinition {
   context: ResolverDefinition[];
   /** The tail prompt: how the agent should interpret this interaction. */
   instructions: string;
-  /** Allowed actions. Built-ins (report_progress, finish) are added automatically. */
+  /** Allowed actions. Built-ins (report_progress, finish, request_approval) are added automatically. */
   actions: ActionDefinition[];
 }
 

@@ -6,6 +6,11 @@
 import { randomUUID } from "node:crypto";
 import {
   StaleError,
+  finishInput,
+  formatZodError,
+  isArtifactRef,
+  parseArtifact,
+  reportProgressInput,
   requestApprovalInput,
   toolsFor,
   validateRegistry,
@@ -21,8 +26,10 @@ import {
   type PolicyVerdict,
   type Principal,
   type Proposal,
+  type ProposalStatus,
   type Run,
   type RunDetailEntry,
+  type RunStatus,
   type RunView,
   type ToolResult,
 } from "@agentos/core";
@@ -47,6 +54,15 @@ export interface EngineOptions {
   agent?: Principal;
   /** How long `claim` waits for work before returning null. Default 20 s. */
   claimWaitMs?: number;
+  /**
+   * Run lease. A claimed run with no harness activity (claim, tool call,
+   * approval long-poll) for this long is ended: `failed`, or `needs_input` when
+   * it was waiting on an approval request, so the answer still continues the
+   * work. Covers workers that crashed or were stopped mid-run. Default 10 minutes.
+   */
+  runTimeoutMs?: number;
+  /** Where the engine reports problems in app code it calls (e.g. a trigger filter that threw). Default console.warn. */
+  log?: (message: string) => void;
 }
 
 export type EventListener = (event: LogEvent) => void;
@@ -60,9 +76,10 @@ export interface Engine {
   callTool(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult>;
   proposals(target: ArtifactRef): Promise<Proposal[]>;
   approve(proposalId: string, by: Principal): Promise<Proposal>;
-  reject(proposalId: string, by: Principal, reason?: string): Promise<Proposal>;
+  reject(proposalId: string, by: Principal): Promise<Proposal>;
   runs(target: ArtifactRef): Promise<RunView[]>;
   run(runId: string): Promise<{ run: RunView; detail: RunDetailEntry[] }>;
+  /** Stops a run (queued, running, awaiting or needing input) and expires its open approval requests. */
   cancel(runId: string, by: Principal): Promise<Run>;
   /** A harness adapter's native approval hook: create a request for a running run. */
   requestApproval(runId: string, body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string }): Promise<ApprovalRequest>;
@@ -77,26 +94,35 @@ export interface Engine {
   answer(approvalId: string, answer: ApprovalAnswer): Promise<ApprovalRequest>;
   /** Queues a new run of the same interaction for the same trigger event (used by `npm run replay`). */
   replay(runId: string): Promise<Run>;
-  /** Live events for the given artifacts (matching `artifact` or `meta.target`). Returns unsubscribe. */
-  subscribe(targets: ArtifactRef[], listener: EventListener): () => void;
+  /**
+   * Live events for the given artifacts (matching `artifact` or `meta.target`).
+   * `onClose` is called if the engine closes first. Returns unsubscribe.
+   */
+  subscribe(targets: ArtifactRef[], listener: EventListener, onClose?: () => void): () => void;
+  /**
+   * Stops the engine: ends live streams and long polls (pending claims return
+   * null), stops the sweeper and closes storage. The Vite plugin calls it when
+   * agent/engine.ts is reloaded.
+   */
+  close(): void;
 }
 
-const ARTIFACT_RE = /^[a-z][a-z0-9_-]*(:[^:\s]+)+$/i;
-const TERMINAL = new Set(["done", "failed", "cancelled", "needs_input"]);
-const ACTIVE = new Set(["running", "awaiting_approval"]);
+const ENDED = new Set<RunStatus>(["done", "failed", "cancelled"]);
+const ACTIVE: RunStatus[] = ["running", "awaiting_approval"];
+const DECISIONS = new Set(["auto", "propose", "deny"]);
 const MAX_WAIT_MS = 60_000;
+const MAX_META_STRING = 200;
+const SYSTEM: Actor = { kind: "system", id: "engine" };
 
-const progressInput = z.object({ message: z.string().min(1).max(140) });
-const finishInput = z.object({ outcome: z.enum(["done", "needs_input", "failed"]), summary: z.string() });
 const harnessApprovalInput = requestApprovalInput.extend({ expiresAt: z.iso.datetime().optional() });
 
 /** `comment:c_1` -> `comment`; `slack:thread:C1.2` -> `slack:thread`. */
 export function artifactType(ref: string): string {
-  return ref.slice(0, ref.lastIndexOf(":"));
+  return parseArtifact(ref as ArtifactRef).type;
 }
 
 function assertArtifact(ref: unknown, field: string): asserts ref is ArtifactRef {
-  if (typeof ref !== "string" || !ARTIFACT_RE.test(ref)) {
+  if (!isArtifactRef(ref)) {
     throw new EngineError(
       400,
       `${field} must be an artifact reference "type:id" such as "comment:c_1", got ${JSON.stringify(ref)}.`,
@@ -104,9 +130,13 @@ function assertArtifact(ref: unknown, field: string): asserts ref is ArtifactRef
   }
 }
 
-function zodMessage(error: z.ZodError): string {
-  return error.issues.map((i) => `${i.path.join(".") || "(input)"}: ${i.message}`).join("; ");
+function assertPrincipal(by: Principal | undefined, verb: string): asserts by is Principal {
+  if (!by?.id || !by.kind) {
+    throw new EngineError(400, `by is required: the principal ${verb}, e.g. { kind: "human", id: "u_1" }.`);
+  }
 }
+
+const zodMessage = formatZodError;
 
 const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
@@ -118,10 +148,17 @@ export function createEngine(options: EngineOptions): Engine {
   }
   const agent: Principal = options.agent ?? { kind: "agent", id: "agent", name: "Agent" };
   const claimWaitMs = options.claimWaitMs ?? 20_000;
+  const runTimeoutMs = options.runTimeoutMs ?? 10 * 60_000;
+  const log = options.log ?? ((message: string) => console.warn(`[agentos] ${message}`));
   const byName = new Map(interactions.map((i) => [i.name, i]));
+  let closed = false;
+
+  function assertOpen() {
+    if (closed) throw new EngineError(503, "This engine was closed (the dev server reloaded agent/engine.ts). Retry the request.");
+  }
 
   // --- live fan-out ---------------------------------------------------------
-  const listeners = new Set<{ targets: Set<string>; fn: EventListener }>();
+  const listeners = new Set<{ targets: Set<string>; fn: EventListener; onClose?: (() => void) | undefined }>();
   const waiters = new Set<() => void>();
   const wakeClaimers = () => {
     for (const w of [...waiters]) w();
@@ -159,8 +196,19 @@ export function createEngine(options: EngineOptions): Engine {
     return run;
   }
 
-  async function setRunStatus(run: Run, patch: Partial<Pick<Run, "status" | "summary" | "harness">>, actor: Actor) {
-    const updated = await storage.updateRun(run.id, patch);
+  /**
+   * Moves a run to a new status if it is still in one of `from` (default: the
+   * status it was read with), and logs it. Returns undefined if it had moved on.
+   * A run that ends (done, failed, cancelled) takes its open questions with it.
+   */
+  async function setRunStatus(
+    run: Run,
+    patch: Partial<Pick<Run, "status" | "summary" | "harness">>,
+    actor: Actor,
+    from: RunStatus[] = [run.status],
+  ): Promise<Run | undefined> {
+    const updated = await storage.updateRun(run.id, patch, from);
+    if (!updated) return undefined;
     await emit({
       artifact: `run:${run.id}`,
       change: "updated",
@@ -168,118 +216,166 @@ export function createEngine(options: EngineOptions): Engine {
       cause: { run: run.id },
       meta: { target: run.about, status: updated.status },
     });
+    if (ENDED.has(updated.status)) await expireOpenApprovals(updated);
     return updated;
   }
 
+  const runEnded = (run: Run): ToolResult => ({
+    status: "error",
+    code: "run_ended",
+    message: `Run ${run.id} is ${run.status} and accepts no more tool calls. Stop working on it.`,
+  });
+
   async function view(run: Run): Promise<RunView> {
-    const detail = await storage.detail(run.id);
-    const last = [...detail].reverse().find((d) => d.kind === "progress");
-    return last?.kind === "progress" ? { ...run, progress: last.message } : { ...run };
+    const progress = await storage.lastProgress(run.id);
+    return progress ? { ...run, progress } : { ...run };
   }
 
   // --- record ---------------------------------------------------------------
   async function record(input: EventInput): Promise<LogEvent> {
-    assertArtifact(input.artifact, "artifact");
-    if (!input.change) throw new EngineError(400, `change is required, e.g. "created" or "updated".`);
+    assertOpen();
+    assertArtifact(input?.artifact, "artifact");
+    if (!input.change || typeof input.change !== "string") throw new EngineError(400, `change is required, e.g. "created" or "updated".`);
     if (!input.actor?.kind || !input.actor.id) {
       throw new EngineError(400, `actor is required: { kind: "human" | "agent" | "system", id: "…" }.`);
     }
-    if (input.meta && Object.values(input.meta).some((v) => typeof v === "object")) {
-      throw new EngineError(400, `meta holds small scalars only (string, number, boolean). Put content in your app and reference it with ref.`);
+    for (const [key, value] of Object.entries(input.meta ?? {})) {
+      if (value === null || typeof value === "object") {
+        throw new EngineError(400, `meta.${key} is not a scalar. meta holds small scalars only (string, number, boolean); put content in your app and reference it with ref.`);
+      }
+      if (typeof value === "string" && value.length > MAX_META_STRING) {
+        throw new EngineError(400, `meta.${key} is ${value.length} characters; meta strings are at most ${MAX_META_STRING}. Put content in your app and reference it with ref.`);
+      }
     }
     if (input.idempotencyKey) {
       const seen = (await storage.idempotent("event", input.idempotencyKey)) as number | undefined;
-      if (seen !== undefined) {
-        const existing = await storage.event(seen);
-        if (existing) return existing;
+      const existing = seen === undefined ? undefined : await storage.event(seen);
+      if (existing) {
+        if (existing.artifact !== input.artifact || existing.change !== input.change) {
+          throw new EngineError(409, `idempotencyKey "${input.idempotencyKey}" was already used for ${existing.artifact} ${existing.change}. Use a key unique to this change.`);
+        }
+        return existing;
       }
     }
-    const { idempotencyKey, ...rest } = input;
-    const event = await emit(rest);
-    if (idempotencyKey) await storage.remember("event", idempotencyKey, event.seq);
+    // Only the event's own fields go in the log (and to live listeners).
+    const event = await emit({
+      artifact: input.artifact,
+      change: input.change,
+      actor: input.actor,
+      ...(input.cause ? { cause: input.cause } : {}),
+      ...(input.ref != null ? { ref: input.ref } : {}),
+      ...(input.meta ? { meta: input.meta } : {}),
+    });
+    if (input.idempotencyKey) await storage.remember("event", input.idempotencyKey, event.seq);
 
     // Agents' own changes never trigger interactions, so an agent cannot loop on itself.
     if (event.actor.kind === "agent") return event;
 
     const type = `${artifactType(event.artifact)}.${event.change}`;
-    for (const interaction of interactions) {
-      if (interaction.trigger.on !== type) continue;
-      if (interaction.trigger.when && !interaction.trigger.when(event)) continue;
-      const { onBehalfOf: _ignored, ...human } = event.actor;
-      const run: Run = {
-        id: id("r"),
-        interaction: interaction.name,
-        status: "queued",
-        about: event.artifact,
-        trigger: event.seq,
-        actor: { ...agent, onBehalfOf: human },
-        createdAt: new Date().toISOString(),
-      };
-      await storage.insertRun(run);
-      await emit({
-        artifact: `run:${run.id}`,
-        change: "created",
-        actor: run.actor,
-        cause: { event: event.seq },
-        meta: { target: run.about, status: "queued", interaction: interaction.name },
-      });
+    try {
+      for (const interaction of interactions) {
+        if (interaction.trigger.on !== type) continue;
+        try {
+          if (interaction.trigger.when && !interaction.trigger.when(event)) continue;
+        } catch (err) {
+          log(`Interaction "${interaction.name}" trigger.when threw on event ${event.seq}: ${(err as Error).message}. Fix it in agent/interactions.ts; this event did not start it.`);
+          continue;
+        }
+        const { onBehalfOf: _ignored, ...human } = event.actor;
+        const run: Run = {
+          id: id("r"),
+          interaction: interaction.name,
+          status: "queued",
+          about: event.artifact,
+          trigger: event.seq,
+          actor: { ...agent, onBehalfOf: human },
+          createdAt: new Date().toISOString(),
+        };
+        await storage.insertRun(run);
+        await emit({
+          artifact: `run:${run.id}`,
+          change: "created",
+          actor: run.actor,
+          cause: { event: event.seq },
+          meta: { target: run.about, status: "queued", interaction: interaction.name },
+        });
+      }
+    } finally {
+      wakeClaimers();
     }
-    wakeClaimers();
     return event;
   }
 
   // --- claim ----------------------------------------------------------------
+  /** Builds the package for a claimed run; on any failure the run is marked failed and null is returned. */
   async function buildPackage(run: Run): Promise<ContextPackage | null> {
-    const interaction = interactionOf(run);
-    const trigger = await storage.event(run.trigger);
-    const onBehalfOf = run.actor.onBehalfOf ?? run.actor;
-    const context: Record<string, unknown> = {};
-    for (const resolver of interaction.context) {
-      try {
-        context[resolver.name] = await resolver.resolve({ trigger: trigger!, onBehalfOf });
-      } catch (err) {
-        const message = `Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts; the run was marked failed.`;
-        await storage.addDetail(run.id, { kind: "progress", ts: new Date().toISOString(), message: message.slice(0, 140) });
-        await setRunStatus(run, { status: "failed", summary: message }, { kind: "system", id: "engine" });
-        return null;
+    try {
+      const interaction = interactionOf(run);
+      const trigger = await storage.event(run.trigger);
+      if (!trigger) throw new Error(`Its trigger event ${run.trigger} is missing from the log.`);
+      const onBehalfOf = run.actor.onBehalfOf ?? run.actor;
+      const context: Record<string, unknown> = {};
+      for (const resolver of interaction.context) {
+        try {
+          context[resolver.name] = await resolver.resolve({ trigger, onBehalfOf });
+        } catch (err) {
+          throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts.`);
+        }
       }
-    }
-    const pkg: ContextPackage = {
-      run: { id: run.id, interaction: run.interaction },
-      onBehalfOf,
-      context,
-      instructions: interaction.instructions,
-      tools: toolsFor(interaction),
-    };
-    if (run.continues) {
-      const previous = await storage.run(run.continues.run);
-      const approval = await storage.approval(run.continues.approval);
-      if (previous && approval) {
-        pkg.continuation = {
-          previousRun: { id: previous.id, ...(previous.summary ? { summary: previous.summary } : {}) },
-          approval,
-        };
+      const pkg: ContextPackage = {
+        run: { id: run.id, interaction: run.interaction, about: run.about },
+        onBehalfOf,
+        context,
+        instructions: interaction.instructions,
+        tools: toolsFor(interaction),
+      };
+      if (run.continues) {
+        const previous = await storage.run(run.continues.run);
+        const approval = await storage.approval(run.continues.approval);
+        if (previous && approval) {
+          pkg.continuation = {
+            previousRun: { id: previous.id, ...(previous.summary ? { summary: previous.summary } : {}) },
+            approval,
+          };
+        }
       }
+      return pkg;
+    } catch (err) {
+      const message = `${(err as Error).message} The run was marked failed.`;
+      await storage.addDetail(run.id, { kind: "progress", ts: new Date().toISOString(), message: message.slice(0, 140) });
+      await setRunStatus(run, { status: "failed", summary: message }, SYSTEM, ["running"]);
+      return null;
     }
-    return pkg;
   }
 
   async function claim(body: { harness: string; interactions?: string[] }, signal?: AbortSignal) {
+    assertOpen();
     if (!body?.harness) throw new EngineError(400, `harness is required: a name for the worker, e.g. "pi-worker".`);
+    if (body.interactions !== undefined) {
+      const unknown = Array.isArray(body.interactions) ? body.interactions.filter((n) => !byName.has(n)) : [String(body.interactions)];
+      if (unknown.length) {
+        throw new EngineError(400, `Unknown interaction ${unknown.map((n) => JSON.stringify(n)).join(", ")} in interactions. Registered: ${[...byName.keys()].join(", ")}.`);
+      }
+    }
     const deadline = Date.now() + claimWaitMs;
-    while (!signal?.aborted) {
+    while (!signal?.aborted && !closed) {
       const run = await storage.claimRun(body.harness, body.interactions);
       if (run) {
         await emit({
           artifact: `run:${run.id}`,
           change: "updated",
-          actor: { kind: "system", id: "engine" },
+          actor: SYSTEM,
           cause: { run: run.id },
           meta: { target: run.about, status: "running", harness: body.harness },
         });
         const pkg = await buildPackage(run);
-        if (pkg) return pkg;
-        continue;
+        if (!pkg) continue;
+        if (signal?.aborted || closed) {
+          // The worker went away while the context was being resolved: put the run back.
+          if (!closed) await setRunStatus(run, { status: "queued" }, SYSTEM, ["running"]);
+          return null;
+        }
+        return pkg;
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) return null;
@@ -299,10 +395,31 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- tool calls -----------------------------------------------------------
-  function decide(action: ActionDefinition, input: unknown, run: Run): PolicyVerdict {
+  /** Evaluates an action's policy. Fails closed: a policy that throws or returns no decision denies. */
+  function decide(action: ActionDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
     if (typeof action.policy !== "function") return { decision: action.policy };
-    const verdict = action.policy(input, { actor: run.actor, run: { id: run.id, interaction: run.interaction } });
-    return typeof verdict === "string" ? { decision: verdict } : verdict;
+    const fix = `Fix the policy of ${action.name} in agent/actions.ts.`;
+    let verdict: unknown;
+    try {
+      verdict = action.policy(input, {
+        actor: run.actor,
+        run: { id: run.id, interaction: run.interaction, about: run.about },
+        ...(approvedBy ? { approvedBy } : {}),
+      });
+    } catch (err) {
+      log(`Policy of ${action.name} threw: ${(err as Error).message}. ${fix}`);
+      return { decision: "deny", reason: `The policy for ${action.name} failed (${(err as Error).message}), so the call was denied. ${fix}` };
+    }
+    const v = (typeof verdict === "string" ? { decision: verdict } : verdict) as PolicyVerdict | undefined;
+    if (!v || typeof v !== "object" || !DECISIONS.has(v.decision)) {
+      const got = typeof (verdict as { then?: unknown })?.then === "function" ? "a Promise (policy functions must be synchronous)" : JSON.stringify(verdict);
+      log(`Policy of ${action.name} returned ${got}. ${fix}`);
+      return { decision: "deny", reason: `The policy for ${action.name} returned ${got}, not "auto", "propose" or "deny", so the call was denied. ${fix}` };
+    }
+    if (action.readOnly && v.decision === "propose") {
+      return { decision: "deny", reason: `${action.name} is read-only and cannot be proposed. ${fix}` };
+    }
+    return v;
   }
 
   async function runAction(run: Run, action: ActionDefinition, rawInput: unknown): Promise<ToolResult> {
@@ -311,7 +428,7 @@ export function createEngine(options: EngineOptions): Engine {
       return { status: "error", message: `Invalid input for ${action.name}: ${zodMessage(parsed.error)}. Call it again with input matching its schema.` };
     }
     const input = parsed.data;
-    const runRef = { id: run.id, interaction: run.interaction };
+    const runRef = { id: run.id, interaction: run.interaction, about: run.about };
     const { decision, reason } = decide(action, input, run);
     if (decision === "deny") {
       return {
@@ -329,7 +446,7 @@ export function createEngine(options: EngineOptions): Engine {
 
     if (action.check) {
       try {
-        await action.check(input);
+        await action.check(input, { run: runRef, actor: run.actor });
       } catch (err) {
         return { status: "error", message: `${action.name} cannot be applied: ${(err as Error).message}` };
       }
@@ -355,44 +472,69 @@ export function createEngine(options: EngineOptions): Engine {
         cause: { run: run.id },
         meta: { target, action: action.name, status: "pending" },
       });
-      return { status: "proposed", proposalId: proposal.id };
+      return { status: "proposed", proposalId: proposal.id, ...(reason ? { reason } : {}) };
     }
 
     try {
       const output = await action.execute(input, { run: runRef, actor: run.actor });
-      await emit({
-        artifact: target,
-        change: "updated",
-        actor: run.actor,
-        cause: { run: run.id },
-        ref: `run:${run.id}`,
-        meta: { tool: action.name },
-      });
-      return { status: "executed", output: output ?? null };
+      // Reads are not changes: they stay in the run's detail only.
+      if (!action.readOnly) {
+        await emit({
+          artifact: target,
+          change: "updated",
+          actor: run.actor,
+          cause: { run: run.id },
+          ref: `run:${run.id}`,
+          meta: { tool: action.name },
+        });
+      }
+      return { status: "executed", output: output ?? null, ...(reason ? { reason } : {}) };
     } catch (err) {
       return { status: "error", message: (err as Error).message };
     }
   }
 
+  // Concurrent retries with the same key share one execution.
+  const inFlight = new Map<string, Promise<ToolResult>>();
+
   async function callTool(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult> {
-    if (!body?.idempotencyKey) {
+    assertOpen();
+    if (typeof body?.idempotencyKey !== "string" || !body.idempotencyKey) {
       throw new EngineError(400, `idempotencyKey is required; use the model's tool call id so retries are safe.`);
     }
+    const key = `${runId}\u0000${body.idempotencyKey}`;
+    const running = inFlight.get(key);
+    if (running) return running;
+    const call = callToolOnce(runId, tool, body).finally(() => inFlight.delete(key));
+    inFlight.set(key, call);
+    return call;
+  }
+
+  async function callToolOnce(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult> {
     const run = await requireRun(runId);
     const scope = `run:${runId}`;
-    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as ToolResult | undefined;
-    if (seen) return seen;
-    if (!ACTIVE.has(run.status)) {
-      return { status: "error", message: `Run ${runId} is ${run.status} and accepts no more tool calls. Stop working on it.` };
+    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolResult } | ToolResult | undefined;
+    if (seen) {
+      const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolResult };
+      if (stored.tool && stored.tool !== tool) {
+        return { status: "error", message: `idempotencyKey "${body.idempotencyKey}" was already used in this run for ${stored.tool}. Use the model's tool call id, which is unique per call.` };
+      }
+      return stored.result!;
     }
+    if (run.status === "queued") {
+      return { status: "error", message: `Run ${runId} is queued, not claimed. Claim work with POST /runs/claim and use the run id from the package it returns.` };
+    }
+    if (!ACTIVE.includes(run.status)) return runEnded(run);
+    await storage.touchRun(runId);
     const interaction = interactionOf(run);
     const ts = () => new Date().toISOString();
+    const remember = (result: ToolResult) => storage.remember(scope, body.idempotencyKey, { tool, result });
     let result: ToolResult;
 
     if (tool === "report_progress") {
-      const parsed = progressInput.safeParse(body.input);
+      const parsed = reportProgressInput.safeParse(body.input);
       if (!parsed.success) {
-        result = { status: "error", message: `Invalid input for report_progress: ${zodMessage(parsed.error)}. Send { message } of at most 140 characters.` };
+        result = { status: "error", message: `Invalid input for report_progress: ${zodMessage(parsed.error)}. Send { message } of 1 to 140 characters.` };
       } else {
         await storage.addDetail(runId, { kind: "progress", ts: ts(), message: parsed.data.message });
         await emit({
@@ -406,7 +548,7 @@ export function createEngine(options: EngineOptions): Engine {
         result = { status: "executed", output: { ok: true } };
       }
       // Progress is already in the detail as a progress line; no tool_call entry.
-      await storage.remember(scope, body.idempotencyKey, result);
+      await remember(result);
       return result;
     }
 
@@ -415,12 +557,13 @@ export function createEngine(options: EngineOptions): Engine {
       if (!parsed.success) {
         result = { status: "error", message: `Invalid input for finish: ${zodMessage(parsed.error)}. Send { outcome: "done" | "needs_input" | "failed", summary }.` };
       } else {
-        const finished = await setRunStatus(run, { status: parsed.data.outcome, summary: parsed.data.summary }, run.actor);
+        const finished = await setRunStatus(run, { status: parsed.data.outcome, summary: parsed.data.summary }, run.actor, ACTIVE);
+        if (!finished) return runEnded((await storage.run(runId)) ?? run);
         result = { status: "executed", output: { status: parsed.data.outcome } };
         // An answer that arrived before the run ended was never seen by the agent: continue now.
         if (parsed.data.outcome === "needs_input") {
-          const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").at(-1);
-          if (answered) await startContinuation(finished, answered);
+          const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").reverse();
+          for (const a of answered) if (await startContinuation(finished, a)) break;
         }
       }
     } else if (tool === "request_approval") {
@@ -428,8 +571,13 @@ export function createEngine(options: EngineOptions): Engine {
       if (!parsed.success) {
         result = { status: "error", message: `Invalid input for request_approval: ${zodMessage(parsed.error)}. Send { question, options?: [at least 2], target?: "type:id" }.` };
       } else {
-        const approval = await createApproval(run, parsed.data, "tool");
-        result = { status: "executed", output: { approvalId: approval.id } };
+        try {
+          const approval = await createApproval(run, parsed.data, "tool");
+          result = { status: "executed", output: { approvalId: approval.id } };
+        } catch (err) {
+          if ((err as Error).name !== "EngineError") throw err;
+          result = { status: "error", message: (err as Error).message };
+        }
       }
     } else {
       const action = interaction.actions.find((a) => a.name === tool);
@@ -441,7 +589,7 @@ export function createEngine(options: EngineOptions): Engine {
       }
     }
     await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result });
-    await storage.remember(scope, body.idempotencyKey, result);
+    await remember(result);
     return result;
   }
 
@@ -455,8 +603,9 @@ export function createEngine(options: EngineOptions): Engine {
     return proposal;
   }
 
-  async function setProposal(p: Proposal, status: Proposal["status"], actor: Actor): Promise<Proposal> {
-    const updated = await storage.setProposalStatus(p.id, status);
+  async function setProposal(p: Proposal, status: ProposalStatus, actor: Actor, from: ProposalStatus[], staleReason?: string): Promise<Proposal> {
+    const updated = await storage.setProposalStatus(p.id, status, from, staleReason);
+    if (!updated) throw new EngineError(409, `Proposal ${p.id} was approved or rejected by someone else just now. Reload proposals.`);
     await emit({
       artifact: `proposal:${p.id}`,
       change: "updated",
@@ -468,29 +617,44 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   async function approve(proposalId: string, by: Principal): Promise<Proposal> {
-    if (!by?.id) throw new EngineError(400, `by is required: the principal approving, e.g. { kind: "human", id: "u_1" }.`);
+    assertOpen();
+    assertPrincipal(by, "approving");
     const proposal = await requirePending(proposalId);
     const run = await requireRun(proposal.run);
-    const interaction = interactionOf(run);
-    const action = interaction.actions.find((a) => a.name === proposal.action);
-    if (!action) return setProposal(proposal, "stale", by);
+    const action = interactionOf(run).actions.find((a) => a.name === proposal.action);
 
+    // Claim it first, so a second approve or a reject can't interleave with the user's code.
+    if (!(await storage.setProposalStatus(proposal.id, "approved", ["pending"]))) {
+      throw new EngineError(409, `Proposal ${proposalId} was approved or rejected by someone else just now. Reload proposals.`);
+    }
+    const settle = (status: ProposalStatus, staleReason?: string) => setProposal(proposal, status, by, ["approved"], staleReason);
+    const release = () => storage.setProposalStatus(proposal.id, "pending", ["approved"]);
+
+    if (!action) return settle("stale", `The app no longer has the action ${proposal.action}.`);
     // Re-validate and re-check policy: the app or the registry may have changed since.
     const parsed = action.input.safeParse(proposal.input);
-    if (!parsed.success) return setProposal(proposal, "stale", by);
-    const runRef = { id: run.id, interaction: run.interaction };
-    const { decision, reason } = decide(action, parsed.data, run);
+    if (!parsed.success) return settle("stale", `The proposal no longer matches ${action.name}'s input: ${zodMessage(parsed.error)}.`);
+    const { decision, reason } = decide(action, parsed.data, run, by);
     if (decision === "deny") {
+      await release();
       throw new EngineError(403, `${reason ?? `Policy now denies ${action.name} for this input.`} The proposal cannot be applied; reject it, or change the rule and approve again.`);
     }
-    try {
-      if (action.check) await action.check(parsed.data);
-      await action.execute(parsed.data, { run: runRef, actor: { ...run.actor, onBehalfOf: by } });
-    } catch (err) {
-      if (err instanceof StaleError || (err as Error)?.name === "StaleError") return setProposal(proposal, "stale", by);
-      throw new EngineError(500, `Applying proposal ${proposalId} failed: ${(err as Error).message}. It is still pending; fix the action's execute and approve again.`);
+    const ctx = { run: { id: run.id, interaction: run.interaction, about: run.about }, actor: run.actor, approvedBy: by };
+    if (action.check) {
+      try {
+        await action.check(parsed.data, ctx);
+      } catch (err) {
+        return settle("stale", (err as Error)?.message);
+      }
     }
-    const applied = await setProposal(proposal, "applied", by);
+    try {
+      await action.execute(parsed.data, ctx);
+    } catch (err) {
+      if (err instanceof StaleError || (err as Error)?.name === "StaleError") return settle("stale", (err as Error).message);
+      await release();
+      throw new EngineError(500, `Applying proposal ${proposalId} failed: ${(err as Error).message}. It is still pending; fix ${action.name}'s execute and approve again.`);
+    }
+    const applied = await settle("applied");
     await emit({
       artifact: proposal.target,
       change: "updated",
@@ -503,19 +667,24 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   async function reject(proposalId: string, by: Principal): Promise<Proposal> {
-    if (!by?.id) throw new EngineError(400, `by is required: the principal rejecting, e.g. { kind: "human", id: "u_1" }.`);
+    assertOpen();
+    assertPrincipal(by, "rejecting");
     const proposal = await requirePending(proposalId);
-    return setProposal(proposal, "rejected", by);
+    return setProposal(proposal, "rejected", by, ["pending"]);
   }
 
   // --- runs -----------------------------------------------------------------
   async function cancel(runId: string, by: Principal): Promise<Run> {
+    assertOpen();
+    assertPrincipal(by, "cancelling");
     const run = await requireRun(runId);
-    if (TERMINAL.has(run.status)) return run;
-    return setRunStatus(run, { status: "cancelled" }, { ...by });
+    if (ENDED.has(run.status)) return run;
+    const cancelled = await setRunStatus(run, { status: "cancelled" }, { ...by }, ["queued", "running", "awaiting_approval", "needs_input"]);
+    return cancelled ?? (await requireRun(runId));
   }
 
   async function replay(runId: string): Promise<Run> {
+    assertOpen();
     const original = await requireRun(runId);
     interactionOf(original);
     const run: Run = { ...original, id: id("r"), status: "queued", createdAt: new Date().toISOString() };
@@ -542,8 +711,12 @@ export function createEngine(options: EngineOptions): Engine {
     input: { question: string; options?: string[] | undefined; target?: string | undefined; expiresAt?: string | undefined },
     source: ApprovalRequest["source"],
   ): Promise<ApprovalRequest> {
-    if (!ACTIVE.has(run.status)) {
+    if (!ACTIVE.includes(run.status)) {
       throw new EngineError(409, `Run ${run.id} is ${run.status}; only a running run can ask for approval. Ask from the run that is doing the work.`);
+    }
+    const open = (await storage.approvalsOfRun(run.id)).find((a) => a.status === "pending");
+    if (open) {
+      throw new EngineError(409, `Run ${run.id} already has an open question (${open.id}). Ask one question at a time; put the choices in options.`);
     }
     const approval: ApprovalRequest = {
       id: id("a"),
@@ -562,16 +735,35 @@ export function createEngine(options: EngineOptions): Engine {
       change: "created",
       actor: run.actor,
       cause: { run: run.id },
-      meta: { target: approval.target!, status: "pending", source },
+      meta: { target: approval.target, status: "pending", source },
     });
-    if (run.status === "running") await setRunStatus(run, { status: "awaiting_approval" }, run.actor);
+    if (run.status === "running") await setRunStatus(run, { status: "awaiting_approval" }, run.actor, ["running"]);
     return approval;
   }
 
+  async function settleExpired(approval: ApprovalRequest): Promise<void> {
+    if (!(await storage.settleApproval(approval.id, "expired"))) return;
+    await emit({
+      artifact: `approval:${approval.id}`,
+      change: "expired",
+      actor: SYSTEM,
+      cause: { run: approval.run },
+      meta: { target: approval.target, status: "expired" },
+    });
+    wakeApproval(approval.id);
+  }
+
+  async function expireOpenApprovals(run: Run): Promise<void> {
+    for (const a of await storage.approvalsOfRun(run.id)) if (a.status === "pending") await settleExpired(a);
+  }
+
   async function startContinuation(previous: Run, approval: ApprovalRequest): Promise<Run | undefined> {
+    if (!byName.has(previous.interaction)) {
+      log(`Approval ${approval.id} was answered, but interaction "${previous.interaction}" is no longer registered, so no continuation run started. Add it back to the engine's interactions.`);
+      return undefined;
+    }
     const runId = id("r");
     if (!(await storage.consumeApproval(approval.id, runId))) return undefined;
-    interactionOf(previous);
     const run: Run = {
       id: runId,
       interaction: previous.interaction,
@@ -595,20 +787,26 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   async function expireDue(): Promise<void> {
-    for (const due of await storage.dueApprovals(new Date().toISOString())) {
-      const expired = await storage.settleApproval(due.id, "expired");
-      if (!expired) continue;
-      await emit({
-        artifact: `approval:${due.id}`,
-        change: "expired",
-        actor: { kind: "system", id: "engine" },
-        cause: { run: due.run },
-        meta: { target: due.target!, status: "expired" },
-      });
-      wakeApproval(due.id);
+    for (const due of await storage.dueApprovals(new Date().toISOString())) await settleExpired(due);
+  }
+
+  /** The run lease: ends claimed runs whose harness went quiet. */
+  async function expireStaleRuns(): Promise<void> {
+    const before = new Date(Date.now() - runTimeoutMs).toISOString();
+    const minutes = Math.round(runTimeoutMs / 60_000) || 1;
+    for (const run of await storage.inactiveRuns(ACTIVE, before)) {
+      if (run.status === "running") {
+        await setRunStatus(run, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min). Trigger the interaction again, or replay the run.` }, SYSTEM, ["running"]);
+      } else {
+        await setRunStatus(run, { status: "needs_input", summary: "The harness stopped waiting for an answer. Answering the open question starts a new run." }, SYSTEM, ["awaiting_approval"]);
+      }
     }
   }
-  const sweeper = setInterval(() => void expireDue().catch(() => undefined), 1000);
+
+  const sweeper = setInterval(() => {
+    if (closed) return;
+    void expireDue().then(expireStaleRuns).catch((err) => log(`Sweep failed: ${(err as Error).message}`));
+  }, 1000);
   sweeper.unref?.();
 
   async function requireApproval(approvalId: string): Promise<ApprovalRequest> {
@@ -618,16 +816,21 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   async function requestApproval(runId: string, body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string }) {
+    assertOpen();
     const parsed = harnessApprovalInput.safeParse(body);
     if (!parsed.success) {
       throw new EngineError(400, `Invalid approval request: ${zodMessage(parsed.error)}. Send { question, options?: [at least 2], target?: "type:id", expiresAt?: ISO time }.`);
     }
-    return createApproval(await requireRun(runId), parsed.data, "harness");
+    const run = await requireRun(runId);
+    await storage.touchRun(runId);
+    return createApproval(run, parsed.data, "harness");
   }
 
   async function approval(approvalId: string, waitMs = 0, signal?: AbortSignal): Promise<ApprovalRequest> {
+    assertOpen();
     await expireDue();
     let current = await requireApproval(approvalId);
+    if (waitMs > 0) await storage.touchRun(current.run);
     if (current.status === "pending" && waitMs > 0) {
       await new Promise<void>((resolve) => {
         let set = approvalWaiters.get(approvalId);
@@ -643,6 +846,8 @@ export function createEngine(options: EngineOptions): Engine {
         set.add(done);
         signal?.addEventListener("abort", done);
       });
+      // Closed meanwhile (dev reload): return what we had; the harness polls again.
+      if (closed) return current;
       current = await requireApproval(approvalId);
     }
     // Delivered to the harness that is waiting: the asking run consumes it.
@@ -651,7 +856,8 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   async function answer(approvalId: string, body: ApprovalAnswer): Promise<ApprovalRequest> {
-    if (!body?.by?.id) throw new EngineError(400, `by is required: the principal answering, e.g. { kind: "human", id: "u_1" }.`);
+    assertOpen();
+    assertPrincipal(body?.by, "answering");
     await expireDue();
     const request = await requireApproval(approvalId);
     if (request.status !== "pending") {
@@ -676,7 +882,7 @@ export function createEngine(options: EngineOptions): Engine {
       change: "answered",
       actor: { ...body.by },
       cause: { run: request.run },
-      meta: { target: request.target!, status: "answered" },
+      meta: { target: request.target, status: "answered" },
     });
     wakeApproval(approvalId);
 
@@ -685,9 +891,26 @@ export function createEngine(options: EngineOptions): Engine {
       await startContinuation(run, answered);
     } else if (run?.status === "awaiting_approval") {
       const stillPending = (await storage.approvalsOfRun(run.id)).some((a) => a.status === "pending");
-      if (!stillPending) await setRunStatus(run, { status: "running" }, { ...body.by });
+      if (!stillPending) await setRunStatus(run, { status: "running" }, { ...body.by }, ["awaiting_approval"]);
     }
     return answered;
+  }
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(sweeper);
+    wakeClaimers();
+    for (const set of approvalWaiters.values()) for (const w of [...set]) w();
+    for (const l of [...listeners]) {
+      listeners.delete(l);
+      try {
+        l.onClose?.();
+      } catch {
+        // ignore
+      }
+    }
+    storage.close?.();
   }
 
   return {
@@ -697,6 +920,7 @@ export function createEngine(options: EngineOptions): Engine {
     requestApproval,
     approval,
     approvals: async (target) => {
+      assertOpen();
       assertArtifact(target, "target");
       await expireDue();
       return storage.approvalsFor(target);
@@ -706,25 +930,30 @@ export function createEngine(options: EngineOptions): Engine {
     claim,
     callTool,
     proposals: async (target) => {
+      assertOpen();
       assertArtifact(target, "target");
       return storage.proposalsFor(target);
     },
     approve,
     reject,
     runs: async (target) => {
+      assertOpen();
       assertArtifact(target, "target");
       return Promise.all((await storage.runsAbout(target)).map(view));
     },
     run: async (runId) => {
+      assertOpen();
       const run = await requireRun(runId);
       return { run: await view(run), detail: await storage.detail(runId) };
     },
     cancel,
-    subscribe(targets, fn) {
+    subscribe(targets, fn, onClose) {
+      assertOpen();
       targets.forEach((t) => assertArtifact(t, "target"));
-      const entry = { targets: new Set<string>(targets), fn };
+      const entry = { targets: new Set<string>(targets), fn, onClose };
       listeners.add(entry);
       return () => listeners.delete(entry);
     },
+    close,
   };
 }

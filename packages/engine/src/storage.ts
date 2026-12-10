@@ -2,6 +2,11 @@
  * Storage adapter. The engine only talks to this interface, so a Postgres or
  * remote adapter can replace SQLite without touching the engine. Methods are
  * async for that reason, even though node:sqlite is synchronous.
+ *
+ * What an adapter must guarantee: `claimRun`, `updateRun` with `from`,
+ * `setProposalStatus` with `from`, `settleApproval` and `consumeApproval` are
+ * atomic compare-and-set operations (one conditional UPDATE each), and
+ * `appendEvent` assigns strictly increasing seq numbers.
  */
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -31,17 +36,29 @@ export interface Storage {
   insertRun(run: Run): Promise<void>;
   run(id: string): Promise<Run | undefined>;
   runsAbout(about: ArtifactRef): Promise<Run[]>;
-  updateRun(id: string, patch: Partial<Pick<Run, "status" | "harness" | "summary">>): Promise<Run>;
+  /**
+   * Updates a run. With `from`, only if its status is one of them (atomic).
+   * Returns undefined if the run does not exist or its status did not match.
+   */
+  updateRun(id: string, patch: Partial<Pick<Run, "status" | "harness" | "summary">>, from?: RunStatus[]): Promise<Run | undefined>;
   /** Atomically moves the oldest queued run (optionally limited to `interactions`) to `running`. */
   claimRun(harness: string, interactions?: string[]): Promise<Run | undefined>;
+  /** Records harness activity on a run (a claim, a tool call, a long-poll), for the run lease. */
+  touchRun(id: string): Promise<void>;
+  /** Runs in one of `statuses` with no activity since `before` (ISO time). */
+  inactiveRuns(statuses: RunStatus[], before: string): Promise<Run[]>;
 
   addDetail(runId: string, entry: RunDetailEntry): Promise<void>;
   detail(runId: string): Promise<RunDetailEntry[]>;
+  /** The run's latest progress line, if any. */
+  lastProgress(runId: string): Promise<string | undefined>;
 
   insertProposal(proposal: Proposal): Promise<void>;
   proposal(id: string): Promise<Proposal | undefined>;
   proposalsFor(target: ArtifactRef): Promise<Proposal[]>;
-  setProposalStatus(id: string, status: ProposalStatus): Promise<Proposal>;
+  /** With `from`, only if its status is one of them (atomic). Returns undefined if nothing matched. */
+  /** `staleReason` is stored with a move to `stale`. */
+  setProposalStatus(id: string, status: ProposalStatus, from?: ProposalStatus[], staleReason?: string): Promise<Proposal | undefined>;
 
   insertApproval(approval: ApprovalRequest): Promise<void>;
   approval(id: string): Promise<ApprovalRequest | undefined>;
@@ -61,6 +78,9 @@ export interface Storage {
   /** Stored result for an idempotency key in a scope (`event`, `run:<id>`), if any. */
   idempotent(scope: string, key: string): Promise<unknown | undefined>;
   remember(scope: string, key: string, result: unknown): Promise<void>;
+
+  /** Releases the connection. Optional. */
+  close?(): void;
 }
 
 const SCHEMA = `
@@ -104,6 +124,7 @@ CREATE TABLE IF NOT EXISTS proposals (
   target TEXT NOT NULL,
   status TEXT NOT NULL,
   rationale TEXT,
+  stale_reason TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS proposals_target ON proposals(target);
@@ -175,6 +196,7 @@ function toApproval(r: Row): ApprovalRequest {
     id: String(r.id),
     run: String(r.run_id),
     question: String(r.question),
+    target: r.target as ArtifactRef,
     source: r.source as ApprovalRequest["source"],
     status: r.status as ApprovalStatus,
     createdAt: String(r.created_at),
@@ -182,7 +204,6 @@ function toApproval(r: Row): ApprovalRequest {
   const options = json<string[]>(r.options);
   const answer = json<ApprovalAnswer>(r.answer);
   if (options) a.options = options;
-  if (r.target != null) a.target = r.target as ArtifactRef;
   if (answer) a.answer = answer;
   if (r.expires_at != null) a.expiresAt = String(r.expires_at);
   return a;
@@ -200,6 +221,8 @@ function toProposal(r: Row): Proposal {
   };
   const rationale = str(r.rationale);
   if (rationale) p.rationale = rationale;
+  const staleReason = str(r.stale_reason);
+  if (staleReason) p.staleReason = staleReason;
   return p;
 }
 
@@ -211,6 +234,10 @@ export function sqliteStorage(path: string): Storage {
   // Migrations for logs created before a column existed.
   const runColumns = (db.prepare("PRAGMA table_info(runs)").all() as Row[]).map((c) => c.name);
   if (!runColumns.includes("continues")) db.exec("ALTER TABLE runs ADD COLUMN continues TEXT");
+  if (!runColumns.includes("active_at")) db.exec("ALTER TABLE runs ADD COLUMN active_at TEXT");
+  const proposalColumns = (db.prepare("PRAGMA table_info(proposals)").all() as Row[]).map((c) => c.name);
+  if (!proposalColumns.includes("stale_reason")) db.exec("ALTER TABLE proposals ADD COLUMN stale_reason TEXT");
+  const statusIn = (list: string[]) => list.map(() => "?").join(",");
 
   return {
     async appendEvent(input) {
@@ -231,7 +258,10 @@ export function sqliteStorage(path: string): Storage {
           input.meta ? JSON.stringify(input.meta) : null,
           target,
         ) as Row;
-      const e: LogEvent = { ...input, seq: Number(r.seq), ts };
+      const e: LogEvent = { seq: Number(r.seq), ts, artifact: input.artifact, change: input.change, actor: input.actor };
+      if (input.cause) e.cause = input.cause;
+      if (input.ref != null) e.ref = input.ref;
+      if (input.meta) e.meta = input.meta;
       return e;
     },
     async event(seq) {
@@ -282,26 +312,36 @@ export function sqliteStorage(path: string): Storage {
         db.prepare("SELECT * FROM runs WHERE about = ? ORDER BY created_at DESC, rowid DESC").all(about) as Row[]
       ).map(toRun);
     },
-    async updateRun(id, patch) {
+    async updateRun(id, patch, from) {
+      const guard = from ? `AND status IN (${statusIn(from)})` : "";
       const r = db
         .prepare(
           `UPDATE runs SET status = COALESCE(?, status), harness = COALESCE(?, harness), summary = COALESCE(?, summary)
-           WHERE id = ? RETURNING *`,
+           WHERE id = ? ${guard} RETURNING *`,
         )
-        .get(patch.status ?? null, patch.harness ?? null, patch.summary ?? null, id) as Row | undefined;
-      if (!r) throw new Error(`Run ${id} does not exist. Use a run id returned by POST /runs/claim.`);
-      return toRun(r);
+        .get(patch.status ?? null, patch.harness ?? null, patch.summary ?? null, id, ...(from ?? [])) as Row | undefined;
+      return r ? toRun(r) : undefined;
     },
     async claimRun(harness, interactions) {
-      const filter = interactions?.length ? `AND interaction IN (${interactions.map(() => "?").join(",")})` : "";
+      const filter = interactions?.length ? `AND interaction IN (${statusIn(interactions)})` : "";
       const r = db
         .prepare(
-          `UPDATE runs SET status = 'running', harness = ?
+          `UPDATE runs SET status = 'running', harness = ?, active_at = ?
            WHERE id = (SELECT id FROM runs WHERE status = 'queued' ${filter} ORDER BY created_at, rowid LIMIT 1)
            RETURNING *`,
         )
-        .get(harness, ...(interactions ?? [])) as Row | undefined;
+        .get(harness, new Date().toISOString(), ...(interactions ?? [])) as Row | undefined;
       return r ? toRun(r) : undefined;
+    },
+    async touchRun(id) {
+      db.prepare("UPDATE runs SET active_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+    },
+    async inactiveRuns(statuses, before) {
+      return (
+        db
+          .prepare(`SELECT * FROM runs WHERE status IN (${statusIn(statuses)}) AND COALESCE(active_at, created_at) < ?`)
+          .all(...statuses, before) as Row[]
+      ).map(toRun);
     },
 
     async addDetail(runId, entry) {
@@ -311,6 +351,12 @@ export function sqliteStorage(path: string): Storage {
       return (db.prepare("SELECT entry FROM run_detail WHERE run_id = ? ORDER BY id").all(runId) as Row[]).map(
         (r) => JSON.parse(String(r.entry)) as RunDetailEntry,
       );
+    },
+    async lastProgress(runId) {
+      const r = db
+        .prepare(`SELECT json_extract(entry, '$.message') AS message FROM run_detail WHERE run_id = ? AND json_extract(entry, '$.kind') = 'progress' ORDER BY id DESC LIMIT 1`)
+        .get(runId) as Row | undefined;
+      return str(r?.message);
     },
 
     async insertProposal(p) {
@@ -328,12 +374,14 @@ export function sqliteStorage(path: string): Storage {
         db.prepare("SELECT * FROM proposals WHERE target = ? ORDER BY created_at, rowid").all(target) as Row[]
       ).map(toProposal);
     },
-    async setProposalStatus(id, status) {
-      const r = db.prepare("UPDATE proposals SET status = ? WHERE id = ? RETURNING *").get(status, id) as
+    async setProposalStatus(id, status, from, staleReason) {
+      const guard = from ? `AND status IN (${statusIn(from)})` : "";
+      const r = db
+        .prepare(`UPDATE proposals SET status = ?, stale_reason = ? WHERE id = ? ${guard} RETURNING *`)
+        .get(status, status === "stale" ? (staleReason ?? null) : null, id, ...(from ?? [])) as
         | Row
         | undefined;
-      if (!r) throw new Error(`Proposal ${id} does not exist. Use an id from GET /proposals?target=…`);
-      return toProposal(r);
+      return r ? toProposal(r) : undefined;
     },
 
     async insertApproval(a) {
@@ -345,7 +393,7 @@ export function sqliteStorage(path: string): Storage {
         a.run,
         a.question,
         a.options ? JSON.stringify(a.options) : null,
-        a.target ?? null,
+        a.target,
         a.source,
         a.status,
         a.answer ? JSON.stringify(a.answer) : null,
@@ -393,6 +441,9 @@ export function sqliteStorage(path: string): Storage {
         key,
         JSON.stringify(result),
       );
+    },
+    close() {
+      if (db.isOpen) db.close();
     },
   };
 }

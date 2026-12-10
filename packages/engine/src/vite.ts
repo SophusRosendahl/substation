@@ -4,6 +4,14 @@
  *
  *   // vite.config.ts
  *   plugins: [agentos({ engine: "./agent/engine.ts", worker: "./harness/worker.ts" })]
+ *
+ * Editing a file the engine module imports (agent/*.ts) re-runs it and creates
+ * a new engine. The plugin then closes the old one: its live streams end (the
+ * browser reconnects to the new engine) and pending claims return (the worker
+ * claims again), so nothing keeps running on stale code.
+ *
+ * Set AGENTOS_WORKER=off to start no worker, e.g. to drive runs by hand over
+ * HTTP (claim, call tools, finish) while developing a harness.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
@@ -15,7 +23,7 @@ import { createHandler, type NodeHandler } from "./http.js";
 export interface AgentosViteOptions {
   /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). */
   engine: string;
-  /** Harness worker script (TypeScript is fine), started with tsx. Omit to start no worker. */
+  /** Harness worker script, started with node (TypeScript runs through tsx). Omit, or set AGENTOS_WORKER=off, to start no worker. */
   worker?: string;
   /** Mount path. Default `/agentos`. */
   basePath?: string;
@@ -24,28 +32,50 @@ export interface AgentosViteOptions {
 export function agentos(options: AgentosViteOptions): Plugin {
   const basePath = options.basePath ?? "/agentos";
   let child: ChildProcess | undefined;
-  const handlers = new WeakMap<Engine, NodeHandler>();
+  let current: { engine: Engine; handler: NodeHandler } | undefined;
+  let devServer: ViteDevServer | undefined;
 
-  async function handlerFor(server: ViteDevServer): Promise<NodeHandler> {
+  async function load(server: ViteDevServer): Promise<NodeHandler> {
     const mod = (await server.ssrLoadModule(options.engine)) as { engine?: Engine };
     if (!mod.engine) {
       throw new Error(`${options.engine} must export \`engine\`: export const engine = createEngine({ interactions, storage }).`);
     }
-    let handler = handlers.get(mod.engine);
-    if (!handler) {
-      handler = createHandler(mod.engine, { basePath });
-      handlers.set(mod.engine, handler);
+    if (current?.engine !== mod.engine) {
+      const previous = current?.engine;
+      current = { engine: mod.engine, handler: createHandler(mod.engine, { basePath }) };
+      previous?.close();
     }
-    return handler;
+    return current.handler;
+  }
+
+  function workerCommand(root: string, worker: string): string[] | undefined {
+    const file = path.resolve(root, worker);
+    if (/\.(c|m)?js$/.test(file)) return [file];
+    for (const from of [path.join(root, "package.json"), import.meta.filename]) {
+      try {
+        return ["--import", createRequire(from).resolve("tsx"), file];
+      } catch {
+        // try the next location
+      }
+    }
+    return undefined;
   }
 
   function startWorker(server: ViteDevServer) {
     if (!options.worker) return;
+    if (process.env.AGENTOS_WORKER === "off") {
+      server.config.logger.info(`[agentos] AGENTOS_WORKER=off: no harness worker started. Runs wait in "queued" until something claims them.`);
+      return;
+    }
     const address = server.httpServer?.address();
     const port = typeof address === "object" && address ? address.port : server.config.server.port;
     const root = server.config.root;
-    const tsx = createRequire(path.join(root, "package.json")).resolve("tsx");
-    child = spawn(process.execPath, ["--import", tsx, path.resolve(root, options.worker)], {
+    const args = workerCommand(root, options.worker);
+    if (!args) {
+      server.config.logger.error(`[agentos] The worker ${options.worker} is TypeScript and needs tsx: npm i -D tsx (or point worker at a .js file). No worker started.`);
+      return;
+    }
+    child = spawn(process.execPath, args, {
       cwd: root,
       stdio: "inherit",
       env: { ...process.env, AGENTOS_URL: `http://localhost:${port}${basePath}` },
@@ -58,15 +88,25 @@ export function agentos(options: AgentosViteOptions): Plugin {
   return {
     name: "agentos",
     configureServer(server) {
+      devServer = server;
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith(basePath)) return next();
-        handlerFor(server)
+        load(server)
           .then((handle) => handle(req, res, next))
           .catch(next);
       });
       server.httpServer?.once("listening", () => startWorker(server));
-      server.httpServer?.once("close", () => child?.kill("SIGTERM"));
+      server.httpServer?.once("close", () => {
+        child?.kill("SIGTERM");
+        current?.engine.close();
+      });
       process.once("exit", () => child?.kill("SIGTERM"));
+    },
+    // After Vite invalidates changed server files, load the engine again right
+    // away, so a reload closes the old engine before anyone waits on it.
+    async hotUpdate() {
+      if (this.environment.name !== "ssr" || !current || !devServer) return;
+      await load(devServer).catch(() => undefined);
     },
   };
 }

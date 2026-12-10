@@ -3,7 +3,7 @@
  * Connect/Express/Vite middleware and from `http.createServer`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ArtifactRef, HttpContract, Principal } from "@agentos/core";
+import { ENGINE_HEADER, type ArtifactRef, type HttpContract, type StreamReady } from "@agentos/core";
 import { EngineError, type Engine } from "./engine.js";
 
 export type NodeHandler = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => Promise<void>;
@@ -15,24 +15,43 @@ export interface HandlerOptions {
 
 type Body<R extends keyof HttpContract> = HttpContract[R]["body"];
 
+const MAX_BODY = 1_000_000;
+
+/**
+ * Reads a JSON object body. Requires `Content-Type: application/json`, which
+ * also means a cross-site page cannot post here without a CORS preflight.
+ */
 async function readJson(req: IncomingMessage): Promise<any> {
+  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) {
+    req.resume();
+    throw new EngineError(413, "Request body is over 1 MB. Send references, not content.");
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 1_000_000) throw new EngineError(413, "Request body is over 1 MB. Send references, not content.");
-    chunks.push(chunk as Buffer);
+    // Keep draining past the limit so the connection stays usable for the 413.
+    if (size <= MAX_BODY) chunks.push(chunk as Buffer);
   }
-  if (!chunks.length) return {};
+  if (size > MAX_BODY) throw new EngineError(413, "Request body is over 1 MB. Send references, not content.");
+  if (!size) return {};
+  if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) {
+    throw new EngineError(415, "Send the body as JSON with Content-Type: application/json.");
+  }
+  let body: unknown;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     throw new EngineError(400, "Request body is not valid JSON. Send Content-Type: application/json with a JSON body.");
   }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new EngineError(400, "Request body must be a JSON object, e.g. { \"by\": { \"kind\": \"human\", \"id\": \"u_1\" } }.");
+  }
+  return body;
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", [ENGINE_HEADER]: "1" });
   res.end(JSON.stringify(body));
 }
 
@@ -46,16 +65,27 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
   const base = (options.basePath ?? "/agentos").replace(/\/$/, "");
 
   return async (req, res, next) => {
-    const url = new URL(req.url ?? "/", "http://local");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://local");
+    } catch {
+      if (next) return next();
+      return send(res, 400, { error: "Invalid request URL." });
+    }
     if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) {
       if (next) return next();
       return send(res, 404, { error: `Not an agentos route. agentos is mounted under ${base}.` });
     }
     const path = url.pathname.slice(base.length) || "/";
     const method = req.method ?? "GET";
-    const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
 
     try {
+      let parts: string[];
+      try {
+        parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+      } catch {
+        throw new EngineError(400, "The path is not valid percent-encoding. Encode ids with encodeURIComponent.");
+      }
       // POST /runs/claim
       if (method === "POST" && path === "/runs/claim") {
         const body: Body<"POST /runs/claim"> = await readJson(req);
@@ -121,9 +151,9 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /proposals/:id/approve | reject
       if (method === "POST" && parts[0] === "proposals" && parts.length === 3) {
-        const body: { by: Principal; reason?: string } = await readJson(req);
+        const body: Body<"POST /proposals/:proposalId/approve"> = await readJson(req);
         if (parts[2] === "approve") return send(res, 200, await engine.approve(parts[1]!, body.by));
-        if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, body.by, body.reason));
+        if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, body.by));
       }
       return send(res, 404, {
         error: `No route ${method} ${path}. See HttpContract in @agentos/core for the routes under ${base}.`,
@@ -137,23 +167,36 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
   };
 }
 
+function seqParam(value: string | string[] | null | undefined, name: string): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) throw new EngineError(400, `${name} must be a log seq (a non-negative integer), e.g. ?after=120.`);
+  return n;
+}
+
 /**
  * SSE: one `LogEvent` per message, `id` = seq. Pass `?after=<seq>` or
- * Last-Event-ID to catch up. The first message is `event: ready` with the log
- * position the stream starts from, so a client can resume without gaps.
+ * Last-Event-ID to catch up (the later of the two wins). The first message is
+ * `event: ready` with the log position the stream is live from, so a client
+ * can resume without gaps.
  */
 async function stream(engine: Engine, url: URL, req: IncomingMessage, res: ServerResponse) {
   const list = targets(url);
   // Validate before the stream opens, so a bad target is a 400 rather than a silently closed stream.
   engine.subscribe(list, () => undefined)();
-  const afterParam = url.searchParams.get("after") ?? req.headers["last-event-id"];
-  const after = afterParam ? Number(afterParam) : undefined;
+  const fromQuery = seqParam(url.searchParams.get("after"), "after");
+  const fromHeader = seqParam(req.headers["last-event-id"], "Last-Event-ID");
+  const latest = await engine.storage.latestSeq();
+  const requested = fromQuery === undefined && fromHeader === undefined ? undefined : Math.max(fromQuery ?? 0, fromHeader ?? 0);
+  // A position past the log's end (e.g. the data was reset) would hide every new event.
+  const after = requested === undefined ? undefined : Math.min(requested, latest);
 
   res.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-store",
     connection: "keep-alive",
     "x-accel-buffering": "no",
+    [ENGINE_HEADER]: "1",
   });
   res.write(": connected\n\n");
 
@@ -166,17 +209,22 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
   // Subscribe first, buffer, then send the backlog, so nothing falls between the two.
   const buffer: { seq: number }[] = [];
   let live = false;
-  const unsubscribe = engine.subscribe(list, (e) => (live ? write(e) : buffer.push(e)));
-  if (after !== undefined) {
-    for (const e of await engine.storage.eventsFor(list, after)) write(e);
-  }
-  res.write(`event: ready\ndata: ${JSON.stringify({ seq: Math.max(lastSent, await engine.storage.latestSeq()) })}\n\n`);
-  live = true;
-  buffer.sort((a, b) => a.seq - b.seq).forEach(write);
-
   const heartbeat = setInterval(() => res.write(": ping\n\n"), 15_000);
+  const unsubscribe = engine.subscribe(
+    list,
+    (e) => (live ? write(e) : buffer.push(e)),
+    () => res.end(), // engine closed (dev reload): the client reconnects to the new one
+  );
   req.on("close", () => {
     clearInterval(heartbeat);
     unsubscribe();
   });
+  if (after !== undefined) {
+    for (const e of await engine.storage.eventsFor(list, after)) write(e);
+  }
+  // `latest` was read before subscribing, so everything after it reaches this stream live.
+  const ready: StreamReady = { seq: Math.max(lastSent, latest) };
+  res.write(`event: ready\nid: ${ready.seq}\ndata: ${JSON.stringify(ready)}\n\n`);
+  live = true;
+  buffer.sort((a, b) => a.seq - b.seq).forEach(write);
 }
