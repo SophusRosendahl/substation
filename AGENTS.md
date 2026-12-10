@@ -4,31 +4,46 @@ Instructions for coding agents working in this repo.
 
 ## What this is
 
-agentos is the plumbing between an app's objects (documents, comments, tasks) and the agent harness that does the work. It is not an agent loop: harnesses (LangGraph, Pi, Hermes, QM) run the agent; agentos gives them context and policy-checked tools, records every change in an event log, and streams agent activity to the app's UI.
+agentos is the plumbing between an app's objects (documents, comments, tasks) and the agent harness that does the work. It is not an agent loop: harnesses (Pi today; LangGraph, Hermes, QM later) run the agent; agentos gives them context and policy-checked tools, records every change in an event log, and streams agent activity to the app's UI.
 
 ## Layout
 
-- `packages/core` — the contract (`src/contract.ts`) and the three define helpers (`src/define.ts`). Start here.
-- `examples/contract-review` — the demo app. All backend code a developer writes lives in `agent/`:
+- `packages/core` — the contract (`src/contract.ts`), the three define helpers (`src/define.ts`), `toolsFor` and `validateRegistry`. Start here.
+- `packages/engine` — `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), Vite plugin (`src/vite.ts`).
+- `packages/client` — harness client (`src/index.ts`) and the Pi adapter (`src/pi.ts`).
+- `packages/react` — browser client (`src/client.ts`) and hooks (`src/index.tsx`).
+- `examples/contract-review` — the demo app.
   - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do
   - `agent/resolvers.ts` — functions that fetch context from app data
   - `agent/actions.ts` — tools the agent can call, each with a policy
+  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite); `agent/engine.ts` — wiring
+  - `server/api.ts` — the app's own API (docs, comments); records `comment.created`
+  - `harness/` — the Pi worker, model choice, mocked model
+  - `src/` — React UI; `scripts/` — `replay`, `e2e`
+- `evals/agent-dx` — standard tasks for coding agents and a runner.
 
 ## Rules
 
 1. One way to do each thing. Use `defineInteraction`, `defineAction`, `defineResolver`; do not add alternatives.
 2. Interactions reference action and resolver objects, never names as strings.
 3. Action names are snake_case; they are tool names the agent sees.
-4. An event is a change to an artifact. Reads, progress and tool calls are not events.
+4. An event is a change to an artifact. Reads, progress and tool calls are not events; they go in the run's detail.
 5. Policy is enforced by the engine, never by the harness. Use `propose` for anything that changes user content unless told otherwise.
 6. Errors must state the fix.
 7. Do not add dependencies on Vercel products.
+8. Edits target exact quotes, not positions. When an action's input can go out of date, give it a `check` that throws `StaleError`.
+9. Events whose actor is an agent never trigger interactions (no loops). App code records human changes with `engine.record()`.
+10. Keep `meta` to small scalars. Use `meta.target` to route an event to the artifact it concerns.
 
 ## Commands
 
-- `npm install`
-- `npm run check` — typecheck everything. Run it before you finish.
+- `npm install` — also builds `packages/*`
+- `npm run check` — typecheck plus registry validation (JSON). Run it before you finish.
+- `npm test` — engine tests
+- `npm run e2e` — hero scenario against the mocked model
+- `npm run dev` — the demo app (`AGENTOS_MODEL=mock` to force the mocked model)
+- After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.
 
 ## Decision log
 
-Architecture decisions are recorded in the project's decision log; follow it over anything inferred from code.
+Architecture decisions are recorded in the project's decision log (not in this repo); follow it over anything inferred from code. The decisions in `docs/BRIEF.md` are binding for v0.

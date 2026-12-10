@@ -40,6 +40,8 @@
     "dev": "vite",
     "build": "vite build",
     "start": "tsx server.ts",
-    "worker": "tsx harness/worker.ts"
+    "worker": "tsx harness/worker.ts",
+    "replay": "node --import tsx --no-warnings scripts/replay.ts",
+    "e2e": "node --import tsx --no-warnings scripts/e2e.ts"
   }
 }

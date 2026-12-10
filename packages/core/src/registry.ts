@@ -15,6 +15,8 @@ export interface RegistryIssue {
     | "not_a_resolver"
     | "duplicate_resolver"
     | "denied_action_listed"
+    | "unused_action"
+    | "no_interactions"
     | "policy_override";
   interaction?: string;
   action?: string;

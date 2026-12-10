@@ -1,6 +1,30 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": ".", "outDir": "dist-types/node", "types": ["node"], "emitDeclarationOnly": true },
-  "include": ["agent", "harness", "server", "server.ts", "vite.config.ts"],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/engine" }, { "path": "../../packages/client" }]
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist-types/node",
+    "types": [
+      "node"
+    ],
+    "emitDeclarationOnly": true
+  },
+  "include": [
+    "agent",
+    "harness",
+    "server",
+    "server.ts",
+    "vite.config.ts",
+    "scripts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/engine"
+    },
+    {
+      "path": "../../packages/client"
+    }
+  ]
 }

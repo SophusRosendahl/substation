@@ -1,0 +1,78 @@
+/**
+ * End-to-end check (CI): start `vite` with the mocked model on a fresh data
+ * dir, post the hero comment, and assert the agent proposes edits to §7 and
+ * §12, replies in the thread, and that approving applies both edits.
+ */
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const port = await new Promise<number>((resolve) => {
+  const s = createServer().listen(0, () => {
+    const p = (s.address() as { port: number }).port;
+    s.close(() => resolve(p));
+  });
+});
+const base = `http://localhost:${port}`;
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
+const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
+const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort"], {
+  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_DATA_DIR: dataDir },
+  stdio: ["ignore", "inherit", "inherit"],
+  detached: true,
+});
+
+const fail = (message: string): never => {
+  console.error(`E2E FAILED: ${message}`);
+  process.kill(-dev.pid!, "SIGTERM");
+  process.exit(1);
+};
+async function until<T>(what: string, fn: () => Promise<T | undefined>, ms = 30_000): Promise<T> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = await fn().catch(() => undefined);
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return fail(`timed out waiting for ${what}`);
+}
+const json = async (url: string, init?: RequestInit) => {
+  const res = await fetch(`${base}${url}`, init);
+  if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
+  return res.json();
+};
+const post = (url: string, body: unknown) => json(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+await until("dev server", () => json("/api/docs"));
+const comment = await post("/api/comments", {
+  docId: "contract",
+  body: "@agent align this with our liability cap in the playbook",
+  anchorBlockId: "s7",
+  anchorText: "two (2) times the fees paid by Customer",
+});
+const proposal = await until("a pending proposal on doc:contract", async () => {
+  const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: unknown[] } }[];
+  return list.find((p) => p.status === "pending");
+});
+if (proposal.input.edits.length !== 2) fail(`expected 2 edits (§7 and §12), got ${proposal.input.edits.length}`);
+await until("the agent's reply in the thread", async () => {
+  const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string }[];
+  return comments.find((c) => c.threadId === comment.threadId && c.authorId === "agent");
+});
+await until("the run to finish", async () => {
+  const [run] = (await json(`/agentos/runs?target=comment:${comment.id}`)) as { status: string }[];
+  return run?.status === "done" ? run : undefined;
+});
+const applied = await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
+if (applied.status !== "applied") fail(`approve returned status ${applied.status}`);
+const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
+const text = (id: string) => doc.blocks.find((b) => b.id === id)?.text ?? "";
+if (!text("s7").includes("twelve (12) months") || text("s7").includes("two (2) times")) fail("§7 was not updated");
+if (!text("s12").includes("limitation of liability in Section 7")) fail("§12 was not updated");
+
+console.log("E2E PASSED: comment -> run -> proposal (§7 + §12) -> reply -> approve applied both edits");
+process.kill(-dev.pid!, "SIGTERM");
+process.exit(0);
