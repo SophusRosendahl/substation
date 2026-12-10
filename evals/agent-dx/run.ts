@@ -26,7 +26,7 @@ const sh = (cmd: string, cwd: string) => {
 
 for (const task of tasks) {
   const work = mkdtempSync(path.join(os.tmpdir(), `agentos-eval-${task.replace(".md", "")}-`));
-  cpSync(root, work, { recursive: true, filter: (src) => !/node_modules|\/data(\/|$)|\/dist|\.git(\/|$)|evals\/agent-dx\/results/.test(src) });
+  cpSync(root, work, { recursive: true, filter: (src) => !/node_modules|\/data(\/|$)|\/dist|\.tsbuildinfo$|\.git(\/|$)|\.env$|evals\/agent-dx\/results/.test(src) });
   const prompt = readFileSync(path.join(here, "tasks", task), "utf8");
   console.log(`\n=== ${task} in ${work}`);
   sh("git init -q && git add -A && git -c user.email=eval@local -c user.name=eval commit -qm base", work);
