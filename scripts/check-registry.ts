@@ -1,20 +1,22 @@
 /**
- * Registry validation for every app under examples/: loads agent/interactions.ts
- * and agent/actions.ts, validates them and prints JSON. Exit code 1 on errors.
+ * Registry validation for every app under examples/: loads agent/interactions.ts,
+ * agent/actions.ts and agent/engine.ts, validates them and prints JSON, then a
+ * one-line summary on stderr. Exit code 1 on errors.
  * Runs against a throwaway data dir so it never touches app data.
  */
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { toolsFor, validateRegistry, type ActionDefinition, type InteractionDefinition, type RegistryIssue } from "@agentos/core";
+import type { Engine } from "@agentos/engine";
 
-process.env.AGENTOS_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "agentos-check-"));
+const dataDir = (process.env.AGENTOS_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "agentos-check-")));
 const root = path.resolve(import.meta.dirname, "..");
 const apps = readdirSync(path.join(root, "examples")).filter((d) => existsSync(path.join(root, "examples", d, "agent", "interactions.ts")));
 
 const report = [];
-let errors = 0;
+const all: (RegistryIssue & { app: string })[] = [];
 for (const app of apps) {
   const dir = path.join(root, "examples", app, "agent");
   const issues: RegistryIssue[] = [];
@@ -23,7 +25,10 @@ for (const app of apps) {
     (v): v is InteractionDefinition => (v as InteractionDefinition)?.kind === "interaction",
   );
   const actions = Object.values(await load("actions.ts")).filter((v): v is ActionDefinition => (v as ActionDefinition)?.kind === "action");
-  issues.push(...validateRegistry(interactions));
+  const registryIssues = validateRegistry(interactions);
+  issues.push(...registryIssues);
+  // toolsFor throws for an interaction the registry rejects; those errors are already in issues.
+  const rejected = new Set(registryIssues.filter((i) => i.severity === "error").map((i) => i.interaction));
   const used = new Set(interactions.flatMap((i) => i.actions));
   for (const action of actions) {
     if (!used.has(action)) {
@@ -33,23 +38,37 @@ for (const app of apps) {
   if (!interactions.length) {
     issues.push({ severity: "warning", code: "no_interactions", message: `No interactions exported from examples/${app}/agent/interactions.ts. Export them with \`export const x = defineInteraction(...)\`.` });
   }
-  errors += issues.filter((i) => i.severity === "error").length;
+  // Only the engine runs interactions. createEngine throws on an invalid registry, so load it once the exports are valid.
+  if (!rejected.size) {
+    const engine = (await load("engine.ts")).engine as Engine | undefined;
+    if (!engine?.interactions) {
+      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/engine.ts must export the engine: \`export const engine = createEngine({ interactions, storage })\`. Without it no interaction runs.` });
+    } else {
+      const registered = new Set(engine.interactions.map((i) => i.name));
+      for (const i of interactions.filter((i) => !registered.has(i.name))) {
+        issues.push({ severity: "error", code: "not_registered", interaction: i.name, message: `Interaction "${i.name}" is exported from agent/interactions.ts but agent/engine.ts does not pass it to createEngine, so it never runs. Add it to the engine's interactions.` });
+      }
+      engine.close();
+    }
+  }
+  all.push(...issues.map((i) => ({ ...i, app })));
   report.push({
     app,
     interactions: interactions.map((i) => ({
       name: i.name,
       trigger: i.trigger.on,
       context: i.context.map((r) => r?.name),
-      tools: (() => {
-        try {
-          return toolsFor(i).map((t) => ({ name: t.name, policy: t.policy }));
-        } catch {
-          return [];
-        }
-      })(),
+      // `dynamic`: a policy function decides each call (applied, proposed or refused).
+      ...(rejected.has(i.name) ? {} : { tools: toolsFor(i).map((t) => ({ name: t.name, policy: t.policy })) }),
     })),
     issues,
   });
 }
+const errors = all.filter((i) => i.severity === "error").length;
+const warnings = all.length - errors;
 console.log(JSON.stringify({ ok: errors === 0, apps: report }, null, 2));
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const details = all.map((i) => `${i.severity} ${i.code} (${i.app}): ${i.message}`).join(" ");
+console.error(`check: ${errors ? "failed" : "ok"}, ${count(errors, "error")}, ${count(warnings, "warning")}${details ? `. ${details}` : ""}`);
+rmSync(dataDir, { recursive: true, force: true });
 process.exit(errors ? 1 : 0);

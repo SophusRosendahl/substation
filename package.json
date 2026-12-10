@@ -2,6 +2,9 @@
   "name": "agentos-monorepo",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "workspaces": [
     "packages/*",
     "examples/*"
@@ -9,8 +12,8 @@
   "scripts": {
     "postinstall": "tsc -b packages/core packages/engine packages/client packages/react",
     "build": "tsc -b packages/core packages/engine packages/client packages/react",
-    "check": "tsc -b packages/core packages/engine packages/client packages/react examples/contract-review && node --import tsx --no-warnings scripts/check-registry.ts",
-    "test": "node --import tsx --test --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
+    "check": "tsc -b packages/core packages/engine packages/client packages/react examples/contract-review && tsc -p tsconfig.test.json && node --import tsx --no-warnings scripts/check-registry.ts",
+    "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
     "dev": "npm run dev -w contract-review",
     "replay": "npm run replay -w contract-review --",
     "e2e": "npm run e2e -w contract-review",

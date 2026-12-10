@@ -70,7 +70,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       url = new URL(req.url ?? "/", "http://local");
     } catch {
       if (next) return next();
-      return send(res, 400, { error: "Invalid request URL." });
+      return send(res, 400, { error: `Invalid request URL. Send a path under ${base}, e.g. ${base}/runs?target=doc:contract.` });
     }
     if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) {
       if (next) return next();

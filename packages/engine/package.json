@@ -8,6 +8,7 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./vite": { "types": "./dist/vite.d.ts", "default": "./dist/vite.js" }
   },
+  "engines": { "node": ">=22.13" },
   "dependencies": {
     "@agentos/core": "0.0.0",
     "zod": "^4.0.0"
