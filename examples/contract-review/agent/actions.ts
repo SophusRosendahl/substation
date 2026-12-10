@@ -1,51 +1,74 @@
-import { defineAction, type PolicyVerdict } from "@agentos/core";
+import { defineAction, parseArtifact, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
 import { db, type Rule, type RuleDecision } from "./db.js";
 
 const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
+const strictest = <T extends { decision: RuleDecision }>(list: T[]): T | undefined =>
+  list.reduce<T | undefined>((a, b) => (!a || strictness[b.decision] > strictness[a.decision] ? b : a), undefined);
 const label = (rule: Rule) =>
   `${rule.blockId ? db.sectionName(rule.docId, rule.blockId) : "the whole document"} in ${db.doc(rule.docId)?.title ?? rule.docId}${rule.note ? ` ("${rule.note}")` : ""}`;
 
 /**
- * Approval rules for edits, as set on the app's Rules page. For each edit the
- * most specific rule wins (section over document; none means propose); across
- * the edits of one call the strictest decision wins. The engine evaluates this
- * on every call and again when a proposal is approved.
+ * Approval rules for edits, as set on the app's Rules page. The user's rules
+ * override the app's default, which is `propose` (a human approves). For each
+ * edit the most specific scope with a rule decides: a section rule over the
+ * document rule. A scope has one rule; should it hold several (older data),
+ * the strictest decides. One verdict covers the whole call, so across its
+ * edits the strictest decision wins. The engine evaluates this on every call
+ * and again when a proposal is approved (`approving`).
  */
-export function editPolicy(docId: string, finds: string[]): PolicyVerdict {
+export function editPolicy(docId: string, finds: string[], approving = false): PolicyVerdict {
   const rules = db.rules().filter((r) => r.docId === docId);
-  const verdicts = finds.map((find): PolicyVerdict => {
+  const verdicts = finds.map((find) => {
     const block = db.blockOf(docId, find);
-    const rule = (block && rules.find((r) => r.blockId === block.id)) ?? rules.find((r) => !r.blockId);
-    if (!rule) return { decision: "propose", reason: `No rule covers ${block ? db.sectionName(docId, block.id) : "this text"}, so edits need approval.` };
+    const section = block ? db.sectionName(docId, block.id) : "this text";
+    const rule = (block && strictest(rules.filter((r) => r.blockId === block.id))) ?? strictest(rules.filter((r) => !r.blockId));
+    if (!rule) return { decision: "propose" as const, reason: `No rule covers ${section}, so edits need approval.`, section };
     const effect = { auto: "apply edits directly", propose: "edits need approval", deny: "edits are not allowed" }[rule.decision];
-    return { decision: rule.decision, reason: `Rule for ${label(rule)}: ${effect}.` };
+    return { decision: rule.decision, reason: `Rule for ${label(rule)}: ${effect}.`, section };
   });
-  return verdicts.reduce((a, b) => (strictness[b.decision] > strictness[a.decision] ? b : a));
+  const verdict = strictest(verdicts)!;
+  if (verdict.decision !== "deny") return { decision: verdict.decision, reason: verdict.reason };
+  const denied = verdicts.filter((v) => v.decision === "deny");
+  const reason = [...new Set(denied.map((v) => v.reason))].join(" ");
+  if (approving) return { decision: "deny", reason };
+  const others = denied.length < verdicts.length
+    ? ` You may send the other edits again in a new propose_edit call, without the edits to ${[...new Set(denied.map((v) => v.section))].join(", ")}.`
+    : "";
+  return { decision: "deny", reason: `${reason} Nothing from this call was applied.${others}` };
 }
+
+/** Ids the agent passes back, e.g. a document or thread id: never a title, never a `type:` prefix. */
+const plainId = (example: string) =>
+  z.string().regex(/^[\w-]+$/, `use the id exactly as the context gives it, e.g. "${example}": not a title, no "type:" prefix`);
 
 export const readDocument = defineAction({
   name: "read_document",
   description: "Read a document's full text, with a stable id per block. Use it to open related documents such as the playbook.",
-  input: z.object({ docId: z.string() }),
+  input: z.object({ docId: plainId("playbook").describe('document.id or an id from the related list, e.g. "playbook".') }),
   target: ({ docId }) => `doc:${docId}`,
   policy: "auto",
-  execute: ({ docId }) => db.doc(docId) ?? { error: `No document ${docId}. Use an id from the related list.` },
+  readOnly: true,
+  execute: ({ docId }) => {
+    const doc = db.doc(docId);
+    if (!doc) throw new Error(`No document "${docId}". Valid ids: ${db.docs().map((d) => d.id).join(", ")}.`);
+    return doc;
+  },
 });
 
 export const proposeEdit = defineAction({
   name: "propose_edit",
   description:
-    "Edit a document. Each edit quotes the exact current text to replace (copy it character for character; it must occur exactly once). Fix the same issue everywhere it occurs, in one call. The user's approval rules decide what happens: usually all edits become one proposal a human approves; some sections apply directly; some may not be edited at all (you get the reason).",
+    "Edit a document. Each edit quotes the exact current text to replace: copy it character for character from one section (block). Each quote must occur exactly once, and the edits in one call must not overlap. Fix the same issue everywhere it occurs, in one call. The user's approval rules decide what happens to the whole call: it becomes one proposal a human approves, is applied directly, or is refused; the result says which and why. If it is refused because of some sections, you may send the other edits again without them.",
   input: z.object({
-    docId: z.string(),
+    docId: plainId("contract").describe("document.id from the context."),
     edits: z
       .array(z.object({ find: z.string().min(1), replace: z.string(), rationale: z.string() }))
       .min(1),
   }),
   target: ({ docId }) => `doc:${docId}`,
-  policy: ({ docId, edits }) => editPolicy(docId, edits.map((e) => e.find)),
-  check: ({ docId, edits }) => db.checkQuotes(docId, edits.map((e) => e.find)),
+  policy: ({ docId, edits }, { approvedBy }) => editPolicy(docId, edits.map((e) => e.find), Boolean(approvedBy)),
+  check: ({ docId, edits }) => db.checkQuotes(docId, edits),
   execute: ({ docId, edits }) => {
     db.replaceAll(docId, edits);
     return { applied: edits.length };
@@ -54,15 +77,22 @@ export const proposeEdit = defineAction({
 
 export const replyToThread = defineAction({
   name: "reply_to_thread",
-  description: "Reply in the comment thread. Always end a run with a short reply saying what you did, or ask a clarifying question.",
-  input: z.object({ threadId: z.string(), body: z.string().min(1) }),
+  description:
+    "Reply in this run's comment thread: say what you did, or answer the user's question. Do not ask the user questions here (a plain reply never reaches you again); ask with request_approval instead.",
+  input: z.object({
+    threadId: plainId("c_x1y2").describe('thread.threadId from the context: the bare id, e.g. "c_x1y2", without a "thread:" prefix.'),
+    body: z.string().min(1),
+  }),
   target: ({ threadId }) => `thread:${threadId}`,
   policy: "auto",
-  execute: ({ threadId, body }, { actor }) => {
-    const first = db.thread(threadId)[0];
-    if (!first) throw new Error(`No thread ${threadId}. Use thread.threadId from the context.`);
+  execute: ({ threadId, body }, { actor, run }) => {
+    // Keep the agent to the thread it was asked in.
+    const about = parseArtifact(run.about);
+    const own = about.type === "comment" ? db.comment(about.id)?.threadId : undefined;
+    if (!own) throw new Error(`reply_to_thread only works in runs started by a comment; this run is about ${run.about}.`);
+    if (threadId !== own) throw new Error(`You can only reply in this run's own thread. Call it again with threadId "${own}" (thread.threadId from the context).`);
     const id = `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    db.addComment({ id, threadId, docId: first.docId, authorId: actor.id, body });
+    db.addComment({ id, threadId, docId: db.thread(own)[0]!.docId, authorId: actor.id, body });
     return { commentId: id };
   },
 });

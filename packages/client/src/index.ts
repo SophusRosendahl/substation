@@ -141,7 +141,7 @@ export function describeResult(result: ToolResult, tool?: string): string {
     case "proposed":
       return `Proposal ${result.proposalId} created${result.reason ? ` (${result.reason})` : ""}. Nothing changes until a human approves it. You can continue; a human decides.`;
     case "denied":
-      return `Denied, nothing from this call was applied: ${result.reason}`;
+      return `Denied: ${result.reason}`;
     case "error":
       return result.message;
   }

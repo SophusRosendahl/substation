@@ -1,5 +1,5 @@
 /**
- * The app's own data layer: documents split into blocks, and comments.
+ * The app's own data layer: documents split into blocks, comments and approval rules.
  * SQLite via node:sqlite; seeded on first boot. Set AGENTOS_DATA_DIR to
  * change where the files live (replay and CI use a temp copy).
  */
@@ -88,20 +88,89 @@ const toRule = (r: Row): Rule => ({
   createdAt: r.created_at,
 });
 
-/** Blocks of a doc that contain `find`; edits must match exactly one place. */
-function matches(docId: string, find: string): Block[] {
-  return (sql.prepare("SELECT id, text FROM blocks WHERE doc_id = ? ORDER BY pos").all(docId) as Row[])
-    .filter((b) => b.text.split(find).length > 1)
-    .map((b) => ({ id: b.id, text: b.text }));
+const blocksOf = (docId: string): Block[] =>
+  (sql.prepare("SELECT id, text FROM blocks WHERE doc_id = ? ORDER BY pos").all(docId) as Row[]).map((b) => ({ id: b.id, text: b.text }));
+
+/** One edit of `propose_edit`: an exact quote of the current text and its replacement. */
+export interface Edit { find: string; replace: string }
+
+/** Where an edit lands in the document as it is now. */
+interface Placement { edit: number; block: Block; start: number; end: number; replace: string }
+
+/** Ignores the differences models most often get wrong when quoting: curly quotes, dashes, spacing. */
+const loose = (s: string) =>
+  s.replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/[\u201C\u201D\u201F\u2033]/g, '"').replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, " ").trim();
+const short = (s: string, n = 80) => JSON.stringify(s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * Resolves every edit against the document as it is now, never against the
+ * result of an earlier edit, so each edit lands exactly where its quote is.
+ * Returns where each edit applies, or every problem found (numbered), with
+ * enough detail for the agent to fix all of them in one go.
+ */
+function place(docId: string, edits: Edit[]): { placements: Placement[]; problems: string[] } {
+  const blocks = blocksOf(docId);
+  const where = (b: Block) => `${db.sectionName(docId, b.id)} (${b.id})`;
+  const placements: Placement[] = [];
+  const problems: string[] = [];
+  edits.forEach(({ find, replace }, i) => {
+    const n = `Edit ${i + 1} of ${edits.length}`;
+    if (find === replace) return problems.push(`${n}: replace is the same as find, so it changes nothing. Drop it or change the replacement.`);
+    const hits = blocks.flatMap((block) => {
+      const found: Placement[] = [];
+      for (let at = block.text.indexOf(find); at >= 0; at = block.text.indexOf(find, at + 1)) {
+        found.push({ edit: i, block, start: at, end: at + find.length, replace });
+      }
+      return found;
+    });
+    if (hits.length === 1) return placements.push(hits[0]!);
+    if (hits.length > 1) {
+      const sections = [...new Set(hits.map((h) => where(h.block)))].join(", ");
+      return problems.push(`${n}: ${short(find)} occurs ${hits.length} times (in ${sections}). Quote a longer passage so it is unique.`);
+    }
+    const target = loose(find);
+    if (!blocks.some((b) => loose(b.text).includes(target)) && loose(blocks.map((b) => b.text).join(" ")).includes(target)) {
+      return problems.push(`${n}: ${short(find)} spans two sections. A quote must lie within one section; split it into one edit per section.`);
+    }
+    problems.push(`${n}: ${short(find)} is not in doc:${docId}.${closest(blocks, find, where)} Quote the current text exactly, character for character.`);
+  });
+  // Every edit is resolved against the same text, so no two may touch the same characters.
+  let reach: Placement | undefined; // in the current block, the edit that reaches furthest so far
+  for (const p of [...placements].sort((a, b) => a.block.id.localeCompare(b.block.id) || a.start - b.start)) {
+    if (reach?.block === p.block && p.start < reach.end) {
+      const [a, b] = [reach.edit, p.edit].sort((x, y) => x - y).map((x) => x + 1);
+      const same = edits[reach.edit]!.find === edits[p.edit]!.find;
+      problems.push(`Edits ${a} and ${b} ${same ? "quote the same text" : "overlap"} in ${where(p.block)}; merge them into one edit.`);
+    }
+    if (reach?.block !== p.block || p.end > reach.end) reach = p;
+  }
+  return { placements, problems };
+}
+
+/** The document text that best matches a quote that was not found: the longest matching start, then where it differs. */
+function closest(blocks: Block[], find: string, where: (b: Block) => string): string {
+  const hint = blocks.some((b) => loose(b.text).includes(loose(find))) ? " It differs only in quote marks, dashes or spacing." : "";
+  let lo = 0;
+  let hi = find.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (blocks.some((b) => b.text.includes(find.slice(0, mid)))) lo = mid;
+    else hi = mid - 1;
+  }
+  if (lo < 10) return hint;
+  const prefix = find.slice(0, lo);
+  const block = blocks.find((b) => b.text.includes(prefix))!;
+  const at = block.text.indexOf(prefix);
+  const text = block.text.slice(at, at + Math.max(find.length, lo + 20));
+  const tail = prefix.length > 30 ? prefix.slice(-30).replace(/^\S*\s/, "…") : prefix;
+  return ` Closest text, in ${where(block)}: ${short(text, 160)}; yours differs after ${short(tail)}.${hint}`;
 }
 
 export const db = {
   docs: () => (sql.prepare("SELECT id, title FROM docs ORDER BY rowid").all() as Row[]).map((r) => ({ id: r.id as string, title: r.title as string })),
   doc: (id: string): Doc | undefined => {
     const r = sql.prepare("SELECT * FROM docs WHERE id = ?").get(id) as Row | undefined;
-    if (!r) return undefined;
-    const blocks = sql.prepare("SELECT id, text FROM blocks WHERE doc_id = ? ORDER BY pos").all(id) as Row[];
-    return { id: r.id, title: r.title, related: JSON.parse(r.related), blocks: blocks.map((b) => ({ id: b.id, text: b.text })) };
+    return r ? { id: r.id, title: r.title, related: JSON.parse(r.related), blocks: blocksOf(id) } : undefined;
   },
   comment: (id: string) => {
     const r = sql.prepare("SELECT * FROM comments WHERE id = ?").get(id) as Row | undefined;
@@ -118,13 +187,26 @@ export const db = {
     return c;
   },
   rules: () => (sql.prepare("SELECT * FROM rules ORDER BY created_at, rowid").all() as Row[]).map(toRule),
-  addRule: (rule: Omit<Rule, "id" | "createdAt">): Rule => {
+  rule: (id: string): Rule | undefined => {
+    const r = sql.prepare("SELECT * FROM rules WHERE id = ?").get(id) as Row | undefined;
+    return r ? toRule(r) : undefined;
+  },
+  /**
+   * One rule per scope (a document, or one section of it): setting a rule for
+   * a scope that already has one replaces it, keeping its id.
+   */
+  setRule: (rule: Omit<Rule, "id" | "createdAt">): { rule: Rule; replaced: boolean } => {
+    const existing = sql.prepare("SELECT * FROM rules WHERE doc_id = ? AND block_id IS ? ORDER BY created_at, rowid").get(rule.docId, rule.blockId ?? null) as Row | undefined;
+    if (existing) {
+      sql.prepare("UPDATE rules SET decision = ?, note = ? WHERE id = ?").run(rule.decision, rule.note, existing.id);
+      return { rule: { ...toRule(existing), decision: rule.decision, note: rule.note }, replaced: true };
+    }
     const id = `rule_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const createdAt = new Date().toISOString();
     sql.prepare("INSERT INTO rules (id, doc_id, block_id, decision, note, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
       id, rule.docId, rule.blockId ?? null, rule.decision, rule.note, createdAt,
     );
-    return { ...rule, id, createdAt };
+    return { rule: { ...rule, id, createdAt }, replaced: false };
   },
   deleteRule: (id: string) => sql.prepare("DELETE FROM rules WHERE id = ?").run(id).changes > 0,
   /** A readable name for a section: "§7 Limitation of Liability", or the block's lead-in. */
@@ -136,27 +218,36 @@ export const db = {
   },
   /** The block that contains `find` in a doc, if exactly one does. */
   blockOf: (docId: string, find: string): Block | undefined => {
-    const hits = matches(docId, find);
+    const hits = blocksOf(docId).filter((b) => b.text.includes(find));
     return hits.length === 1 ? hits[0] : undefined;
   },
-  /** Throws StaleError unless every quote occurs exactly once in the doc. */
-  checkQuotes: (docId: string, finds: string[]) => {
-    if (!db.doc(docId)) throw new StaleError(`No document ${docId}. Use an id from the context or from read_document.`);
-    for (const find of finds) {
-      const hits = matches(docId, find);
-      const count = hits.reduce((n, b) => n + b.text.split(find).length - 1, 0);
-      if (count === 0) throw new StaleError(`Quoted text not found in doc:${docId}: "${find.slice(0, 80)}". Quote the current text exactly.`);
-      if (count > 1) throw new StaleError(`Quoted text occurs ${count} times in doc:${docId}: "${find.slice(0, 80)}". Quote a longer passage so it is unique.`);
-    }
+  /**
+   * Throws StaleError unless every edit can be applied: each quote occurs
+   * exactly once, no two edits overlap, and each edit changes something.
+   * Reports every problem at once.
+   */
+  checkQuotes: (docId: string, edits: Edit[]) => {
+    if (!db.doc(docId)) throw new StaleError(`No document ${docId}. Valid ids: ${db.docs().map((d) => d.id).join(", ")}.`);
+    const { problems } = place(docId, edits);
+    if (problems.length) throw new StaleError(problems.join(" "));
   },
-  /** Applies all replacements in one transaction; call checkQuotes first. */
-  replaceAll: (docId: string, edits: { find: string; replace: string }[]) => {
+  /**
+   * Applies all edits in one transaction. Every quote is located in the text
+   * as it was before any of these edits, so a replacement can never be
+   * matched by a later edit.
+   */
+  replaceAll: (docId: string, edits: Edit[]) => {
+    const { placements, problems } = place(docId, edits);
+    if (problems.length) throw new StaleError(`The document changed since these edits were made. ${problems.join(" ")}`);
     sql.exec("BEGIN");
     try {
-      for (const { find, replace } of edits) {
-        const [block] = matches(docId, find);
-        if (!block) throw new StaleError(`Quoted text not found in doc:${docId}. The document changed; the proposal is stale.`);
-        sql.prepare("UPDATE blocks SET text = ? WHERE doc_id = ? AND id = ?").run(block.text.replace(find, () => replace), docId, block.id);
+      for (const block of new Set(placements.map((p) => p.block))) {
+        let text = block.text;
+        // From the last edit to the first, so earlier offsets stay valid.
+        for (const p of placements.filter((x) => x.block === block).sort((a, b) => b.start - a.start)) {
+          text = text.slice(0, p.start) + p.replace + text.slice(p.end);
+        }
+        sql.prepare("UPDATE blocks SET text = ? WHERE doc_id = ? AND id = ?").run(text, docId, block.id);
       }
       sql.exec("COMMIT");
     } catch (err) {

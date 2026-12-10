@@ -22,6 +22,7 @@ if (!existsSync(path.join(source, "agentos.db"))) {
 const copy = mkdtempSync(path.join(os.tmpdir(), "agentos-replay-"));
 cpSync(source, copy, { recursive: true });
 process.env.AGENTOS_DATA_DIR = copy;
+process.env.AGENTOS_MOCK_DELAY_MS ??= "0";
 
 const { engine } = await import("../agent/engine.js");
 const { createHandler } = await import("@agentos/engine");
@@ -46,6 +47,7 @@ if (!pkg) throw new Error("Replay run was not claimable.");
 await runWithPi(pkg, client, { model: mockModel() });
 const result = await engine.run(replay.id);
 server.close();
+engine.close();
 
 const calls = (detail: typeof result.detail) =>
   detail.map((d): Record<string, string> => (d.kind === "tool_call" ? { tool: d.tool, status: d.result.status } : { progress: d.message }));

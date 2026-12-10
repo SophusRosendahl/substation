@@ -145,7 +145,7 @@ test("a tool the run does not have reaches the engine, which records it, and the
     },
   ]);
   await runWithPi(pkg, client, { model, log: quiet });
-  assert.match(seen, /^Denied, nothing from this call was applied: Tool "delete_everything" is not available in "mention"\. Use one of: /);
+  assert.match(seen, /^Denied: Tool "delete_everything" is not available in "mention"\. Use one of: /);
   const { detail } = await engine.run(pkg.run.id);
   const call = detail.find((d) => d.kind === "tool_call" && d.tool === "delete_everything");
   assert.ok(call && call.kind === "tool_call");

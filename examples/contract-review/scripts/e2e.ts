@@ -1,136 +1,219 @@
 /**
  * End-to-end check (CI): start `vite` with the mocked model on a fresh data
- * dir, post the hero comment, and assert the agent proposes edits to §7 and
- * §12, replies in the thread, and that approving applies both edits.
+ * dir and run the demo's scenarios over HTTP:
+ * 0. a deny rule refuses the edit: no proposal, and the agent says why;
+ * 1. ask first: question -> needs_input -> answer -> continuation -> proposal,
+ *    and a rule added meanwhile is enforced on approval;
+ * 2. the hero comment: proposal for §7 and §12, reply, approve applies both;
+ *    reading the playbook logged no event (reads are not changes).
+ * PORT picks the port (default: a free one). The dev server and its worker
+ * are stopped on every exit path.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 
-const port = await new Promise<number>((resolve) => {
-  const s = createServer().listen(0, () => {
-    const p = (s.address() as { port: number }).port;
-    s.close(() => resolve(p));
-  });
-});
+const port =
+  Number(process.env.PORT) ||
+  (await new Promise<number>((resolve) => {
+    const s = createServer().listen(0, () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => resolve(p));
+    });
+  }));
 const base = `http://localhost:${port}`;
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
 const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
 const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort"], {
-  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_DATA_DIR: dataDir },
+  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "0", AGENTOS_DATA_DIR: dataDir },
   stdio: ["ignore", "inherit", "inherit"],
-  detached: true,
+  detached: true, // its own process group, with the worker it starts
 });
 
-const fail = (message: string): never => {
-  console.error(`E2E FAILED: ${message}`);
-  process.kill(-dev.pid!, "SIGTERM");
-  process.exit(1);
+// Stop vite and its worker however this script ends.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  try {
+    process.kill(-dev.pid!, "SIGTERM");
+  } catch {
+    // already gone
+  }
 };
+process.on("exit", stop);
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => fail(`interrupted by ${signal}`));
+process.on("uncaughtException", (err) => fail(err.stack ?? String(err)));
+dev.on("exit", (code, signal) => {
+  if (!stopping) fail(`the dev server exited (${signal ?? `code ${code}`}) before the scenarios finished; its output is above.`);
+});
+
+function fail(message: string): never {
+  console.error(`E2E FAILED: ${message}\nData dir kept for inspection: ${dataDir}`);
+  stop();
+  process.exit(1);
+}
+
 async function until<T>(what: string, fn: () => Promise<T | undefined>, ms = 30_000): Promise<T> {
   const end = Date.now() + ms;
+  let last: unknown;
   while (Date.now() < end) {
-    const v = await fn().catch(() => undefined);
-    if (v) return v;
+    try {
+      const v = await fn();
+      if (v) return v;
+      last = undefined;
+    } catch (err) {
+      last = err;
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
-  return fail(`timed out waiting for ${what}`);
+  return fail(`timed out after ${ms / 1000} s waiting for ${what}${last ? ` (last error: ${(last as Error).message})` : ""}`);
 }
+
 const json = async (url: string, init?: RequestInit) => {
   const res = await fetch(`${base}${url}`, init);
   if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
   return res.json();
 };
 const post = (url: string, body: unknown) => json(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-
-await until("dev server", () => json("/api/docs"));
 const del = (url: string) => json(url, { method: "DELETE" });
-const hero = (body = "@agent align this with our liability cap in the playbook") =>
-  post("/api/comments", { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer" });
 
-// --- Scenario 0: an approval rule denies the edit; the agent is told why and says so ---
-{
-  const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
-  const c = await hero();
-  const reply = await until("the agent's reply after a denied edit", async () => {
-    const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
-    return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
-  });
-  if (!reply.body.includes("Indemnities are locked")) fail(`the reply should give the rule's reason, got: ${reply.body}`);
-  if ((await json("/agentos/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
-  await del(`/api/rules/${lock.id}`);
-  console.log("E2E: approval-rule scenario passed (deny rule -> agent refused with the rule's reason)");
+type Run = { id: string; status: string; continues?: { approval: string } };
+type Detail = { kind: string; tool?: string; result?: { status: string; reason?: string } }[];
+const runsAbout = (commentId: string) => json(`/agentos/runs?target=comment:${commentId}`) as Promise<Run[]>;
+const detailOf = async (runId: string) => ((await json(`/agentos/runs/${runId}`)) as { detail: Detail }).detail;
+
+/** The logged events for an artifact: the SSE backlog up to `event: ready`. */
+async function events(target: string): Promise<{ artifact: string; change: string }[]> {
+  const abort = new AbortController();
+  const res = await fetch(`${base}/agentos/events/stream?target=${encodeURIComponent(target)}&after=0`, { signal: abort.signal });
+  if (!res.ok || !res.body) throw new Error(`events of ${target}: ${res.status}`);
+  const found: { artifact: string; change: string }[] = [];
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+        const message = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (/^event: ready/m.test(message)) return found;
+        const data = /^data: (.*)$/m.exec(message)?.[1];
+        if (data) found.push(JSON.parse(data));
+      }
+    }
+    throw new Error(`the stream for ${target} ended before "event: ready"`);
+  } finally {
+    abort.abort();
+  }
 }
 
-// --- Scenario 1: the agent asks first (request_approval -> needs_input -> answer -> continuation run) ---
-{
-  const ask = await post("/api/comments", {
-    docId: "contract",
-    body: "@agent ask first: align this with our liability cap in the playbook",
-    anchorBlockId: "s7",
-    anchorText: "two (2) times the fees paid by Customer",
-  });
-  const question = await until("the agent's question in the thread", async () => {
-    const list = (await json(`/agentos/approvals?target=thread:${ask.threadId}`)) as { id: string; status: string; options?: string[] }[];
-    return list.find((a) => a.status === "pending");
-  });
-  await until("the first run to end needs_input", async () => {
-    const [run] = (await json(`/agentos/runs?target=comment:${ask.id}`)) as { status: string }[];
-    return run?.status === "needs_input" ? run : undefined;
-  });
-  if ((await json("/agentos/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
-  await post(`/agentos/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
-  const proposal = await until("a proposal from the continuation run", async () => {
-    const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; run: string }[];
+async function scenarios() {
+  await until("the dev server", () => json("/api/docs"));
+  const hero = (body = "@agent align this with our liability cap in the playbook") =>
+    post("/api/comments", { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer" });
+
+  // --- Scenario 0: an approval rule denies the edit; the agent is told why and says so ---
+  {
+    const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
+    const c = await hero();
+    const reply = await until("the agent's reply after a denied edit", async () => {
+      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
+      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
+    });
+    if (!reply.body.includes("Indemnities are locked")) fail(`the reply should give the rule's reason, got: ${reply.body}`);
+    if ((await json("/agentos/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
+    const [run] = await until("the denied run to end", async () => {
+      const runs = await runsAbout(c.id);
+      return runs[0]?.status === "done" ? runs : undefined;
+    });
+    const call = (await detailOf(run!.id)).find((d) => d.tool === "propose_edit");
+    if (call?.result?.status !== "denied" || !call.result.reason?.includes("Nothing from this call was applied")) {
+      fail(`the run's detail should record the refused propose_edit and say nothing was applied, got: ${JSON.stringify(call)}`);
+    }
+    await del(`/api/rules/${lock.id}`);
+    console.log("E2E: approval-rule scenario passed (deny rule -> nothing applied, agent gave the rule's reason)");
+  }
+
+  // --- Scenario 1: the agent asks first (request_approval -> needs_input -> answer -> continuation run) ---
+  {
+    const ask = await hero("@agent ask first: align this with our liability cap in the playbook");
+    // Asked without a target, so the question shows at the comment that started the run.
+    const question = await until("the agent's question", async () => {
+      const list = (await json(`/agentos/approvals?target=comment:${ask.id}`)) as { id: string; status: string; options?: string[] }[];
+      return list.find((a) => a.status === "pending");
+    });
+    await until("the first run to end needs_input", async () => {
+      const [run] = await runsAbout(ask.id);
+      return run?.status === "needs_input" ? run : undefined;
+    });
+    if ((await json("/agentos/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
+    await post(`/agentos/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
+    const proposal = await until("a proposal from the continuation run", async () => {
+      const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; run: string }[];
+      return list.find((p) => p.status === "pending");
+    });
+    const runs = await runsAbout(ask.id);
+    if (runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
+      fail(`expected the proposal to come from a continuation run of ${question.id}`);
+    }
+    // A rule added while the proposal is pending is enforced on approval.
+    const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
+    const refused = await fetch(`${base}/agentos/proposals/${proposal.id}/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ by: { kind: "human", id: "ci" } }),
+    });
+    if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
+    await del(`/api/rules/${lock.id}`);
+    await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
+    console.log("E2E: ask-first scenario passed (question -> needs_input -> answer -> continuation -> proposal)");
+  }
+
+  // --- Scenario 2: the hero comment ---
+  const comment = await hero();
+  const proposal = await until("a pending proposal on doc:contract", async () => {
+    const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: unknown[] } }[];
     return list.find((p) => p.status === "pending");
   });
-  const runs = (await json(`/agentos/runs?target=comment:${ask.id}`)) as { id: string; status: string; continues?: { approval: string } }[];
-  if (runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
-    fail(`expected the proposal to come from a continuation run of ${question.id}`);
-  }
-  // A rule added while the proposal is pending is enforced on approval.
-  const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
-  const refused = await fetch(`${base}/agentos/proposals/${proposal.id}/approve`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ by: { kind: "human", id: "ci" } }),
+  if (proposal.input.edits.length !== 2) fail(`expected 2 edits (§7 and §12), got ${proposal.input.edits.length}`);
+  await until("the agent's reply in the thread", async () => {
+    const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string }[];
+    return comments.find((c) => c.threadId === comment.threadId && c.authorId === "agent");
   });
-  if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
-  await del(`/api/rules/${lock.id}`);
-  await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
-  console.log("E2E: ask-first scenario passed (question -> needs_input -> answer -> continuation -> proposal)");
+  const run = await until("the run to finish", async () => {
+    const [latest] = await runsAbout(comment.id);
+    return latest?.status === "done" ? latest : undefined;
+  });
+  const applied = await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
+  if (applied.status !== "applied") fail(`approve returned status ${applied.status}`);
+  const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
+  const text = (id: string) => doc.blocks.find((b) => b.id === id)?.text ?? "";
+  if (!text("s7").includes("twelve (12) months") || text("s7").includes("two (2) times")) fail("§7 was not updated");
+  if (!text("s12").includes("limitation of liability in Section 7")) fail("§12 was not updated");
+  console.log("E2E: hero scenario passed (comment -> run -> proposal (§7 + §12) -> reply -> approve applied both edits)");
+
+  // Reads are not changes: every run read the playbook, and the log has no event for it.
+  const read = (await detailOf(run.id)).find((d) => d.tool === "read_document");
+  if (read?.result?.status !== "executed") fail(`the hero run should have read the playbook, got: ${JSON.stringify(read)}`);
+  const logged = await events("doc:playbook");
+  if (logged.length) fail(`reading the playbook must not log events, got: ${JSON.stringify(logged)}`);
+  console.log("E2E: reads scenario passed (read_document is in the run's detail, not in the log)");
 }
 
-// --- Scenario 2: the hero comment ---
-const comment = await post("/api/comments", {
-  docId: "contract",
-  body: "@agent align this with our liability cap in the playbook",
-  anchorBlockId: "s7",
-  anchorText: "two (2) times the fees paid by Customer",
+try {
+  await scenarios();
+} catch (err) {
+  fail((err as Error).stack ?? String(err));
+}
+console.log("E2E PASSED");
+stop();
+await new Promise((resolve) => {
+  dev.once("exit", resolve);
+  setTimeout(resolve, 5000).unref();
 });
-const proposal = await until("a pending proposal on doc:contract", async () => {
-  const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: unknown[] } }[];
-  return list.find((p) => p.status === "pending");
-});
-if (proposal.input.edits.length !== 2) fail(`expected 2 edits (§7 and §12), got ${proposal.input.edits.length}`);
-await until("the agent's reply in the thread", async () => {
-  const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string }[];
-  return comments.find((c) => c.threadId === comment.threadId && c.authorId === "agent");
-});
-await until("the run to finish", async () => {
-  const [run] = (await json(`/agentos/runs?target=comment:${comment.id}`)) as { status: string }[];
-  return run?.status === "done" ? run : undefined;
-});
-const applied = await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
-if (applied.status !== "applied") fail(`approve returned status ${applied.status}`);
-const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
-const text = (id: string) => doc.blocks.find((b) => b.id === id)?.text ?? "";
-if (!text("s7").includes("twelve (12) months") || text("s7").includes("two (2) times")) fail("§7 was not updated");
-if (!text("s12").includes("limitation of liability in Section 7")) fail("§12 was not updated");
-
-console.log("E2E PASSED: comment -> run -> proposal (§7 + §12) -> reply -> approve applied both edits");
-process.kill(-dev.pid!, "SIGTERM");
+rmSync(dataDir, { recursive: true, force: true });
 process.exit(0);
