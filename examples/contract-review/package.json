@@ -1,0 +1,9 @@
+{
+  "name": "contract-review",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@agentos/core": "0.0.0",
+    "zod": "^4.0.0"
+  }
+}

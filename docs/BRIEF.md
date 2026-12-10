@@ -1,0 +1,81 @@
+# Brief for Claude Code: build agentos v0
+
+You are continuing an existing repo. Step 1 (the contract and developer API) is done. Your job is steps 2–5: a minimal engine, one harness, the hero demo app, and the guards that keep it working.
+
+Read `AGENTS.md`, `packages/core/src/contract.ts` and `packages/core/src/define.ts` before writing anything. The contract is the source of truth; change it only if something is impossible, and say why in the commit message.
+
+## What we are building
+
+agentos is the plumbing between an app's objects (documents, comments, tasks) and the agent harness that does the work. It is **not** an agent loop. Harnesses run the agent; agentos:
+
+- turns app events (e.g. "someone tagged @agent in a comment") into runs with the right context,
+- gives the harness policy-checked tools (`auto` executes, `propose` creates a proposal a human approves, `deny` is never shown),
+- records every change to an artifact in one append-only event log,
+- streams agent activity to the app's UI, per object, so tool calls appear where they act (tracked changes in the document, not a chat log).
+
+## Decisions you must follow
+
+- **TypeScript** for the engine, the SDK and the React package.
+- **Library first:** in v0 the engine runs inside the app's process. Design it so the same engine can later run standalone behind the same HTTP contract (`HttpContract` in `contract.ts`). Harnesses always talk to the engine over HTTP, even when embedded.
+- **Event log rule:** an event is a change to an artifact. Reads, progress messages and tool calls are not events; they go in the run's own detail (`RunDetailEntry`). The log stores references, not content. Runs, proposals and schedules are artifacts too.
+- **Policy is enforced by the engine, never the harness.** Every tool call goes through the engine.
+- **Proposals don't block the agent.** `propose` returns a proposal id immediately. On approval the engine re-checks and re-validates; if quoted text no longer matches, mark the proposal `stale` instead of applying it.
+- **Edits target exact quotes, not document positions.**
+- **Agent traffic goes through the engine.** Agents reach app data only via tools; agent activity reaches the UI only via engine events. Ordinary frontend ↔ backend traffic is not mediated.
+- **Minimal backend.** All backend code a developer writes lives in `agent/interactions.ts`, `agent/resolvers.ts`, `agent/actions.ts`.
+- **No Vercel dependencies** of any kind (no Next.js, no Vercel AI SDK).
+- **No CLI in v0.** Use npm scripts.
+- **No prebuilt UI components** in the framework; rendering belongs to the app.
+- **Agent friendly:** one way to do each thing, strict types, errors that state the fix, `AGENTS.md` kept current.
+
+## Steps
+
+### Step 2 — Minimal engine (`packages/engine`)
+
+- **Storage:** an adapter interface with a SQLite implementation. Prefer `node:sqlite` (built into Node 22) so installs need no native build; if you choose a library, it must not require native compilation.
+- **Tables:** events, runs, run detail, proposals, idempotency keys.
+- **Engine API (in-process):** `createEngine({ interactions, storage })` returning:
+  - `record(eventInput)` → appends to the log, matches triggers, queues runs.
+  - HTTP handlers for every route in `HttpContract`, mountable under `/agentos`.
+- **Run lifecycle:** `queued → running → done | needs_input | failed | cancelled`. On claim, run the interaction's resolvers and return a `ContextPackage` built with `toolsFor()`.
+- **Tool calls:** resolve policy (fixed or per-call function), then execute, propose or deny. Record a `RunDetailEntry` for every call. Honour idempotency keys.
+- **Built-ins:** `report_progress` (run detail + `run.updated` event) and `finish` (sets status and summary).
+- **SSE:** `GET /events/stream?target=…` streams log events for that artifact. `GET /proposals?target=…` returns current state on load.
+- **Vite plugin** (`agentos/vite`): mounts the handlers in the Vite dev server and starts the harness worker as a child process, so `npm run dev` is one command.
+- **Node handler** for production: a plain `(req, res)` handler usable from a ~10-line `server.ts`.
+
+### Step 3 — Pi harness (`packages/client` + `examples/contract-review/harness`)
+
+- **TypeScript client:** `claim()`, `callTool()`, plus converters from `ToolSpec` to Pi's tool format.
+- **Worker:** a small worker that claims runs and runs them on Pi's agent loop.
+- Look up Pi's current package names and SDK (`pi-agent-core` / `pi-ai` in the Pi monorepo); don't guess the API.
+- **Mocked model** for tests: a scripted model that issues a fixed sequence of tool calls.
+
+### Step 4 — Hero demo app (`examples/contract-review`)
+
+- **Stack:** React + TypeScript + Vite, Tailwind + shadcn/ui, lucide icons, React Router, TanStack Query, zod, Tiptap. This is the typical Lovable / Claude Code stack; stay close to it.
+- **React package** (`packages/react`): a framework-agnostic TypeScript client (SSE connection, proposals and run state, approve/reject) with thin React hooks on top: `useToolCall(name, { target, render })`, `useRunStatus(target)`, `useProposals(target)`.
+- **The app:** one contract with a deliberate inconsistency in §7 and §12, plus a playbook document. Seed both on first boot.
+- **Comments:** anchored to selected text, stored in the app's SQLite. Typing `@agent` in a comment calls `record()` with `meta.mentionsAgent: true`.
+- **Tracked changes:** pending `propose_edit` proposals render as tracked changes (insert/delete marks) with Accept and Reject. Accept calls the approve route.
+- **Live status:** the thread shows the agent's progress line live.
+- **Acceptance:** from a clean clone, `npm install && npm run dev`, set one model API key, comment "@agent align this with our liability cap in the playbook" on §7. The agent reads the playbook, proposes changes in both §7 and §12, and replies in the thread. Accepting applies both edits.
+
+### Step 5 — Guards
+
+- `npm run check` — typecheck plus registry validation (unknown actions, duplicate names, policy overrides) with JSON output.
+- `npm run replay <runId>` — re-run an interaction from the log against the mocked model.
+- **CI** on a clean machine: install, start, fire the hero comment with the mocked model, assert a proposal is created.
+- **Agent-DX eval scaffold:** a folder of 3 standard tasks (e.g. "add an interaction where @agent on a task proposes subtasks") and a script to run them. Scoring can be manual for now.
+
+## Out of scope for v0
+
+Task-tracker demo, harness-configuration demo, React-targets demo (later steps), LangGraph/Hermes/QM harnesses, Python client, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.
+
+## How to work
+
+- Build one thin slice end to end before broadening: get one comment to produce one proposal before polishing anything.
+- Commit after each step with a message that says what works now.
+- Keep `README.md` and `AGENTS.md` up to date as you go.
+- If a decision above blocks you, stop and explain the conflict instead of working around it.
+- **Done when** the Step 4 acceptance scenario works from a clean clone in under 5 minutes and Step 5's CI check passes.
