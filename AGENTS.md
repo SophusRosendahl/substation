@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repo.
+Instructions for coding agents working in this repo. Needs Node 22.13+. How runs, harnesses and approvals work: `docs/guide.md`.
 
 ## What this is
 
@@ -8,45 +8,62 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 
 ## Layout
 
-- `packages/core` — the contract (`src/contract.ts`), the three define helpers (`src/define.ts`), `toolsFor` and `validateRegistry`. Start here.
+- `packages/core` — the contract (`src/contract.ts`), the three define helpers (`src/define.ts`), tool specs and `formatZodError` (`src/tools.ts`), `validateRegistry` (`src/registry.ts`). Start here.
 - `packages/engine` — `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), Vite plugin (`src/vite.ts`).
-- `packages/client` — harness client (`src/index.ts`) and the Pi adapter (`src/pi.ts`).
+- `packages/client` — harness client: `createClient`, `workLoop`, `systemPrompt`, `describeResult` (`src/index.ts`); the Pi adapter `runWithPi` (`src/pi.ts`).
 - `packages/react` — browser client (`src/client.ts`) and hooks (`src/index.tsx`).
 - `examples/contract-review` — the demo app.
-  - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do
+  - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do. Every export is registered, so export only interactions from it.
   - `agent/resolvers.ts` — functions that fetch context from app data
-  - `agent/actions.ts` — tools the agent can call, each with a policy
-  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite), including approval rules; `agent/engine.ts` — wiring
-  - `server/api.ts` — the app's own API (docs, comments); records `comment.created`
-  - `harness/` — the Pi worker, model choice, mocked model
-  - `src/` — React UI (document page, Rules page); `scripts/` — `replay`, `e2e`; `test/` — rule policy tests
-- `evals/agent-dx` — standard tasks for coding agents and a runner.
+  - `agent/actions.ts` — tools the agent can call, each with a policy; `editPolicy` applies the users' approval rules
+  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite): documents, comments, approval rules
+  - `agent/engine.ts` — wiring: `createEngine` with every export of `interactions.ts`. You don't need to edit it.
+  - `server/api.ts` — the app's own API (docs, comments, approval rules); records `comment.created` and `rule.created` / `rule.updated` / `rule.deleted`, each with `meta.target = doc:<docId>`
+  - `server.ts` — production server: the engine's handler, the API and the web build in one `node:http` server
+  - `harness/` — the Pi worker (`worker.ts`), model choice (`model.ts`), mocked model with scripted scenarios (`mock.ts`)
+  - `src/` — React UI (document page, Rules page); `scripts/` — `replay`, `e2e`; `test/` — agent wiring, API, data and rule tests (`agent.test.ts` is the template for engine-level tests)
+- `evals/agent-dx` — tasks for measuring coding agents, and a runner. Not a spec for your work.
 
 ## Rules
 
 1. One way to do each thing. Use `defineInteraction`, `defineAction`, `defineResolver`; do not add alternatives.
 2. Interactions reference action and resolver objects, never names as strings.
 3. Action names are snake_case; they are tool names the agent sees.
-4. An event is a change to an artifact. Reads, progress and tool calls are not events; they go in the run's detail.
+4. An event is a change to an artifact. Reads, progress and tool calls are not events; they go in the run's detail. A tool that only reads is `defineAction({ readOnly: true, ... })`: the engine records the call but logs no event.
 5. Policy is enforced by the engine, never by the harness. Use `propose` for anything that changes user content unless told otherwise.
-6. Errors must state the fix.
+6. Errors must state the fix. Errors thrown in `check` or `execute` reach the agent as tool errors, so write them for the agent. Validate your API's request bodies with zod and word the failures with `formatZodError` from `@agentos/core`.
 7. Do not add dependencies on Vercel products.
-8. Edits target exact quotes, not positions. When an action's input can go out of date, give it a `check` that throws `StaleError`.
-9. Events whose actor is an agent never trigger interactions (no loops). App code records human changes with `engine.record()`.
-10. Keep `meta` to small scalars. Use `meta.target` to route an event to the artifact it concerns.
+8. Edits target exact quotes, not positions. When an action's input can go out of date, give it a `check` that throws an error stating the fix: it runs before the call is applied or proposed, and again on approval, where a failure marks the proposal `stale` with the message as `staleReason`. In `execute`, throw `StaleError` for the same case.
+9. Events whose actor is an agent never trigger interactions (no loops), nor do the engine's own `run`, `proposal` and `approval` events. App code records human changes with `engine.record()`.
+10. Keep `meta` to small scalars (strings up to 200 characters). Use `meta.target` to route an event to the artifact it concerns. An action's `target` is the artifact it changes, where the UI shows the result (`doc:<docId>` for edits, `thread:<threadId>` for replies). Split refs with `parseArtifact(ref)`, not `split(":")`.
 11. Two kinds of approval, never mixed (see `docs/BRIEF-approvals.md`): policy approval of an action's effect is `propose` (a proposal); the agent asking first is an approval request (`approval:<id>`). The engine owns requests; the harness owns pausing and resuming. Harness adapters map their native "ask the user" hook to `client.requestApproval()`; only harnesses without one (Pi) expose the built-in `request_approval` tool. Never let an agentos tool trigger the harness's own approval prompt.
-12. Rules your users set (e.g. "edits to §12 need approval") belong in a policy function that reads app data and returns `{ decision, reason }`; see `editPolicy` in `examples/contract-review/agent/actions.ts`. Never enforce them in the harness or the UI.
+12. Rules your users set (e.g. "edits to §12 need approval") belong in a policy function that reads app data and returns `{ decision, reason }`; see `editPolicy` in `examples/contract-review/agent/actions.ts`. User rules override the app's defaults: put a default in the branch where no rule applies. Never enforce rules in the harness or the UI.
 13. An answer to a run that ended `needs_input` starts a continuation run with `continuation` in its context package. Don't add another way to resume.
+14. Policy functions are synchronous and fail closed: one that throws or returns no decision denies the call. They run on every call and again on approval (`ctx.approvedBy` is set). One verdict covers the whole call: when parts of one input need different outcomes, say in the action's description that the agent should send them in separate calls. Tool specs and `npm run check` show such tools as `dynamic`; the `reason` goes back to the agent with the result.
+
+## Adding an interaction
+
+In `examples/contract-review` (any app with the same `agent/` files works the same way):
+
+1. **App data** — the table and its functions in `agent/db.ts`.
+2. **The human change** — in `server/api.ts`, validate the body, write the data, then record it: `engine.record({ artifact: "task:<id>", change: "created", actor: user, meta: { mentionsAgent: MENTION.test(title), target: "doc:<docId>" } })`. `meta.mentionsAgent` is what the trigger filters on; `meta.target` lets a page watching the document see it live.
+3. **Resolver** — in `agent/resolvers.ts`, fetch what the agent needs from the trigger (`parseArtifact(trigger.artifact).id`). Its `name` is the key in the context. A resolver listed by several interactions gets each one's trigger: check the artifact type.
+4. **Action** — in `agent/actions.ts`: a zod `input` of JSON types (`.describe()` where the value comes from in the context), `target` = the artifact it changes (`task:<id>`), a `policy`, a `check` if the input can go stale, and `execute`, which runs only when applied or approved. A top-level `rationale: string` in the input becomes the proposal's `rationale`.
+5. **Interaction** — `export const taskMention = defineInteraction({ name: "task.mention", trigger: { on: "task.created", when: (e) => e.meta?.mentionsAgent === true }, context: [task, document], instructions, actions: [proposeSubtasks] })` in `agent/interactions.ts`. Exporting it registers it. Instructions route by intent first ("a question: answer it; a change: …"); when you add an intent, check the other actions' descriptions for "always" or "never" rules it would break.
+6. **Test** — in `test/`, like `test/agent.test.ts`: set `AGENTOS_DATA_DIR` to a temp dir before importing the app, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and close the engine in `after()`.
+7. **Mock scenario** — the mocked model in `harness/mock.ts` runs in dev when no API key is set, and always in e2e and replay. It only knows its scripted scenarios and says so for anything else. Add a scenario for the new behaviour, and an e2e case to guard it.
+8. Run `npm run check`.
 
 ## Commands
 
-- `npm install` — also builds `packages/*`
-- `npm run check` — typecheck plus registry validation (JSON). Run it before you finish.
-- `npm test` — engine, client and example tests
-- `npm run e2e` — approval-rule, ask-first and hero scenarios against the mocked model
-- `npm run dev` — the demo app (`AGENTOS_MODEL=mock` to force the mocked model)
+- `npm install` — also builds `packages/*`. Fails on Node older than 22.13.
+- `npm run check` — typecheck (packages, the example, package tests, `scripts/`, `evals/`), then registry validation: JSON on stdout, a one-line summary on stderr, exit 1 on errors. It loads `agent/engine.ts` and reports `not_registered` for an exported interaction the engine does not run, plus `engine_trigger`, duplicate names and invalid input schemas; warnings include `unused_action`. It checks every app under `examples/` that has `agent/interactions.ts`; a new app also needs adding to the `check` script's `tsc -b` list to be typechecked. Run it before you finish.
+- `npm test` — engine, client, React and example tests.
+- `npm run e2e` — approval-rule, ask-first, hero and reads scenarios against the mocked model (`PORT` picks the port). It starts its own dev server, so stop `npm run dev` first: Vite allows one dev server per project.
+- `npm run dev` — the demo app. `AGENTOS_MODEL=mock` forces the mocked model; `AGENTOS_WORKER=off` starts no worker, so you can drive runs by hand over HTTP; `AGENTOS_MOCK_DELAY_MS` is the mock's pause per step (default 600).
+- `npm run replay <runId>` — re-runs a run against the mocked model on a copy of the data.
 - After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.
 
-## Decision log
+## Design briefs
 
-Architecture decisions are recorded in the project's decision log (not in this repo); follow it over anything inferred from code. The decisions in `docs/BRIEF.md` and `docs/BRIEF-approvals.md` are binding for v0.
+`docs/BRIEF.md` and `docs/BRIEF-approvals.md` are binding for v0. When a change would break one of their decisions, stop and say so instead of working around it.

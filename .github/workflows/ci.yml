@@ -15,5 +15,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      # Starts the dev server with the mocked model, fires the hero comment and asserts a proposal.
+      # The demo's production web build (vite build).
+      - run: npm run build -w contract-review
+      # Dev server with the mocked model: approval-rule, ask-first, hero and reads scenarios over HTTP.
       - run: npm run e2e

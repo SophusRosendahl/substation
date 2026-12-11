@@ -1,0 +1,174 @@
+# Developer guide
+
+How a run moves through the engine, how to connect a harness, how to add agentos to a Node app without Vite, and how approvals work. The types are in `packages/core/src/contract.ts`; the rules for changing this repo are in `AGENTS.md`.
+
+## Run lifecycle
+
+```
+recorded event ──trigger──▶ queued ──claim──▶ running ──finish──▶ done | needs_input | failed
+                                               │    ▲
+                           approval request ───▼    │ answered
+                                          awaiting_approval
+
+cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
+```
+
+1. **Trigger.** Your app records a human change: `engine.record(event)` in process, or `POST /events`. Each interaction whose `trigger.on` is `<artifact type>.<change>` (e.g. `comment.created`) and whose `when` returns true gets a queued run. Its `about` is the event's artifact (`comment:c_1`). Changes made by agents, and the engine's own `run:`, `proposal:` and `approval:` events, never trigger.
+2. **Claim.** A harness asks for work with `POST /runs/claim`, which waits up to about 20 s and returns `null` when nothing is queued (ask again). The engine runs the interaction's resolvers and returns a `ContextPackage`: `run` (`id`, `interaction`, `about`), `onBehalfOf`, `context` (keyed by resolver name), `instructions`, `tools`, and `continuation` for a continuation run. If a resolver throws, that run fails and the claim moves on.
+3. **Tool calls.** `POST /runs/:runId/tools/:tool` with `{ input, idempotencyKey }`. The engine validates the input, applies the action's policy and returns a `ToolResult`:
+   - `executed`: applied; `output`, plus the policy's `reason` if it gave one. A change logs `<target> updated`; a `readOnly` action logs nothing.
+   - `proposed`: stored as a proposal (`proposal:<id> created`, routed to the action's target). Nothing changes until a human approves. The agent carries on.
+   - `denied`: the policy refused it, or the tool is not in this interaction; `reason` says why.
+   - `error`: bad input, a failing `check` or an exception in `execute`; `message` states the fix. With `code: "run_ended"` the run is over (finished, cancelled or timed out): stop the agent and do not call `finish`.
+
+   Every call goes in the run's detail (`GET /runs/:runId`). `report_progress` adds a progress line there instead, which the UI shows live.
+4. **End.** The agent (or the harness on its behalf) calls the built-in `finish` with `{ outcome: "done" | "needs_input" | "failed", summary }`. A human can cancel with `POST /runs/:runId/cancel`. A run that ends `done`, `failed` or `cancelled` takes its open approval requests with it (they expire); after `needs_input` they stay open, and the answer continues the work.
+5. **Lease.** A claimed run whose harness goes quiet (no claim, tool call or approval long-poll) for `runTimeoutMs` (a `createEngine` option, default 10 minutes) is ended: `failed`, or `needs_input` if it was waiting for an answer, so the answer still continues the work.
+6. **Continuations.** An agent that needs a human asks with an approval request and, unless its harness can wait, finishes `needs_input`. When the human answers, the engine queues a continuation run of the same interaction: `run.continues` links it to the earlier run, and its package has `continuation: { previousRun, approval }` with the answer. An answer that reaches a harness still long-polling for it goes to that run instead, and starts no new run.
+7. **Proposals.** `POST /proposals/:id/approve` re-validates the stored input, evaluates the policy again (now with `approvedBy`; a deny answers 403 and the proposal stays pending), runs the action's `check` and then `execute`. If the data moved on (`check` throws, or `execute` throws `StaleError`), the proposal becomes `stale` with the message in `staleReason` and nothing is applied. Otherwise it is `applied`, and `<target> updated` is logged with the approver as actor. `POST /proposals/:id/reject` rejects it. Only pending proposals can be approved or rejected.
+
+### Routes
+
+All under the mount path (default `/agentos`). Bodies are JSON objects sent with `Content-Type: application/json`; errors are `{ error }` with a message that states the fix; every response has the `x-agentos` header.
+
+| Route | Used by | Returns |
+| --- | --- | --- |
+| `POST /runs/claim` `{ harness, interactions? }` | harness | `ContextPackage` or `null` |
+| `POST /runs/:runId/tools/:tool` `{ input, idempotencyKey }` | harness | `ToolResult` |
+| `POST /runs/:runId/approvals` `{ question, options?, target?, expiresAt? }` | harness with an "ask the user" hook | `ApprovalRequest` |
+| `GET /approvals/:id?wait=<ms>` | harness | the request, once answered or expired, or after `wait` (max 60 s) |
+| `POST /events` `EventInput` | app | `LogEvent` |
+| `GET /events/stream?target=<ref>&after=<seq>` | UI | Server-sent `LogEvent`s whose artifact or `meta.target` is a target (repeat `target` for several); `after` or `Last-Event-ID` resumes without gaps |
+| `GET /proposals?target=<ref>` | UI | `Proposal[]` |
+| `POST /proposals/:id/approve`, `/reject` `{ by }` | UI | `Proposal` |
+| `GET /approvals?target=<ref>` | UI | `ApprovalRequest[]` |
+| `POST /approvals/:id/answer` `{ choice }` or `{ text }`, plus `by` | UI | `ApprovalRequest` |
+| `GET /runs?target=<ref>` | UI | `RunView[]`, newest first, with the latest progress line |
+| `GET /runs/:runId` | anyone | `{ run, detail }` |
+| `POST /runs/:runId/cancel` `{ by }` | UI | `Run` |
+
+`by` is a `Principal`: `{ kind: "human", id: "u_1", name?: "Sam" }`.
+
+## Writing a harness adapter
+
+A harness runs the agent loop; the adapter connects it to the engine. It must:
+
+1. **Claim** runs and give the agent `systemPrompt(pkg)` from `@agentos/client` (instructions, context, and the answer on a continuation) and `pkg.tools` in the harness's tool format. Each `ToolSpec` has a name, a description, a JSON Schema and a `policy`: `auto`, `propose` or `dynamic` (a policy function decides each call). Tell the model what `propose` and `dynamic` mean, as `runWithPi` does.
+2. **Send every tool call to the engine** with `client.callTool(runId, tool, input, idempotencyKey)` and give the model `describeResult(result, tool)`. Never apply policy in the harness.
+3. **Use one idempotency key per call**, unique within the run: the model's tool call id. A retry with the same key gets the stored result; the same key on a different tool is an error.
+4. **Always end the run**: if the agent stops without calling `finish`, call it for the agent. Stop the agent when a result has `code: "run_ended"`.
+5. **Approvals**: if the harness has a native "ask the user" hook, map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Leave `request_approval` out of the tools you give the model, and make sure agentos tools never trigger the harness's own approval prompt. A harness without such a hook (Pi) exposes the built-in `request_approval` tool and finishes `needs_input` after it.
+
+The reference is the Pi adapter, `packages/client/src/pi.ts`. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. The demo's worker (`examples/contract-review/harness/worker.ts`) is `workLoop` around it:
+
+```ts
+import { createClient, workLoop } from "@agentos/client";
+import { runWithPi } from "@agentos/client/pi";
+
+const client = createClient({ harness: "pi" }); // engine URL from AGENTOS_URL
+const stop = new AbortController();
+process.on("SIGTERM", () => stop.abort());
+await workLoop(client, (pkg, { signal }) => runWithPi(pkg, client, { model, signal }), { signal: stop.signal });
+```
+
+`workLoop(client, handler, { signal, log })` claims runs one at a time and calls `handler(pkg, { signal, log })`. It ends each run with the `{ outcome, summary }` the handler returns, as `failed` if the handler throws or returns nothing, and leaves a run alone that already ended (the agent called `finish`, or a human cancelled). Claim errors are retried with backoff (1 s up to 30 s). When `signal` aborts, it stops claiming; pass the signal on to your agent so the run in progress stops too (it then ends `failed`, "Harness stopped before the run finished.", unless it finished).
+
+A harness without a model, e.g. a scripted worker, is just a handler:
+
+```ts
+import { createClient, describeResult, workLoop } from "@agentos/client";
+
+const client = createClient({ url: "http://localhost:3000/agentos", harness: "titler", interactions: ["note.mention"] });
+await workLoop(client, async (pkg) => {
+  const run = pkg.run.id;
+  const note = pkg.context.note as { id: string; text: string };
+  await client.callTool(run, "report_progress", { message: "Choosing a title…" }, "progress-1");
+  const result = await client.callTool(run, "set_note_title", { noteId: note.id, title: note.text.slice(0, 40) }, "title-1");
+  if (result.status === "error" || result.status === "denied") return { outcome: "failed", summary: describeResult(result) };
+  return { outcome: "done", summary: "Suggested a title." };
+});
+```
+
+`AGENTOS_URL` (or `url`) must include the mount path, e.g. `http://localhost:3000/agentos`; the client says so when it reaches a server that is not the engine.
+
+## Adding agentos to a Node app without Vite
+
+The engine runs inside your app's process; harnesses reach it over HTTP.
+
+```ts
+// agent/engine.ts
+import { createEngine, sqliteStorage } from "@agentos/engine";
+import * as defined from "./interactions.js";
+
+export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage("agentos.db") });
+```
+
+```ts
+// server.ts
+import { createServer } from "node:http";
+import { createHandler } from "@agentos/engine";
+import { engine } from "./agent/engine.js";
+
+const agentos = createHandler(engine); // answers under /agentos, calls next() for anything else
+createServer((req, res) => agentos(req, res, () => app(req, res))).listen(3000);
+```
+
+`app` is your own request handler. With Express or Connect, mount it as middleware instead: `app.use(createHandler(engine))`.
+
+Then, wherever your app makes a change a person asked for, record it:
+
+```ts
+await engine.record({
+  artifact: `note:${note.id}`,
+  change: "created",
+  actor: { kind: "human", id: user.id, name: user.name },
+  meta: { mentionsAgent: /(^|\s)@agent\b/i.test(note.text), target: `doc:${note.docId}` },
+});
+```
+
+and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `examples/contract-review/server.ts` is a complete production server (engine, app API and web build).
+
+The handler has no authentication, and it trusts the `by` in approve, reject, answer and cancel requests. Serve the mount only where your app's own auth or a private network protects it.
+
+## Approvals
+
+There are two kinds, and they never mix (`docs/BRIEF-approvals.md`).
+
+**Proposals: a human approves an action's effect.** An action with `policy: "propose"`, or a policy function that returns it, stores a proposal instead of executing; the agent does not wait. Policy functions let the app's users set the rules:
+
+```ts
+export const setNoteTitle = defineAction({
+  name: "set_note_title",
+  description: "Set a note's title. The user's rules decide whether it is applied, proposed for approval or refused; the result says which.",
+  input: z.object({ noteId: z.string(), title: z.string().min(1) }),
+  target: ({ noteId }) => `note:${noteId}`,
+  policy: ({ noteId }) => {
+    const rule = rules.forNote(noteId); // app data: what the user decided for this note
+    if (rule) return { decision: rule.decision, reason: `Rule "${rule.name}".` };
+    return { decision: "propose", reason: "No rule covers this note." }; // the app's default
+  },
+  check: ({ noteId }) => {
+    if (!notes.get(noteId)) throw new Error(`No note ${noteId}. Use note.id from the context.`);
+  },
+  execute: ({ noteId, title }) => notes.setTitle(noteId, title),
+});
+```
+
+- The user's rules override the app's defaults; the default goes where no rule applies.
+- A policy function must be synchronous. It fails closed: if it throws or returns no decision, the call is denied.
+- It runs on every call and again on approval, with `ctx.approvedBy` set. A rule changed in between applies: a deny then blocks the approval.
+- One verdict covers the whole call. If parts of one input can get different outcomes, say in the description that the agent should send them in separate calls.
+- Tool specs show the action's policy as `dynamic`. The verdict's `reason` is returned with the result, so the agent can say why (and the UI, through `useToolCall`, for calls applied directly).
+- A top-level `rationale: string` in the input is stored as the proposal's `rationale`.
+
+**Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
+
+**In the UI**, `@agentos/react` gives you the data; rendering is the app's:
+
+```tsx
+const { proposals, approve, reject } = useProposals(`doc:${docId}`);
+const { pending, answer } = useApprovals(`comment:${commentId}`);
+// approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
+```
+
+Without React, use `AgentosBrowserClient` from `@agentos/react/client`, or the routes above.

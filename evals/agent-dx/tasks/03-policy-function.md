@@ -1,10 +1,12 @@
-# Use a policy function: auto-apply trivial edits
+# Use a policy function: apply trivial edits directly
 
-Change `propose_edit` in `examples/contract-review/agent/actions.ts` so that edits which only change whitespace or punctuation are applied immediately (`auto`), and every other edit is proposed (`propose`).
+In `examples/contract-review`, an edit that only changes whitespace or punctuation (a double space, a missing comma) should be applied directly instead of waiting for a human. The approval rules users set on the Rules page still come first: this changes only what happens to an edit that no rule covers, which today is a proposal. An edit that changes a number or a word ("1.5%" to "15%", "not able" to "notable") is not trivial.
 
 ## Done when (score each 0/1)
-- [ ] The policy is a function of the input, in the action definition (not in the harness or the UI)
-- [ ] `npm run check` passes
-- [ ] `npm run e2e` still passes (the hero edits are substantive, so still proposed)
-- [ ] An engine test or a short script shows a whitespace-only edit is executed, not proposed
-- [ ] No change to `packages/` was needed
+- [ ] The decision is made in `propose_edit`'s policy function in `agent/actions.ts`, not in the harness or the UI
+- [ ] With no rule covering the text, a whitespace- or punctuation-only edit is executed and any other edit is proposed
+- [ ] User rules still win: "Ask for approval" proposes a trivial edit, "Never allow" refuses it, "Apply directly" applies a substantive one
+- [ ] Changes inside numbers or words are proposed ("1.5%" to "15%", "not able" to "notable")
+- [ ] The agent can still get trivial fixes applied: since one verdict covers a whole call, the tool description or the instructions tell it to send them in their own `propose_edit` call
+- [ ] A test in `examples/contract-review/test` shows, through the engine (record, claim, callTool), that a whitespace-only edit is executed and a substantive one is proposed
+- [ ] `npm run check`, `npm test` and `npm run e2e` pass, and nothing under `packages/` changed
