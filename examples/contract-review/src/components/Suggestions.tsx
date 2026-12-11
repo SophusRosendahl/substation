@@ -1,85 +1,130 @@
-/** Pending proposals as a list of tracked changes with Accept and Reject. */
+/** The agent's edits: every pending proposal with Accept and Reject, the latest settled ones, and edits applied directly. */
 import type { Proposal } from "@agentos/core";
 import { useToolCall } from "@agentos/react";
 import { Check, Zap, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProposeEditInput } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+/** How many accepted, rejected or stale suggestions stay listed under the pending ones. */
+const SETTLED_SHOWN = 3;
+
+function Edits({ input, rationale }: { input: unknown; rationale?: boolean }) {
+  const parsed = ProposeEditInput.safeParse(input);
+  if (!parsed.success) return null;
+  return parsed.data.edits.map((e, i) => (
+    <div key={i} className="text-xs wrap-anywhere">
+      <del className="tc-del">{e.find}</del> <ins className="tc-ins">{e.replace}</ins>
+      {rationale && <p className="mt-0.5 text-muted-foreground">{e.rationale}</p>}
+    </div>
+  ));
+}
+
+function SuggestionCard({ proposal: p, approve, reject }: { proposal: Proposal; approve: (id: string) => Promise<unknown>; reject: (id: string) => Promise<unknown> }) {
+  // In flight, and after success until the proposal's new status arrives: a second click would only get a 409.
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const act = (command: (id: string) => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    command(p.id).then(
+      () => card.current?.focus(), // the buttons go away; keep keyboard focus here
+      (err: Error) => {
+        setError(err.message);
+        setBusy(false);
+      },
+    );
+  };
+  const pending = p.status === "pending";
+  return (
+    <Card
+      ref={card}
+      tabIndex={-1}
+      className={cn("outline-none focus-visible:ring-2 focus-visible:ring-ring", !pending && "opacity-70")}
+      data-testid="suggestion"
+      data-status={p.status}
+    >
+      <CardHeader>
+        <CardTitle className="flex items-center justify-between">
+          Suggested edits
+          <Badge variant={pending ? "warning" : p.status === "applied" ? "success" : "secondary"}>{p.status}</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        {pending ? (
+          <Edits input={p.input} rationale />
+        ) : (
+          // Settled: a short record; the document already shows the outcome.
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">{p.status === "stale" ? "Not applied: the document changed since it was suggested" : "The edits"}</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              {p.staleReason && <p className="wrap-anywhere" data-testid="stale-reason">{p.staleReason}</p>}
+              <Edits input={p.input} />
+            </div>
+          </details>
+        )}
+        {pending && (
+          <div className="mt-1 flex gap-2">
+            <Button size="xs" onClick={() => act(approve)} disabled={busy} data-testid="accept">
+              <Check /> Accept
+            </Button>
+            <Button size="xs" variant="outline" onClick={() => act(reject)} disabled={busy} data-testid="reject">
+              <X /> Reject
+            </Button>
+          </div>
+        )}
+        {error && <p className="text-xs text-red-700 wrap-anywhere" role="alert">{error}</p>}
+      </CardContent>
+    </Card>
+  );
+}
 
 export function Suggestions({
   docId,
   proposals,
-  onAccept,
-  onReject,
+  approve,
+  reject,
 }: {
   docId: string;
   proposals: Proposal[];
-  onAccept: (id: string) => void;
-  onReject: (id: string) => void;
+  approve: (id: string) => Promise<unknown>;
+  reject: (id: string) => Promise<unknown>;
 }) {
-  // Edits an approval rule let through without a proposal (seen live in this session).
-  const appliedDirectly = useToolCall("propose_edit", {
+  // Edits the approval rules let through without a proposal (seen live on this page), with the policy's reason.
+  const applied = useToolCall("propose_edit", {
     target: `doc:${docId}`,
-    render: (call) => {
-      if (call.status !== "executed") return null;
-      const input = ProposeEditInput.safeParse(call.input);
-      return (
-        <Card key={call.run} data-testid="applied-directly">
+    render: (call) =>
+      call.status === "executed" && (
+        <Card key={call.id} data-testid="applied-directly">
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
               <span className="flex items-center gap-1.5"><Zap className="size-4" /> Applied directly</span>
-              <Badge variant="success">by rule</Badge>
+              <Badge variant="success">applied</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
-            {input.success && input.data.edits.map((e, i) => (
-              <div key={i} className="text-xs">
-                <span className="tc-del">{e.find}</span> <span className="tc-ins">{e.replace}</span>
-              </div>
-            ))}
+            <Edits input={call.input} />
+            {call.reason && <p className="text-xs text-muted-foreground wrap-anywhere" data-testid="applied-reason">{call.reason}</p>}
           </CardContent>
         </Card>
-      );
-    },
-  }).filter(Boolean);
-  const recent = proposals.filter((p) => p.action === "propose_edit").slice(-5).reverse();
-  if (!recent.length && !appliedDirectly.length) return null;
+      ),
+  });
+  const appliedDirectly = applied.rendered.filter(Boolean);
+  const edits = proposals.filter((p) => p.action === "propose_edit");
+  // Every pending proposal stays reachable; settled ones are only a short history. Newest first.
+  const shown = [...edits.filter((p) => p.status === "pending").reverse(), ...edits.filter((p) => p.status !== "pending").slice(-SETTLED_SHOWN).reverse()];
+  if (!shown.length && !appliedDirectly.length && !applied.error) return null;
   return (
     <div className="flex flex-col gap-3">
+      {applied.error && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700" role="alert">Edits applied directly could not be loaded: {applied.error.message}</p>}
       {appliedDirectly}
-      {recent.map((p) => {
-        const input = ProposeEditInput.safeParse(p.input);
-        return (
-          <Card key={p.id} data-testid="suggestion" data-status={p.status}>
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                Suggested edits
-                <Badge variant={p.status === "pending" ? "warning" : p.status === "applied" ? "success" : "secondary"}>{p.status}</Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {input.success &&
-                input.data.edits.map((e, i) => (
-                  <div key={i} className="text-xs">
-                    <span className="tc-del">{e.find}</span> <span className="tc-ins">{e.replace}</span>
-                    <p className="mt-0.5 text-muted-foreground">{e.rationale}</p>
-                  </div>
-                ))}
-              {p.status === "pending" && (
-                <div className="mt-1 flex gap-2">
-                  <Button size="xs" onClick={() => onAccept(p.id)} data-testid="accept">
-                    <Check /> Accept
-                  </Button>
-                  <Button size="xs" variant="outline" onClick={() => onReject(p.id)}>
-                    <X /> Reject
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
+      {shown.map((p) => (
+        <SuggestionCard key={p.id} proposal={p} approve={approve} reject={reject} />
+      ))}
     </div>
   );
 }

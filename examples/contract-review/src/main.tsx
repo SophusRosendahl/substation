@@ -2,13 +2,20 @@ import { AgentosBrowserClient, AgentosProvider } from "@agentos/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { DocPage } from "@/pages/DocPage";
 import { RulesPage } from "@/pages/RulesPage";
 import "./index.css";
 
-const queryClient = new QueryClient();
+// One retry: the app's errors (e.g. an unknown document) state the fix, so show them soon.
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 const agentos = new AgentosBrowserClient({ user: { kind: "human", id: "u_demo", name: "Sam (Legal)" } });
+
+/** A fresh page per document, so a selection or draft never carries over to another document. */
+function DocRoute() {
+  const { docId = "contract" } = useParams();
+  return <DocPage key={docId} docId={docId} />;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -17,7 +24,7 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Navigate to="/docs/contract" replace />} />
-            <Route path="/docs/:docId" element={<DocPage />} />
+            <Route path="/docs/:docId" element={<DocRoute />} />
             <Route path="/rules" element={<RulesPage />} />
           </Routes>
         </BrowserRouter>

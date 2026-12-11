@@ -19,9 +19,11 @@
 
 body { @apply bg-background text-foreground antialiased; }
 
-/* Tracked changes and comment anchors (Tiptap decorations). */
+/* Tracked changes (<del>/<ins>) and comment anchors (Tiptap decorations). */
 .doc .ProseMirror p { @apply my-3 leading-7; }
-.doc .ProseMirror:focus { outline: none; }
+.doc .ProseMirror { @apply -mx-3 rounded-md px-3 outline-none; }
+.doc .ProseMirror:focus-visible { @apply ring-2 ring-ring/40; }
 .tc-del { @apply bg-red-50 text-red-700 line-through decoration-red-500; }
 .tc-ins { @apply bg-emerald-50 text-emerald-800 underline decoration-emerald-500 underline-offset-2; }
+.doc .tc-ins { @apply ml-1; }
 .comment-anchor { @apply bg-amber-100 rounded-sm; }
