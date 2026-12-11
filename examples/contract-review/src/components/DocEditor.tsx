@@ -8,7 +8,7 @@
  */
 import { Extension } from "@tiptap/core";
 import Paragraph from "@tiptap/extension-paragraph";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -119,6 +119,20 @@ function uniqueQuote(block: string, start: number, end: number): string {
   return block.slice(start, end);
 }
 
+/** A position as section and offset, which survives reloading the document. */
+type Point = { blockId: unknown; offset: number };
+function toPoint(doc: PMNode, pos: number): Point {
+  const $pos = doc.resolve(pos);
+  return { blockId: $pos.parent.attrs.blockId, offset: $pos.parentOffset };
+}
+function toPos(doc: PMNode, { blockId, offset }: Point): number {
+  let pos = 1;
+  doc.forEach((node, at) => {
+    if (node.attrs.blockId === blockId) pos = at + 1 + Math.min(offset, node.content.size);
+  });
+  return pos;
+}
+
 function selectionOf(state: EditorState): Selection {
   const { from, to, empty } = state.selection;
   if (empty) return { anchor: null };
@@ -170,8 +184,17 @@ export function DocEditor({
   });
 
   useEffect(() => {
-    // The caret starts at the top, where keyboard users begin reading.
-    editor?.chain().setMeta(LOAD, true).setContent(toContent(doc), { emitUpdate: false }).setTextSelection(1).run();
+    if (!editor) return;
+    // The caret starts at the top, where keyboard users begin reading. When the document reloads (e.g. after
+    // an accepted edit), it stays at the same offset in its section, wherever other sections' edits moved it.
+    const { from, to } = editor.state.selection;
+    const [start, end] = [toPoint(editor.state.doc, from), toPoint(editor.state.doc, to)];
+    editor
+      .chain()
+      .setMeta(LOAD, true)
+      .setContent(toContent(doc), { emitUpdate: false })
+      .command(({ tr }) => !!tr.setSelection(TextSelection.create(tr.doc, toPos(tr.doc, start), toPos(tr.doc, end))))
+      .run();
   }, [editor, doc]);
 
   useEffect(() => {

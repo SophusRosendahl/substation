@@ -55,14 +55,20 @@ function SuggestionCard({ proposal: p, approve, reject }: { proposal: Proposal; 
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
+        {p.status === "stale" && (
+          <p className="text-xs" data-testid="stale-reason">
+            Not applied: the text it quotes changed after it was suggested. Ask the agent again for a new suggestion.
+          </p>
+        )}
         {pending ? (
           <Edits input={p.input} rationale />
         ) : (
           // Settled: a short record; the document already shows the outcome.
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">{p.status === "stale" ? "Not applied: the document changed since it was suggested" : "The edits"}</summary>
+            <summary className="cursor-pointer">Details</summary>
             <div className="mt-2 flex flex-col gap-2">
-              {p.staleReason && <p className="wrap-anywhere" data-testid="stale-reason">{p.staleReason}</p>}
+              {/* The app's check, written for the agent: which quote no longer matches, and the closest text. */}
+              {p.staleReason && <p className="wrap-anywhere">{p.staleReason}</p>}
               <Edits input={p.input} />
             </div>
           </details>
@@ -86,11 +92,14 @@ function SuggestionCard({ proposal: p, approve, reject }: { proposal: Proposal; 
 export function Suggestions({
   docId,
   proposals,
+  error,
   approve,
   reject,
 }: {
   docId: string;
   proposals: Proposal[];
+  /** useProposals' load error. */
+  error: Error | undefined;
   approve: (id: string) => Promise<unknown>;
   reject: (id: string) => Promise<unknown>;
 }) {
@@ -117,10 +126,12 @@ export function Suggestions({
   const edits = proposals.filter((p) => p.action === "propose_edit");
   // Every pending proposal stays reachable; settled ones are only a short history. Newest first.
   const shown = [...edits.filter((p) => p.status === "pending").reverse(), ...edits.filter((p) => p.status !== "pending").slice(-SETTLED_SHOWN).reverse()];
-  if (!shown.length && !appliedDirectly.length && !applied.error) return null;
+  // Both lists load the document's proposals, so one failure is reported once.
+  const problem = error ?? applied.error;
+  if (!shown.length && !appliedDirectly.length && !problem) return null;
   return (
     <div className="flex flex-col gap-3">
-      {applied.error && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700" role="alert">Edits applied directly could not be loaded: {applied.error.message}</p>}
+      {problem && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 wrap-anywhere" role="alert">Suggestions could not be loaded: {problem.message}</p>}
       {appliedDirectly}
       {shown.map((p) => (
         <SuggestionCard key={p.id} proposal={p} approve={approve} reject={reject} />

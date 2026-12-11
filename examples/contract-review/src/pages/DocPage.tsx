@@ -17,7 +17,7 @@ export function DocPage({ docId }: { docId: string }) {
   const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, select: (all) => all.filter((r) => r.docId === docId) });
   const doc = useQuery({ queryKey: ["doc", docId], queryFn: () => api.doc(docId) });
   const comments = useQuery({ queryKey: ["comments", docId], queryFn: () => api.comments(docId) });
-  const { proposals, error: proposalsError, approve, reject } = useProposals(target);
+  const { proposals, loading: proposalsLoading, error: proposalsError, approve, reject } = useProposals(target);
   const [selection, setSelection] = useState<Selection>({ anchor: null });
 
   // Everything about this document arrives here: accepted edits change it, and new comments
@@ -79,9 +79,9 @@ export function DocPage({ docId }: { docId: string }) {
         )}
       </main>
       <aside className="flex min-w-0 flex-col gap-3 border-l border-border bg-muted/40 p-4">
-        {proposalsError && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700" role="alert">Suggestions could not be loaded: {proposalsError.message}</p>}
-        <Suggestions docId={docId} proposals={proposals} approve={approve} reject={reject} />
-        {comments.error && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700" role="alert">Comments could not be loaded: {comments.error.message}</p>}
+        {(proposalsLoading || comments.isPending) && <p className="text-xs text-muted-foreground" role="status">Loading suggestions and comments…</p>}
+        <Suggestions docId={docId} proposals={proposals} error={proposalsError} approve={approve} reject={reject} />
+        {comments.error && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 wrap-anywhere" role="alert">Comments could not be loaded: {comments.error.message}</p>}
         {doc.data && (
           <Comments
             docId={docId}
