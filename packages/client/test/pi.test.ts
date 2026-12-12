@@ -134,6 +134,22 @@ test("the harness's own finish is retried when the engine cannot be reached", as
   assert.equal((await engine.run(pkg.run.id)).run.status, "done");
 });
 
+test("when the engine stays unreachable, runWithPi logs it and still returns how the run ended", async (t) => {
+  const { client, pkg } = await claimedRun(t);
+  const down: AgentosClient = {
+    ...client,
+    callTool: async (runId, tool, input, key) => {
+      if (tool === "finish") throw new Error("Cannot reach the agentos engine");
+      return client.callTool(runId, tool, input, key);
+    },
+  };
+  const lines: string[] = [];
+  const { model } = scripted(t, [() => fauxAssistantMessage("Done here.")]);
+  const end = await runWithPi(pkg, down, { model, log: (line) => lines.push(line) });
+  assert.deepEqual(end, { outcome: "done", summary: "Done here." });
+  assert.match(lines.join("\n"), /could not end run/);
+});
+
 test("a tool the run does not have reaches the engine, which records it, and the model sees the engine's answer", async (t) => {
   const { engine, client, pkg } = await claimedRun(t);
   let seen = "";

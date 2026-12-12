@@ -16,6 +16,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ENGINE_HEADER } from "@agentos/core";
 import type { Plugin, ViteDevServer } from "vite";
 import type { Engine } from "./engine.js";
 import { createHandler, type NodeHandler } from "./http.js";
@@ -34,6 +35,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
   let child: ChildProcess | undefined;
   let current: { engine: Engine; handler: NodeHandler } | undefined;
   let devServer: ViteDevServer | undefined;
+  let stopping = false;
 
   async function load(server: ViteDevServer): Promise<NodeHandler> {
     const mod = (await server.ssrLoadModule(options.engine)) as { engine?: Engine };
@@ -81,7 +83,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
       env: { ...process.env, AGENTOS_URL: `http://localhost:${port}${basePath}` },
     });
     child.on("exit", (code, signal) => {
-      if (signal !== "SIGTERM") server.config.logger.error(`[agentos] harness worker exited (${code ?? signal}). Fix the error above and restart npm run dev.`);
+      if (!stopping && signal !== "SIGTERM") server.config.logger.error(`[agentos] harness worker exited (${code ?? signal}). Fix the error above and restart npm run dev.`);
     });
   }
 
@@ -93,14 +95,23 @@ export function agentos(options: AgentosViteOptions): Plugin {
         if (!req.url?.startsWith(basePath)) return next();
         load(server)
           .then((handle) => handle(req, res, next))
-          .catch(next);
+          .catch((err: Error) => {
+            // Answer as the engine, so clients show this error instead of blaming AGENTOS_URL.
+            if (res.headersSent) return next(err);
+            res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: "1" });
+            res.end(JSON.stringify({ error: `${options.engine} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
+          });
       });
       server.httpServer?.once("listening", () => startWorker(server));
       server.httpServer?.once("close", () => {
+        stopping = true;
         child?.kill("SIGTERM");
         current?.engine.close();
       });
-      process.once("exit", () => child?.kill("SIGTERM"));
+      process.once("exit", () => {
+        stopping = true;
+        child?.kill("SIGTERM");
+      });
     },
     // After Vite invalidates changed server files, load the engine again right
     // away, so a reload closes the old engine before anyone waits on it.

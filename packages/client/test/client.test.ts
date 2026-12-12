@@ -24,6 +24,12 @@ test("request errors say what to fix", async (t) => {
     new RegExp(`^Error: http://localhost:${app}/runs/claim answered HTTP 200 but is not an agentos engine\\. AGENTOS_URL must include the mount path \\(e\\.g\\. http://localhost:${app}/agentos\\)\\.$`),
   );
 
+  // The app server failed before reaching the engine, or an auth layer refused: the fix is not the URL.
+  const broken = await serve(t, (_req, res) => res.writeHead(500, { "content-type": "text/html" }).end("Internal Server Error"));
+  await assert.rejects(createClient({ url: `http://localhost:${broken}/agentos`, harness: "t" }).claim(), /answered HTTP 500 before reaching the agentos engine.*Check the app server's log/);
+  const locked = await serve(t, (_req, res) => res.writeHead(401).end());
+  await assert.rejects(createClient({ url: `http://localhost:${locked}/agentos`, harness: "t" }).claim(), /answered HTTP 401: an auth layer/);
+
   // Nothing listening.
   const gone = createServer().listen(0);
   await new Promise((r) => gone.once("listening", r));

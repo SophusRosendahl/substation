@@ -19,15 +19,19 @@ const label = (rule: Rule) =>
  */
 export function editPolicy(docId: string, finds: string[], approving = false): PolicyVerdict {
   const rules = db.rules().filter((r) => r.docId === docId);
-  const verdicts = finds.map((find) => {
+  // A quote that matches no single section is not judged here: propose_edit's
+  // check reports it to the agent (or marks the proposal stale on approval).
+  const verdicts = finds.flatMap((find) => {
     const block = db.blockOf(docId, find);
-    const section = block ? db.sectionName(docId, block.id) : "this text";
-    const rule = (block && strictest(rules.filter((r) => r.blockId === block.id))) ?? strictest(rules.filter((r) => !r.blockId));
+    if (!block) return [];
+    const section = db.sectionName(docId, block.id);
+    const rule = strictest(rules.filter((r) => r.blockId === block.id)) ?? strictest(rules.filter((r) => !r.blockId));
     if (!rule) return { decision: "propose" as const, reason: `No rule covers ${section}, so edits need approval.`, section };
     const effect = { auto: "apply edits directly", propose: "edits need approval", deny: "edits are not allowed" }[rule.decision];
     return { decision: rule.decision, reason: `Rule for ${label(rule)}: ${effect}.`, section };
   });
-  const verdict = strictest(verdicts)!;
+  const verdict = strictest(verdicts);
+  if (!verdict) return { decision: "propose", reason: "No quoted text matches a single section yet." };
   if (verdict.decision !== "deny") return { decision: verdict.decision, reason: verdict.reason };
   const denied = verdicts.filter((v) => v.decision === "deny");
   const reason = [...new Set(denied.map((v) => v.reason))].join(" ");

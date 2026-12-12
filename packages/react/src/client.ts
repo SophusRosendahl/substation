@@ -197,7 +197,10 @@ export class AgentosBrowserClient {
       const reload = s.seq !== undefined && seq < s.seq ? s.targets : s.fresh;
       s.seq = seq;
       s.retries = 0;
-      for (const e of this.entries.values()) if (e.subs.size && reload.has(e.target)) this.refresh(e);
+      // Also retry caches on this stream whose last load failed (e.g. while the engine was down).
+      for (const e of this.entries.values()) {
+        if (e.subs.size && (reload.has(e.target) || (s.targets.has(e.target) && e.state.error))) this.refresh(e);
+      }
       s.fresh = new Set();
     });
     source.onerror = () => {
@@ -315,15 +318,21 @@ export class AgentosBrowserClient {
           const [proposals, details] = await Promise.all([
             this.request<Proposal[]>(`/proposals?target=${encodeURIComponent(target)}`),
             Promise.all(
-              [...runs].map(async (run) => ({
-                run,
-                detail: (await this.request<{ detail: RunDetailEntry[] }>(`/runs/${encodeURIComponent(run)}`)).detail,
-              })),
+              [...runs].map(async (run) => {
+                try {
+                  return { run, detail: (await this.request<{ detail: RunDetailEntry[] }>(`/runs/${encodeURIComponent(run)}`)).detail };
+                } catch (err) {
+                  // The run is gone (e.g. the dev data was reset): forget it rather than fail the whole list.
+                  if ((err as { status?: number }).status !== 404) throw err;
+                  runs.delete(run);
+                  return { run, detail: [] as RunDetailEntry[] };
+                }
+              }),
             ),
           ]);
           const executed = details.flatMap(({ run, detail }) =>
             detail.flatMap((d, i): ToolCallView[] =>
-              d.kind === "tool_call" && d.tool === tool && d.result.status === "executed"
+              d.kind === "tool_call" && d.tool === tool && d.result.status === "executed" && (d.target ?? target) === target
                 ? [{ id: `${run}#${i}`, run, tool, input: d.input, status: "executed", output: d.result.output, reason: d.result.reason }]
                 : [],
             ),
@@ -335,7 +344,8 @@ export class AgentosBrowserClient {
         },
         relevant: (e) => {
           if (e.artifact === target && e.meta?.tool === tool && e.cause?.run) {
-            runs.add(e.cause.run);
+            // Only a direct execution (ref run:<id>); an approval's event refs its proposal.
+            if (e.ref === `run:${e.cause.run}`) runs.add(e.cause.run);
             return true;
           }
           return e.artifact.startsWith("proposal:") && e.meta?.action === tool;
@@ -373,12 +383,20 @@ export class AgentosBrowserClient {
       throw new Error(`Cannot reach the agentos engine at ${url} (${(err as Error).message}). Is the app server running?`);
     }
     if (!res.headers.has(ENGINE_HEADER)) {
+      // Only a non-error answer from something else means baseUrl is wrong.
       throw new Error(
-        `${url} answered HTTP ${res.status} but is not the agentos engine. Set baseUrl to the path the app serves agentos at (default "/agentos").`,
+        res.status >= 500
+          ? `${url} answered HTTP ${res.status} before reaching the agentos engine: the app server (or a proxy in front of it) failed or is restarting. This retries on the next update.`
+          : res.status === 401 || res.status === 403
+            ? `${url} answered HTTP ${res.status}: an auth layer in front of the agentos engine refused the request.`
+            : `${url} answered HTTP ${res.status} but is not the agentos engine. Set baseUrl to the path the app serves agentos at (default "/agentos").`,
       );
     }
     const data = (await res.json().catch(() => undefined)) as unknown;
-    if (!res.ok) throw new Error((data as ErrorBody | undefined)?.error ?? `The agentos engine answered HTTP ${res.status} for ${url}.`);
+    if (!res.ok) {
+      const error = new Error((data as ErrorBody | undefined)?.error ?? `The agentos engine answered HTTP ${res.status} for ${url}.`);
+      throw Object.assign(error, { status: res.status });
+    }
     return data as T;
   }
 }

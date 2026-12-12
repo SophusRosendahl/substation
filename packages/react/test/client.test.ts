@@ -205,7 +205,8 @@ test("targets that do not fit in one URL are split across streams, and each list
   await touch(targets[0]!, { target: targets[299]! });
   await until("the event", () => seen.get(targets[0]!) && seen.get(targets[299]!));
   await sleep(50);
-  assert.deepEqual([...seen], [[targets[0], 1], [targets[299], 1]]);
+  // Two streams deliver independently, so compare without order.
+  assert.deepEqual(new Map(seen), new Map([[targets[0], 1], [targets[299], 1]]));
 });
 
 test("an older answer that arrives late does not overwrite newer data", async (t) => {

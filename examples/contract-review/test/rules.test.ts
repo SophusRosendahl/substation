@@ -68,3 +68,12 @@ test("several rules on one scope (older data): the strictest wins, whichever is 
   sql.prepare("DELETE FROM rules WHERE id IN ('r_old_auto', 'r_new_deny')").run();
   sql.close();
 });
+
+test("a quote that matches no single section gets no rule's verdict: the check reports it instead", () => {
+  const { rule } = db.setRule({ docId: "contract", decision: "deny", note: "Locked" });
+  const v = editPolicy("contract", ["text that is not in the contract"]);
+  assert.equal(v.decision, "propose");
+  assert.match(v.reason!, /No quoted text matches a single section yet/);
+  assert.equal(editPolicy("contract", ["text that is not in the contract", S7]).decision, "deny", "the quotes that resolve still decide");
+  db.deleteRule(rule.id);
+});

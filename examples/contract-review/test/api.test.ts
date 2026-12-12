@@ -1,7 +1,7 @@
 /** The app's own API over HTTP: validation, @agent mentions, and the events it records. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -93,6 +93,24 @@ test("bodies must be JSON sent as application/json", async () => {
   const rule = await post("/api/rules", { docId: "contract", decision: "sometimes" });
   assert.equal(rule.status, 400);
   assert.match(rule.body.error, /^decision: .+\. Send \{ docId, blockId\?, decision: "auto" \| "propose" \| "deny", note\? \}\.$/);
+});
+
+test("a body split inside a multi-byte character arrives intact; one over 1 MB is refused", async () => {
+  const body = Buffer.from(JSON.stringify({ docId: "contract", body: "Ændring: æøå — ok" }));
+  const cut = body.indexOf(Buffer.from("æ")) + 1; // between the two bytes of "æ"
+  const status = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const req = request(`${base}/api/comments`, { method: "POST", headers: { "content-type": "application/json", "content-length": body.length } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8").on("data", (c) => (text += c)).on("end", () => resolve({ status: res.statusCode!, text }));
+    });
+    req.on("error", reject);
+    req.write(body.subarray(0, cut));
+    setTimeout(() => req.end(body.subarray(cut)), 20);
+  });
+  assert.equal(status.status, 200, status.text);
+  assert.match(status.text, /Ændring: æøå — ok/);
+  const big = await post("/api/comments", { docId: "contract", body: "x".repeat(1_100_000) });
+  assert.equal(big.status, 413);
 });
 
 test("rules: one per scope, and every change is an event on the document", async () => {

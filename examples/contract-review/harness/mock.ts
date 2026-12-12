@@ -28,6 +28,9 @@ const S12_NEW = "are subject to the limitation of liability in Section 7";
 
 const REWRITE = "Rewrite both clauses";
 const FLAG = "Just flag it";
+/** A question asks for an answer, not edits: the scripted scenarios only edit, so these get the honest reply. */
+const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
+
 const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
 const REAL_MODEL = "set ANTHROPIC_API_KEY (or OPENAI_API_KEY or GEMINI_API_KEY) in examples/contract-review/.env and restart the app";
 
@@ -125,7 +128,7 @@ export function mockModel(): Model<any> {
 
     const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId
       ? unknownInteraction
-      : field(prompt, "id") !== "contract" || !/\balign|liabilit|\bcap\b|playbook|indemn/i.test(request)
+      : field(prompt, "id") !== "contract" || !/\balign|liabilit|\bcap\b|playbook|indemn/i.test(request) || isQuestion(request)
         ? unknownRequest
         : /ask first/i.test(request) && continuation === undefined
           ? ask

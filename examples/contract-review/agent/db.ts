@@ -199,6 +199,8 @@ export const db = {
     const existing = sql.prepare("SELECT * FROM rules WHERE doc_id = ? AND block_id IS ? ORDER BY created_at, rowid").get(rule.docId, rule.blockId ?? null) as Row | undefined;
     if (existing) {
       sql.prepare("UPDATE rules SET decision = ?, note = ? WHERE id = ?").run(rule.decision, rule.note, existing.id);
+      // Older data may hold several rules for one scope: keep only this one.
+      sql.prepare("DELETE FROM rules WHERE doc_id = ? AND block_id IS ? AND id <> ?").run(rule.docId, rule.blockId ?? null, existing.id);
       return { rule: { ...toRule(existing), decision: rule.decision, note: rule.note }, replaced: true };
     }
     const id = `rule_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

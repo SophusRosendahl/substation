@@ -138,6 +138,27 @@ function assertPrincipal(by: Principal | undefined, verb: string): asserts by is
 
 const zodMessage = formatZodError;
 
+/** A principal as the log keeps it: identity only, never extra fields. Names are one line. */
+function principalOf(p: Principal): Principal {
+  const out: Principal = { kind: p.kind, id: String(p.id).slice(0, MAX_META_STRING) };
+  if (typeof p.name === "string") out.name = p.name.replace(/[\r\n\t]+/g, " ").slice(0, MAX_META_STRING);
+  return out;
+}
+
+function actorOf(a: Actor): Actor {
+  return a.onBehalfOf ? { ...principalOf(a), onBehalfOf: principalOf(a.onBehalfOf) } : principalOf(a);
+}
+
+function causeOf(c: NonNullable<LogEvent["cause"]>): NonNullable<LogEvent["cause"]> {
+  return {
+    ...(typeof c.event === "number" ? { event: c.event } : {}),
+    ...(typeof c.run === "string" ? { run: c.run.slice(0, MAX_META_STRING) } : {}),
+  };
+}
+
+/** Engines using each storage: close() closes it with the last one (a Vite reload can reuse an app's storage). */
+const storageUsers = new WeakMap<Storage, number>();
+
 const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
 export function createEngine(options: EngineOptions): Engine {
@@ -151,6 +172,7 @@ export function createEngine(options: EngineOptions): Engine {
   const runTimeoutMs = options.runTimeoutMs ?? 10 * 60_000;
   const log = options.log ?? ((message: string) => console.warn(`[agentos] ${message}`));
   const byName = new Map(interactions.map((i) => [i.name, i]));
+  storageUsers.set(storage, (storageUsers.get(storage) ?? 0) + 1);
   let closed = false;
 
   function assertOpen() {
@@ -165,7 +187,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   async function emit(input: Omit<LogEvent, "seq" | "ts">): Promise<LogEvent> {
-    const event = await storage.appendEvent(input);
+    const event = await storage.appendEvent({ ...input, actor: actorOf(input.actor) });
     const target = event.meta?.target;
     for (const l of listeners) {
       if (l.targets.has(event.artifact) || (typeof target === "string" && l.targets.has(target))) {
@@ -239,6 +261,12 @@ export function createEngine(options: EngineOptions): Engine {
     if (!input.actor?.kind || !input.actor.id) {
       throw new EngineError(400, `actor is required: { kind: "human" | "agent" | "system", id: "…" }.`);
     }
+    if (input.meta !== undefined && (input.meta === null || typeof input.meta !== "object" || Array.isArray(input.meta))) {
+      throw new EngineError(400, `meta must be an object of small scalars, e.g. { "target": "doc:contract" }.`);
+    }
+    if (input.ref != null && (typeof input.ref !== "string" || input.ref.length > MAX_META_STRING)) {
+      throw new EngineError(400, `ref must be a reference string of at most ${MAX_META_STRING} characters, e.g. "comment:c_1". Put content in your app.`);
+    }
     for (const [key, value] of Object.entries(input.meta ?? {})) {
       if (value === null || typeof value === "object") {
         throw new EngineError(400, `meta.${key} is not a scalar. meta holds small scalars only (string, number, boolean); put content in your app and reference it with ref.`);
@@ -261,8 +289,8 @@ export function createEngine(options: EngineOptions): Engine {
     const event = await emit({
       artifact: input.artifact,
       change: input.change,
-      actor: input.actor,
-      ...(input.cause ? { cause: input.cause } : {}),
+      actor: actorOf(input.actor),
+      ...(input.cause ? { cause: causeOf(input.cause) } : {}),
       ...(input.ref != null ? { ref: input.ref } : {}),
       ...(input.meta ? { meta: input.meta } : {}),
     });
@@ -352,7 +380,10 @@ export function createEngine(options: EngineOptions): Engine {
     assertOpen();
     if (!body?.harness) throw new EngineError(400, `harness is required: a name for the worker, e.g. "pi-worker".`);
     if (body.interactions !== undefined) {
-      const unknown = Array.isArray(body.interactions) ? body.interactions.filter((n) => !byName.has(n)) : [String(body.interactions)];
+      if (!Array.isArray(body.interactions) || body.interactions.some((n) => typeof n !== "string")) {
+        throw new EngineError(400, `interactions must be an array of interaction names, e.g. ["${[...byName.keys()][0] ?? "comment.mention"}"].`);
+      }
+      const unknown = body.interactions.filter((n) => !byName.has(n));
       if (unknown.length) {
         throw new EngineError(400, `Unknown interaction ${unknown.map((n) => JSON.stringify(n)).join(", ")} in interactions. Registered: ${[...byName.keys()].join(", ")}.`);
       }
@@ -397,8 +428,11 @@ export function createEngine(options: EngineOptions): Engine {
   // --- tool calls -----------------------------------------------------------
   /** Evaluates an action's policy. Fails closed: a policy that throws or returns no decision denies. */
   function decide(action: ActionDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
-    if (typeof action.policy !== "function") return { decision: action.policy };
     const fix = `Fix the policy of ${action.name} in agent/actions.ts.`;
+    if (typeof action.policy !== "function") {
+      if (DECISIONS.has(action.policy)) return { decision: action.policy };
+      return { decision: "deny", reason: `The policy for ${action.name} is ${JSON.stringify(action.policy)}, not "auto", "propose", "deny" or a function, so the call was denied. ${fix}` };
+    }
     let verdict: unknown;
     try {
       verdict = action.policy(input, {
@@ -409,6 +443,10 @@ export function createEngine(options: EngineOptions): Engine {
     } catch (err) {
       log(`Policy of ${action.name} threw: ${(err as Error).message}. ${fix}`);
       return { decision: "deny", reason: `The policy for ${action.name} failed (${(err as Error).message}), so the call was denied. ${fix}` };
+    }
+    if (typeof (verdict as { then?: unknown })?.then === "function") {
+      // Denied below; keep its rejection from crashing the process.
+      (verdict as Promise<unknown>).then(undefined, (err) => log(`Async policy of ${action.name} rejected: ${(err as Error)?.message}. ${fix}`));
     }
     const v = (typeof verdict === "string" ? { decision: verdict } : verdict) as PolicyVerdict | undefined;
     if (!v || typeof v !== "object" || !DECISIONS.has(v.decision)) {
@@ -513,6 +551,7 @@ export function createEngine(options: EngineOptions): Engine {
   async function callToolOnce(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult> {
     const run = await requireRun(runId);
     const scope = `run:${runId}`;
+    let target: ArtifactRef | undefined;
     const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolResult } | ToolResult | undefined;
     if (seen) {
       const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolResult };
@@ -586,9 +625,17 @@ export function createEngine(options: EngineOptions): Engine {
         result = { status: "denied", reason: `Tool "${tool}" is not available in "${interaction.name}". Use one of: ${allowed}.` };
       } else {
         result = await runAction(run, action, body.input);
+        if (result.status === "executed" || result.status === "proposed") {
+          // Which artifact it acted on, so a page can list the calls for its own target.
+          try {
+            target = action.target(action.input.parse(body.input));
+          } catch {
+            // runAction already validated both; nothing to add.
+          }
+        }
       }
     }
-    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result });
+    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result, ...(target ? { target } : {}) });
     await remember(result);
     return result;
   }
@@ -597,6 +644,9 @@ export function createEngine(options: EngineOptions): Engine {
   async function requirePending(proposalId: string): Promise<Proposal> {
     const proposal = await storage.proposal(proposalId);
     if (!proposal) throw new EngineError(404, `Proposal ${proposalId} does not exist. Use an id from GET /proposals?target=….`);
+    if (proposal.status === "approved") {
+      throw new EngineError(409, `Proposal ${proposalId} is being applied right now. Reload proposals in a moment.`);
+    }
     if (proposal.status !== "pending") {
       throw new EngineError(409, `Proposal ${proposalId} is ${proposal.status}; only pending proposals can be approved or rejected. Reload proposals.`);
     }
@@ -621,7 +671,7 @@ export function createEngine(options: EngineOptions): Engine {
     assertPrincipal(by, "approving");
     const proposal = await requirePending(proposalId);
     const run = await requireRun(proposal.run);
-    const action = interactionOf(run).actions.find((a) => a.name === proposal.action);
+    const action = byName.get(run.interaction)?.actions.find((a) => a.name === proposal.action);
 
     // Claim it first, so a second approve or a reject can't interleave with the user's code.
     if (!(await storage.setProposalStatus(proposal.id, "approved", ["pending"]))) {
@@ -630,7 +680,11 @@ export function createEngine(options: EngineOptions): Engine {
     const settle = (status: ProposalStatus, staleReason?: string) => setProposal(proposal, status, by, ["approved"], staleReason);
     const release = () => storage.setProposalStatus(proposal.id, "pending", ["approved"]);
 
-    if (!action) return settle("stale", `The app no longer has the action ${proposal.action}.`);
+    if (!action) {
+      return settle("stale", byName.has(run.interaction)
+        ? `The app no longer has the action ${proposal.action} in "${run.interaction}".`
+        : `The app no longer has the interaction "${run.interaction}".`);
+    }
     // Re-validate and re-check policy: the app or the registry may have changed since.
     const parsed = action.input.safeParse(proposal.input);
     if (!parsed.success) return settle("stale", `The proposal no longer matches ${action.name}'s input: ${zodMessage(parsed.error)}.`);
@@ -658,7 +712,7 @@ export function createEngine(options: EngineOptions): Engine {
     await emit({
       artifact: proposal.target,
       change: "updated",
-      actor: { ...by },
+      actor: principalOf(by),
       cause: { run: run.id },
       ref: `proposal:${proposal.id}`,
       meta: { tool: action.name },
@@ -679,7 +733,7 @@ export function createEngine(options: EngineOptions): Engine {
     assertPrincipal(by, "cancelling");
     const run = await requireRun(runId);
     if (ENDED.has(run.status)) return run;
-    const cancelled = await setRunStatus(run, { status: "cancelled" }, { ...by }, ["queued", "running", "awaiting_approval", "needs_input"]);
+    const cancelled = await setRunStatus(run, { status: "cancelled" }, principalOf(by), ["queued", "running", "awaiting_approval", "needs_input"]);
     return cancelled ?? (await requireRun(runId));
   }
 
@@ -796,6 +850,13 @@ export function createEngine(options: EngineOptions): Engine {
     const minutes = Math.round(runTimeoutMs / 60_000) || 1;
     for (const run of await storage.inactiveRuns(ACTIVE, before)) {
       if (run.status === "running") {
+        // An answer the agent never received: continue the work from it instead of failing.
+        const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").reverse();
+        if (answered.length) {
+          const waiting = await setRunStatus(run, { status: "needs_input", summary: "The harness stopped before it received the answer; continuing in a new run." }, SYSTEM, ["running"]);
+          if (waiting) for (const a of answered) if (await startContinuation(waiting, a)) break;
+          continue;
+        }
         await setRunStatus(run, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min). Trigger the interaction again, or replay the run.` }, SYSTEM, ["running"]);
       } else {
         await setRunStatus(run, { status: "needs_input", summary: "The harness stopped waiting for an answer. Answering the open question starts a new run." }, SYSTEM, ["awaiting_approval"]);
@@ -803,9 +864,19 @@ export function createEngine(options: EngineOptions): Engine {
     }
   }
 
+  /** Proposals left `approved` (the server stopped or execute hung while applying) go back to pending. */
+  async function releaseStuckProposals(): Promise<void> {
+    const before = new Date(Date.now() - runTimeoutMs).toISOString();
+    for (const p of await storage.approvedBefore(before)) {
+      if (!(await storage.setProposalStatus(p.id, "pending", ["approved"]))) continue;
+      log(`Proposal ${p.id} was still being applied after ${Math.round(runTimeoutMs / 60_000) || 1} min (the server stopped or ${p.action}'s execute hung). It is pending again; check whether its change was applied before approving it again.`);
+      await emit({ artifact: `proposal:${p.id}`, change: "updated", actor: SYSTEM, cause: { run: p.run }, meta: { target: p.target, action: p.action, status: "pending" } });
+    }
+  }
+
   const sweeper = setInterval(() => {
     if (closed) return;
-    void expireDue().then(expireStaleRuns).catch((err) => log(`Sweep failed: ${(err as Error).message}`));
+    void expireDue().then(expireStaleRuns).then(releaseStuckProposals).catch((err) => log(`Sweep failed: ${(err as Error).message}`));
   }, 1000);
   sweeper.unref?.();
 
@@ -871,7 +942,7 @@ export function createEngine(options: EngineOptions): Engine {
       throw new EngineError(400, `This request has no options; answer with { text: "…" }.`);
     }
     const answerValue: ApprovalAnswer = {
-      by: { ...body.by },
+      by: principalOf(body.by),
       ...(body.choice ? { choice: body.choice } : {}),
       ...(body.text ? { text: body.text } : {}),
     };
@@ -880,7 +951,7 @@ export function createEngine(options: EngineOptions): Engine {
     await emit({
       artifact: `approval:${approvalId}`,
       change: "answered",
-      actor: { ...body.by },
+      actor: principalOf(body.by),
       cause: { run: request.run },
       meta: { target: request.target, status: "answered" },
     });
@@ -891,7 +962,7 @@ export function createEngine(options: EngineOptions): Engine {
       await startContinuation(run, answered);
     } else if (run?.status === "awaiting_approval") {
       const stillPending = (await storage.approvalsOfRun(run.id)).some((a) => a.status === "pending");
-      if (!stillPending) await setRunStatus(run, { status: "running" }, { ...body.by }, ["awaiting_approval"]);
+      if (!stillPending) await setRunStatus(run, { status: "running" }, principalOf(body.by), ["awaiting_approval"]);
     }
     return answered;
   }
@@ -910,7 +981,12 @@ export function createEngine(options: EngineOptions): Engine {
         // ignore
       }
     }
-    storage.close?.();
+    const users = (storageUsers.get(storage) ?? 1) - 1;
+    if (users > 0) storageUsers.set(storage, users);
+    else {
+      storageUsers.delete(storage);
+      storage.close?.();
+    }
   }
 
   return {

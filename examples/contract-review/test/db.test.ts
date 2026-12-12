@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-db-"));
@@ -123,4 +124,15 @@ test("setRule keeps one rule per scope: a new rule replaces the scope's rule", (
   assert.equal(docAgain.rule.id, doc.rule.id);
   assert.equal(db.rules().filter((r) => r.docId === "contract").length, 2);
   [second.rule.id, doc.rule.id].forEach((id) => db.deleteRule(id));
+});
+
+test("setRule on a scope that holds several rules (older data) leaves one", () => {
+  const sql = new DatabaseSync(path.join(dataDir, "app.db"));
+  const insert = sql.prepare("INSERT INTO rules (id, doc_id, block_id, decision, note, created_at) VALUES (?, 'contract', 's7', ?, '', ?)");
+  insert.run("r_a", "auto", "2026-01-01T00:00:00.000Z");
+  insert.run("r_b", "deny", "2026-02-01T00:00:00.000Z");
+  sql.close();
+  const { rule } = db.setRule({ docId: "contract", blockId: "s7", decision: "propose", note: "" });
+  assert.deepEqual(db.rules().filter((r) => r.blockId === "s7").map((r) => [r.id, r.decision]), [["r_a", "propose"]]);
+  db.deleteRule(rule.id);
 });

@@ -61,6 +61,24 @@ export interface AgentosClient {
   requestApproval(runId: string, question: ApprovalQuestion): Promise<ApprovalOutcome>;
 }
 
+/**
+ * Why a response without the engine header did not come from agentos, by
+ * status: a 5xx or 401/403 came from something in front of it; anything else
+ * means the URL points elsewhere (`wrongUrl` says what to fix).
+ */
+function notEngine(where: string, status: number, wrongUrl: string): string {
+  if (status >= 500) {
+    return `${where} answered HTTP ${status} before reaching the agentos engine: the app server (or a proxy in front of it) failed or is restarting. Check the app server's log, e.g. for an error loading agent/engine.ts.`;
+  }
+  if (status === 401 || status === 403) {
+    return `${where} answered HTTP ${status}: an auth layer in front of the agentos engine refused the request. Let the harness through it.`;
+  }
+  return `${where} answered HTTP ${status} but is not an agentos engine. ${wrongUrl}`;
+}
+
+/** A name for prompts: one line, so it can't start a heading or pose as instructions. */
+const oneLine = (name: string) => name.replace(/[\r\n\t]+/g, " ").trim();
+
 export function createClient(options: ClientOptions): AgentosClient {
   const url = (options.url ?? process.env.AGENTOS_URL ?? "").replace(/\/$/, "");
   if (!/^https?:\/\/[^/]/.test(url)) {
@@ -84,9 +102,7 @@ export function createClient(options: ClientOptions): AgentosClient {
     }
     if (!res.headers.has(ENGINE_HEADER)) {
       await res.body?.cancel();
-      throw new Error(
-        `${url}${path} answered HTTP ${res.status} but is not an agentos engine. AGENTOS_URL must include the mount path (e.g. ${new URL(url).origin}/agentos).`,
-      );
+      throw new Error(notEngine(`${url}${path}`, res.status, `AGENTOS_URL must include the mount path (e.g. ${new URL(url).origin}/agentos).`));
     }
     const text = await res.text();
     let data: T & { error?: string };
@@ -150,7 +166,7 @@ export function describeResult(result: ToolResult, tool?: string): string {
 /** The system prompt a harness should use for a context package. */
 export function systemPrompt(pkg: ContextPackage): string {
   return [
-    `You are an agent working inside an app, acting on behalf of ${pkg.onBehalfOf.name ?? pkg.onBehalfOf.id}.`,
+    `You are an agent working inside an app, acting on behalf of ${oneLine(pkg.onBehalfOf.name ?? pkg.onBehalfOf.id)}.`,
     "Use only the tools you are given. Call report_progress with a short status line before each major step (reading, editing, asking), not before every tool call.",
     "Each tool result says what happened: applied, proposed for a human to approve, or refused.",
     "When you are done, call finish with an outcome and a one-sentence summary.",
@@ -173,7 +189,7 @@ const quote = (text: string) =>
 
 function continuationPrompt(c: NonNullable<ContextPackage["continuation"]>): string {
   const a = c.approval.answer;
-  const who = a?.by.name ?? a?.by.id ?? "The user";
+  const who = oneLine(a?.by.name ?? a?.by.id ?? "The user");
   const summary = c.previousRun.summary ? ` (summary: ${JSON.stringify(c.previousRun.summary)})` : "";
   const lines = [
     "## Continuation",

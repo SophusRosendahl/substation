@@ -59,6 +59,8 @@ export interface Storage {
   /** With `from`, only if its status is one of them (atomic). Returns undefined if nothing matched. */
   /** `staleReason` is stored with a move to `stale`. */
   setProposalStatus(id: string, status: ProposalStatus, from?: ProposalStatus[], staleReason?: string): Promise<Proposal | undefined>;
+  /** Proposals whose status has been `approved` since before `before` (ISO time): their apply was cut off. */
+  approvedBefore(before: string): Promise<Proposal[]>;
 
   insertApproval(approval: ApprovalRequest): Promise<void>;
   approval(id: string): Promise<ApprovalRequest | undefined>;
@@ -125,7 +127,8 @@ CREATE TABLE IF NOT EXISTS proposals (
   status TEXT NOT NULL,
   rationale TEXT,
   stale_reason TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS proposals_target ON proposals(target);
 CREATE TABLE IF NOT EXISTS approvals (
@@ -237,6 +240,7 @@ export function sqliteStorage(path: string): Storage {
   if (!runColumns.includes("active_at")) db.exec("ALTER TABLE runs ADD COLUMN active_at TEXT");
   const proposalColumns = (db.prepare("PRAGMA table_info(proposals)").all() as Row[]).map((c) => c.name);
   if (!proposalColumns.includes("stale_reason")) db.exec("ALTER TABLE proposals ADD COLUMN stale_reason TEXT");
+  if (!proposalColumns.includes("updated_at")) db.exec("ALTER TABLE proposals ADD COLUMN updated_at TEXT");
   const statusIn = (list: string[]) => list.map(() => "?").join(",");
 
   return {
@@ -374,11 +378,16 @@ export function sqliteStorage(path: string): Storage {
         db.prepare("SELECT * FROM proposals WHERE target = ? ORDER BY created_at, rowid").all(target) as Row[]
       ).map(toProposal);
     },
+    async approvedBefore(before) {
+      return (
+        db.prepare("SELECT * FROM proposals WHERE status = 'approved' AND COALESCE(updated_at, created_at) < ?").all(before) as Row[]
+      ).map(toProposal);
+    },
     async setProposalStatus(id, status, from, staleReason) {
       const guard = from ? `AND status IN (${statusIn(from)})` : "";
       const r = db
-        .prepare(`UPDATE proposals SET status = ?, stale_reason = ? WHERE id = ? ${guard} RETURNING *`)
-        .get(status, status === "stale" ? (staleReason ?? null) : null, id, ...(from ?? [])) as
+        .prepare(`UPDATE proposals SET status = ?, stale_reason = ?, updated_at = ? WHERE id = ? ${guard} RETURNING *`)
+        .get(status, status === "stale" ? (staleReason ?? null) : null, new Date().toISOString(), id, ...(from ?? [])) as
         | Row
         | undefined;
       return r ? toProposal(r) : undefined;

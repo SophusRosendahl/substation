@@ -45,13 +45,22 @@ function send(res: ServerResponse, status: number, body: unknown) {
 }
 
 /** Reads a JSON body (Content-Type: application/json, so another site cannot post here) and validates it. */
+const MAX_BODY = 1_000_000;
+
 async function json<T>(req: IncomingMessage, schema: z.ZodType<T>, shape: string): Promise<T> {
   if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) {
     req.resume();
     throw new HttpError(415, "Send the body as JSON with Content-Type: application/json.");
   }
-  let raw = "";
-  for await (const chunk of req) raw += chunk;
+  // Decode once: a character split across chunks must not become U+FFFD.
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size <= MAX_BODY) chunks.push(chunk as Buffer);
+  }
+  if (size > MAX_BODY) throw new HttpError(413, `The body is over 1 MB. Send ${shape}.`);
+  const raw = Buffer.concat(chunks).toString("utf8");
   let body: unknown;
   try {
     body = JSON.parse(raw);

@@ -59,7 +59,7 @@ In `examples/contract-review` (any app with the same `agent/` files works the sa
 - `npm install` — also builds `packages/*`. Fails on Node older than 22.13.
 - `npm run check` — typecheck (packages, the example, package tests, `scripts/`, `evals/`), then registry validation: JSON on stdout, a one-line summary on stderr, exit 1 on errors. It loads `agent/engine.ts` and reports `not_registered` for an exported interaction the engine does not run, plus `engine_trigger`, duplicate names and invalid input schemas; warnings include `unused_action`. It checks every app under `examples/` that has `agent/interactions.ts`; a new app also needs adding to the `check` script's `tsc -b` list to be typechecked. Run it before you finish.
 - `npm test` — engine, client, React and example tests.
-- `npm run e2e` — approval-rule, ask-first, hero and reads scenarios against the mocked model (`PORT` picks the port). It starts its own dev server, so stop `npm run dev` first: Vite allows one dev server per project.
+- `npm run e2e` — approval-rule, ask-first, hero and reads scenarios against the mocked model (`PORT` picks the port). It starts its own dev server on its own data, so it can run next to `npm run dev`.
 - `npm run dev` — the demo app. `AGENTOS_MODEL=mock` forces the mocked model; `AGENTOS_WORKER=off` starts no worker, so you can drive runs by hand over HTTP; `AGENTOS_MOCK_DELAY_MS` is the mock's pause per step (default 600).
 - `npm run replay <runId>` — re-runs a run against the mocked model on a copy of the data.
 - After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.

@@ -82,6 +82,9 @@ export function defineAction<S extends z.ZodType, O>(
     );
   }
   inputJsonSchema(def.name, def.input);
+  if (typeof def.policy !== "function" && !["auto", "propose", "deny"].includes(def.policy as string)) {
+    throw new Error(`Action "${def.name}" has policy ${JSON.stringify(def.policy)}. Use "auto", "propose", "deny" or a function returning one of them.`);
+  }
   if (def.readOnly && def.policy === "propose") {
     throw new Error(`Action "${def.name}" is readOnly, so it cannot be proposed. Use policy "auto" (or a function returning auto or deny).`);
   }

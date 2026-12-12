@@ -25,9 +25,10 @@ export function pickModel(log: (line: string) => void): Model<any> {
     const [provider = "", ...rest] = choice.split("/");
     const model = (getModel as any)(provider, rest.join("/"));
     if (!model) throw new Error(`Unknown model "${choice}". Set AGENTOS_MODEL to "provider/model-id" (e.g. anthropic/claude-sonnet-4-6) or "mock".`);
-    if (!getEnvApiKey(provider)) {
-      const key = defaults.find(([, p]) => p === provider)?.[0] ?? `${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
-      throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${key} (the variable pi-ai reads for ${provider}) in ${envFile}.`);
+    // Checked only where the key variable is known: other providers (e.g. Bedrock, Vertex) may authenticate another way.
+    const key = defaults.find(([, p]) => p === provider)?.[0];
+    if (key && !getEnvApiKey(provider)) {
+      throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${key} in ${envFile}.`);
     }
     log(`using ${choice} (from AGENTOS_MODEL)`);
     return model;

@@ -186,7 +186,22 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
   engine.subscribe(list, () => undefined)();
   const fromQuery = seqParam(url.searchParams.get("after"), "after");
   const fromHeader = seqParam(req.headers["last-event-id"], "Last-Event-ID");
-  const latest = await engine.storage.latestSeq();
+  // Subscribe (buffering) before reading the log head, so nothing appended in between is lost.
+  const buffer: { seq: number }[] = [];
+  let live = false;
+  let write: (e: { seq: number }) => void = () => undefined;
+  const unsubscribe = engine.subscribe(
+    list,
+    (e) => (live ? write(e) : buffer.push(e)),
+    () => res.end(), // engine closed (dev reload): the client reconnects to the new one
+  );
+  let latest: number;
+  try {
+    latest = await engine.storage.latestSeq();
+  } catch (err) {
+    unsubscribe();
+    throw err;
+  }
   const requested = fromQuery === undefined && fromHeader === undefined ? undefined : Math.max(fromQuery ?? 0, fromHeader ?? 0);
   // A position past the log's end (e.g. the data was reset) would hide every new event.
   const after = requested === undefined ? undefined : Math.min(requested, latest);
@@ -201,20 +216,12 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
   res.write(": connected\n\n");
 
   let lastSent = after ?? 0;
-  const write = (e: { seq: number }) => {
+  write = (e: { seq: number }) => {
     if (e.seq <= lastSent) return;
     lastSent = e.seq;
     res.write(`id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`);
   };
-  // Subscribe first, buffer, then send the backlog, so nothing falls between the two.
-  const buffer: { seq: number }[] = [];
-  let live = false;
   const heartbeat = setInterval(() => res.write(": ping\n\n"), 15_000);
-  const unsubscribe = engine.subscribe(
-    list,
-    (e) => (live ? write(e) : buffer.push(e)),
-    () => res.end(), // engine closed (dev reload): the client reconnects to the new one
-  );
   req.on("close", () => {
     clearInterval(heartbeat);
     unsubscribe();
@@ -222,7 +229,7 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
   if (after !== undefined) {
     for (const e of await engine.storage.eventsFor(list, after)) write(e);
   }
-  // `latest` was read before subscribing, so everything after it reaches this stream live.
+  // Events after `latest` were buffered by the subscription, so the stream is live from here.
   const ready: StreamReady = { seq: Math.max(lastSent, latest) };
   res.write(`event: ready\nid: ${ready.seq}\ndata: ${JSON.stringify(ready)}\n\n`);
   live = true;

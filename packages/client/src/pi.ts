@@ -77,10 +77,12 @@ export interface RunWithPiOptions {
 }
 
 /**
- * Runs one claimed package to completion. Always ends the run, calling finish
- * itself if the model did not, and stops the agent once the run has ended.
+ * Runs one claimed package to completion. Ends the run, calling finish itself
+ * if the model did not, and stops the agent once the run has ended. If the
+ * engine can't be reached to end it, returns the intended end, so `workLoop`
+ * (whose handler this fits) keeps trying it.
  */
-export async function runWithPi(pkg: ContextPackage, client: AgentosClient, options: RunWithPiOptions): Promise<void> {
+export async function runWithPi(pkg: ContextPackage, client: AgentosClient, options: RunWithPiOptions): Promise<RunEnd | void> {
   const maxTurns = options.maxTurns ?? 25;
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
   const state: PiRunState = { finished: false, ended: false, asked: false, unnamed: 0 };
@@ -101,6 +103,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
     if (e.type === "tool_execution_end" && unknownArgs.has(e.toolCallId)) {
       try {
         const result = await client.callTool(pkg.run.id, e.toolName, unknownArgs.get(e.toolCallId) ?? {}, idempotencyKey(state, e.toolCallId, e.toolName));
+        if (result.status === "error" && result.code === "run_ended") state.ended = true;
         e.result.content = [{ type: "text", text: describeResult(result, e.toolName) }];
       } catch (err) {
         log(`could not report the unknown tool call ${e.toolName} to the engine: ${(err as Error).message}`);
@@ -127,10 +130,15 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
       maxTurns,
       error: thrown ? `Harness error: ${(thrown as Error).message}` : undefined,
     });
-    await endRun(client, pkg.run.id, end, log, options.signal?.aborted ? 1 : 5).catch((err) => {
-      if (!thrown) throw err;
+    try {
+      await endRun(client, pkg.run.id, end, log, options.signal?.aborted ? 1 : 5);
+    } catch (err) {
+      // Hand the intended end back (workLoop retries it with the same key), so an
+      // unreachable engine can't turn a pending question into a failed run.
       log((err as Error).message);
-    });
+      if (thrown) log(`harness error: ${(thrown as Error).message}`);
+      return end;
+    }
   }
   if (thrown) throw thrown;
 }

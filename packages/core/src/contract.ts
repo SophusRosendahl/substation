@@ -197,7 +197,8 @@ export interface Run extends RunRef {
  */
 export type RunDetailEntry =
   | { kind: "progress"; ts: string; message: string }
-  | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult };
+  /** `target`: the artifact an applied or proposed action acted on. */
+  | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult; target?: ArtifactRef };
 
 /** A run as the UI shows it: the run plus its latest progress line. */
 export interface RunView extends Run {

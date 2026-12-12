@@ -27,7 +27,7 @@ const port =
 const base = `http://localhost:${port}`;
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
 const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
-const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort"], {
+const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort", "--bypass-lock"], {
   env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "0", AGENTOS_DATA_DIR: dataDir },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
