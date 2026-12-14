@@ -21,7 +21,7 @@ npm install
 npm run dev          # no API key needed: a mocked model plays the scripted requests
 ```
 
-Open http://localhost:5173, select text in §7, and try three things:
+Open http://localhost:5173, select text in §7, and try these:
 
 | Comment | What happens |
 | --- | --- |
@@ -29,6 +29,13 @@ Open http://localhost:5173, select text in §7, and try three things:
 | `@agent ask first: align this with our liability cap in the playbook` | The agent asks *rewrite or just flag?* with buttons. Your answer starts a continuation run. |
 | The first comment again, with **Edit directly** picked under the box | No tracked changes: the edits apply at once (no rule covers them) and the agent replies with what it changed. Rules still win: one that needs approval turns it back into a suggestion. |
 | Set *Never allow* on §12 under **Approval rules**, then ask again | The engine refuses the edit and tells the agent which rule refused it. The agent tells you. |
+
+Then open **Tasks** and use the ticket *Check the Northwind MSA against our playbook*:
+
+| Comment on the ticket | What happens |
+| --- | --- |
+| `@agent take this one` | The agent moves the ticket to *In progress* and assigns it to itself. It reads the contract and the playbook, then moves the ticket to *In review* and assigns it back to you, with a comment on what it found. Every change shows in the ticket's activity. |
+| `@agent create the follow-ups and assign them` | The agent creates three follow-ups under the ticket: two for you and one for Alex (Finance). They show with a *From Agent* badge, and under *Assigned to you*. |
 
 To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key. Without a key, the mocked model knows only these scripted requests, and it says so for anything else.
 
@@ -99,7 +106,7 @@ The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 | `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the engine, client, React and example tests |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads and edit-directly scenarios over HTTP |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |

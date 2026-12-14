@@ -1,15 +1,17 @@
 /**
- * The app's own API: documents, comments and approval rules. Ordinary app
+ * The app's own API: documents, comments, approval rules and tasks. Ordinary app
  * traffic, not mediated by agentos. Human changes are recorded in the engine
  * with `engine.record()`: `comment.created` (how @agent mentions start runs)
- * and `rule.created` / `rule.updated` / `rule.deleted`. Every one carries
- * `meta.target = doc:<docId>`, so a page watching the document sees new
- * threads and rule changes live.
+ * and `rule.created` / `rule.updated` / `rule.deleted`, each with
+ * `meta.target = doc:<docId>` so a page watching the document sees them live;
+ * and for tasks `task.created` / `task.updated` (`meta.target = board:tasks`)
+ * and `task_comment.created` (how @agent on a task starts a run,
+ * `meta.target = task:<taskId>`).
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { formatZodError, type Principal } from "@agentos/core";
 import { z } from "zod";
-import { db } from "../agent/db.js";
+import { db, newRowId, TASK_STATUSES, type TaskStatus } from "../agent/db.js";
 import { engine } from "../agent/engine.js";
 
 /** v0 has no auth: one demo user. */
@@ -34,6 +36,18 @@ const newRule = z.object({
   decision: z.enum(["auto", "propose", "deny"]),
   note: z.string().max(200).default(""),
 });
+
+const newTask = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().default(""),
+  assignee: z.string().min(1).optional(),
+  docId: z.string().min(1).optional(),
+});
+const taskChange = z.object({
+  status: z.enum(TASK_STATUSES as [TaskStatus, ...TaskStatus[]]).optional(),
+  assignee: z.string().min(1).optional(),
+});
+const taskComment = z.object({ body: z.string().trim().min(1) });
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -80,9 +94,20 @@ function requireDoc(docId: string) {
   return doc;
 }
 
-const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newId = newRowId;
 
-const ROUTES = "GET /api/docs, GET /api/docs/:id, GET /api/docs/:id/comments, POST /api/comments, GET /api/rules, POST /api/rules, DELETE /api/rules/:id";
+function requireTask(id: string) {
+  const task = db.task(id);
+  if (!task) throw new HttpError(404, `No task ${id}. List tasks with GET /api/tasks.`);
+  return task;
+}
+function requireAssignee(id: string | undefined) {
+  if (id && !db.people().some((p) => p.id === id)) {
+    throw new HttpError(400, `No person "${id}". Use an id from GET /api/people. Hand a task to the agent with an @agent comment instead.`);
+  }
+}
+
+const ROUTES = "GET /api/docs, GET /api/docs/:id, GET /api/docs/:id/comments, POST /api/comments, GET /api/rules, POST /api/rules, DELETE /api/rules/:id, GET /api/people, GET /api/tasks, POST /api/tasks, PATCH /api/tasks/:id, GET /api/tasks/:id/activity, POST /api/tasks/:id/comments";
 
 async function route(req: IncomingMessage, res: ServerResponse, method: string, parts: string[]): Promise<void> {
   if (method === "GET" && parts[1] === "me") return send(res, 200, user);
@@ -141,6 +166,38 @@ async function route(req: IncomingMessage, res: ServerResponse, method: string, 
     db.deleteRule(rule.id);
     await engine.record({ artifact: `rule:${rule.id}`, change: "deleted", actor: user, meta: { target: `doc:${rule.docId}` } });
     return send(res, 200, { ok: true });
+  }
+  if (method === "GET" && parts[1] === "people" && parts.length === 2) return send(res, 200, db.people());
+  if (method === "GET" && parts[1] === "tasks" && parts.length === 2) return send(res, 200, db.tasks());
+  if (method === "POST" && parts[1] === "tasks" && parts.length === 2) {
+    const input = await json(req, newTask, "{ title, body?, assignee?, docId? }");
+    requireAssignee(input.assignee);
+    if (input.docId) requireDoc(input.docId);
+    const task = db.addTask({ id: newId("t"), title: input.title, body: input.body, status: "todo", createdBy: user.id, ...(input.assignee ? { assignee: input.assignee } : {}), ...(input.docId ? { docId: input.docId } : {}) });
+    await engine.record({ artifact: `task:${task.id}`, change: "created", actor: user, meta: { target: "board:tasks" } });
+    return send(res, 200, task);
+  }
+  if (method === "PATCH" && parts[1] === "tasks" && parts.length === 3) {
+    const task = requireTask(parts[2]!);
+    const change = await json(req, taskChange, '{ status?: "todo" | "in_progress" | "in_review" | "done", assignee? }');
+    requireAssignee(change.assignee);
+    if (db.updateTask(task.id, change, user.id)) {
+      await engine.record({ artifact: `task:${task.id}`, change: "updated", actor: user, meta: { target: "board:tasks" } });
+    }
+    return send(res, 200, db.task(task.id));
+  }
+  if (method === "GET" && parts[1] === "tasks" && parts[3] === "activity" && parts.length === 4) return send(res, 200, db.activity(requireTask(parts[2]!).id));
+  if (method === "POST" && parts[1] === "tasks" && parts[3] === "comments" && parts.length === 4) {
+    const task = requireTask(parts[2]!);
+    const { body } = await json(req, taskComment, "{ body }");
+    const comment = db.addActivity({ id: newId("tc"), taskId: task.id, authorId: user.id, kind: "comment", body });
+    await engine.record({
+      artifact: `task_comment:${comment.id}`,
+      change: "created",
+      actor: user,
+      meta: { mentionsAgent: MENTION.test(body), target: `task:${task.id}` },
+    });
+    return send(res, 200, comment);
   }
   return send(res, 404, { error: `No route ${method} /${parts.join("/")}. Routes: ${ROUTES}.` });
 }

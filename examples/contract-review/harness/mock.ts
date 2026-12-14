@@ -6,6 +6,11 @@
  *   contract: read the playbook, propose edits to §7 and §12, reply, finish;
  * - the same with "ask first": request_approval (Rewrite / Just flag), then
  *   finish needs_input; the continuation run follows the answer.
+ * - tasks: "@agent take this one" on the ticket "Check the Northwind MSA…":
+ *   move it to In progress, read both documents, move it to In review back to
+ *   the requester, comment with the findings;
+ * - "@agent create the follow-ups and assign them" on the same ticket: create
+ *   three follow-ups (two for Sam, one for Alex) and say so.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
  * without an API key, add a scenario here (and an e2e case to guard it).
  *
@@ -32,6 +37,7 @@ const FLAG = "Just flag it";
 const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
 
 const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
+const TASK_SCRIPTED = "\"@agent take this one\" or \"@agent create the follow-ups and assign them\" on the task \"Check the Northwind MSA against our playbook\"";
 const REAL_MODEL = "set ANTHROPIC_API_KEY (or OPENAI_API_KEY or GEMINI_API_KEY) in examples/contract-review/.env and restart the app";
 
 let model: Model<any> | undefined;
@@ -128,6 +134,51 @@ export function mockModel(): Model<any> {
       [fauxToolCall("reply_to_thread", { threadId, body: (replies[outcome.status] ?? replies.error!)(outcome.text) })],
       [fauxToolCall("finish", { outcome: finishedAs, summary })],
     ];
+
+    const taskId = field(prompt, "taskId");
+    if (tools.includes("comment_on_task") && taskId) {
+      const requestedBy = field(prompt, "requestedBy") ?? "u_demo";
+      const work = [
+        [fauxToolCall("report_progress", { message: "Picking up the ticket…" }), fauxToolCall("update_task", { taskId, status: "in_progress", assignee: "agent" })],
+        [
+          fauxToolCall("report_progress", { message: "Reading the contract and the playbook…" }),
+          fauxToolCall("read_document", { docId: "contract" }),
+          fauxToolCall("read_document", { docId: "playbook" }),
+        ],
+        [fauxToolCall("report_progress", { message: "Updating the ticket…" }), fauxToolCall("update_task", { taskId, status: "in_review", assignee: requestedBy })],
+        [
+          fauxToolCall("comment_on_task", {
+            taskId,
+            body: "Checked the MSA against the playbook. Two clauses need Legal: §7 caps liability at 2x fees over 24 months (playbook: 12 months' fees, no multiples), and §12 gives indemnities a separate 3x cap \"notwithstanding Section 7\" (playbook: same cap as §7). Everything else matches. I've moved this to In review and assigned it back to you.",
+          }),
+        ],
+        [fauxToolCall("finish", { outcome: "done", summary: "Checked the MSA against the playbook: §7 and §12 need Legal. Ticket moved to In review." })],
+      ];
+      const followUp = (title: string, body: string, assignee: string) => fauxToolCall("create_task", { parentId: taskId, title, body, assignee });
+      const assign = [
+        [fauxToolCall("report_progress", { message: "Reading the contract…" }), fauxToolCall("read_document", { docId: "contract" })],
+        [
+          fauxToolCall("report_progress", { message: "Creating follow-ups…" }),
+          followUp("Approve the §7 liability cap change", "§7 caps liability at 2x fees over 24 months; the playbook allows 12 months' fees. Decide whether to send Northwind the playbook wording.", requestedBy),
+          followUp("Bring §12 indemnities under the general cap", "§12 has a separate 3x indemnity cap \"notwithstanding Section 7\". The playbook says indemnities sit under the §7 cap.", requestedBy),
+          followUp("Check the revenue impact of a 12-month cap", "If Northwind accepts the playbook cap, our exposure drops from 2x fees over 24 months to 12 months' fees. Confirm Finance is fine with that.", "u_alex"),
+        ],
+        [fauxToolCall("comment_on_task", { taskId, body: "I've created three follow-ups under this ticket: two for you (§7 and §12) and one for Alex (Finance), on the revenue impact of the new cap." })],
+        [fauxToolCall("finish", { outcome: "done", summary: "Created three follow-ups: two for Sam, one for Alex." })],
+      ];
+      const unknownTask = [
+        [fauxToolCall("comment_on_task", { taskId, body: `I'm the mocked model, so I only know the scripted demo: ${TASK_SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
+        [fauxToolCall("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
+      ];
+      const taskScript = taskId !== "t_check" || isQuestion(request)
+        ? unknownTask
+        : /assign|follow.?up|split|break|hand out|delegate/i.test(request)
+          ? assign
+          : /take|check|review|look|handle|pick|do (this|it)/i.test(request)
+            ? work
+            : unknownTask;
+      return fauxAssistantMessage(taskScript[Math.min(turn, taskScript.length - 1)]!, { stopReason: "toolUse" });
+    }
 
     const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId
       ? unknownInteraction

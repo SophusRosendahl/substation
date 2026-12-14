@@ -7,7 +7,9 @@
  * 2. the hero comment: proposal for §7 and §12, reply, approve applies both;
  *    reading the playbook logged no event (reads are not changes);
  * 3. edit directly: the same comment in "edit" mode applies both edits with
- *    no proposal, and the reply says so.
+ *    no proposal, and the reply says so;
+ * 4. a ticket: @agent on a task moves it to In review, back to the requester,
+ *    with a comment; then @agent creates follow-ups assigned to people.
  * PORT picks the port (default: a free one). The dev server and its worker
  * are stopped on every exit path.
  */
@@ -226,6 +228,32 @@ async function scenarios() {
     const edited = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
     if (!edited.blocks.find((b) => b.id === "s7")?.text.includes("twelve (12) months")) fail("§7 was not edited directly");
     console.log("E2E: edit-directly scenario passed (edit mode -> applied with no proposal -> reply says so)");
+  }
+
+  // --- Scenario 4: tickets. The agent works one and updates it, then assigns follow-ups to people. ---
+  {
+    type Task = { id: string; status: string; assignee?: string; parentId?: string; createdBy: string };
+    type Activity = { authorId: string; kind: string; body: string };
+    const agentComments = async () => ((await json("/api/tasks/t_check/activity")) as Activity[]).filter((a) => a.authorId === "agent" && a.kind === "comment");
+    await post("/api/tasks/t_check/comments", { body: "@agent take this one" });
+    await until("the agent to move the ticket to In review, back to Sam", async () => {
+      const task = ((await json("/api/tasks")) as Task[]).find((t) => t.id === "t_check");
+      return task?.status === "in_review" && task.assignee === "u_demo" ? task : undefined;
+    });
+    const [finding] = await until("the agent's comment on the ticket", async () => ((await agentComments()).length ? agentComments() : undefined));
+    if (!/§7/.test(finding!.body) || !/§12/.test(finding!.body)) fail(`the agent's comment should name §7 and §12, got: ${finding!.body}`);
+    const changes = ((await json("/api/tasks/t_check/activity")) as Activity[]).filter((a) => a.authorId === "agent" && a.kind === "change");
+    if (changes.length !== 2) fail(`expected two changes by the agent in the activity, got: ${JSON.stringify(changes)}`);
+    console.log("E2E: ticket scenario passed (@agent on a task -> In progress -> In review, assigned back -> comment)");
+
+    await post("/api/tasks/t_check/comments", { body: "@agent create the follow-ups and assign them" });
+    const followUps = await until("the agent's follow-ups", async () => {
+      const list = ((await json("/api/tasks")) as Task[]).filter((t) => t.parentId === "t_check" && t.createdBy === "agent");
+      return list.length === 3 && (await agentComments()).length === 2 ? list : undefined;
+    });
+    const mine = followUps.filter((t) => t.assignee === "u_demo").length;
+    if (mine !== 2 || !followUps.some((t) => t.assignee === "u_alex")) fail(`expected two follow-ups for Sam and one for Alex, got: ${JSON.stringify(followUps)}`);
+    console.log("E2E: assign-work scenario passed (@agent -> three follow-ups: two for Sam, one for Alex)");
   }
 }
 

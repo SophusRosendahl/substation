@@ -1,5 +1,6 @@
 /**
- * The app's own data layer: documents split into blocks, comments and approval rules.
+ * The app's own data layer: documents split into blocks, comments, approval
+ * rules, and tasks (tickets) with their activity.
  * SQLite via node:sqlite; seeded on first boot. Set AGENTOS_DATA_DIR to
  * change where the files live (replay and CI use a temp copy).
  */
@@ -7,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { StaleError } from "@agentos/core";
-import { seed, seedRules } from "./seed.js";
+import { people, seed, seedRules, seedTasks } from "./seed.js";
 
 export interface Block { id: string; text: string }
 export interface Doc { id: string; title: string; blocks: Block[]; related: string[] }
@@ -44,6 +45,35 @@ export interface Rule {
   createdAt?: string;
 }
 
+export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
+export const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
+export const STATUS_NAMES: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", in_review: "In review", done: "Done" };
+
+/** A ticket. `assignee` is a person's id, "agent", or absent; `parentId` makes it a follow-up of another task. */
+export interface Task {
+  id: string;
+  title: string;
+  body: string;
+  status: TaskStatus;
+  assignee?: string;
+  docId?: string;
+  parentId?: string;
+  createdBy: string;
+  createdAt?: string;
+}
+
+/** A task's history: comments, and changes such as "moved this to In review". */
+export interface Activity {
+  id: string;
+  taskId: string;
+  authorId: string;
+  kind: "comment" | "change";
+  body: string;
+  createdAt?: string;
+}
+
+export interface Person { id: string; name: string }
+
 export const dataDir = path.resolve(process.env.AGENTOS_DATA_DIR ?? "data");
 mkdirSync(dataDir, { recursive: true });
 const sql = new DatabaseSync(path.join(dataDir, "app.db"));
@@ -57,6 +87,13 @@ sql.exec(`
   CREATE TABLE IF NOT EXISTS comments (
     id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, doc_id TEXT NOT NULL, author_id TEXT NOT NULL, body TEXT NOT NULL,
     anchor_block_id TEXT, anchor_text TEXT, created_at TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'suggest'
+  );
+  CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL, assignee TEXT, doc_id TEXT,
+    parent_id TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS activity (
+    id TEXT PRIMARY KEY, task_id TEXT NOT NULL, author_id TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL
   );
 `);
 // Data dirs from before comments had a mode.
@@ -72,6 +109,15 @@ if (!sql.prepare("SELECT 1 FROM docs LIMIT 1").get()) {
   for (const doc of seed) {
     sql.prepare("INSERT INTO docs (id, title, related) VALUES (?, ?, ?)").run(doc.id, doc.title, JSON.stringify(doc.related));
     doc.blocks.forEach((b, i) => sql.prepare("INSERT INTO blocks (doc_id, id, pos, text) VALUES (?, ?, ?, ?)").run(doc.id, b.id, i, b.text));
+  }
+}
+
+// Seeded separately, so data dirs from before tasks get them too.
+if (!sql.prepare("SELECT 1 FROM tasks LIMIT 1").get()) {
+  for (const t of seedTasks) {
+    sql.prepare("INSERT INTO tasks (id, title, body, status, assignee, doc_id, parent_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      t.id, t.title, t.body, t.status, t.assignee ?? null, t.docId ?? null, t.parentId ?? null, t.createdBy, new Date().toISOString(),
+    );
   }
 }
 
@@ -96,6 +142,22 @@ const toRule = (r: Row): Rule => ({
   note: r.note,
   createdAt: r.created_at,
 });
+
+const toTask = (r: Row): Task => ({
+  id: r.id,
+  title: r.title,
+  body: r.body,
+  status: r.status,
+  ...(r.assignee ? { assignee: r.assignee } : {}),
+  ...(r.doc_id ? { docId: r.doc_id } : {}),
+  ...(r.parent_id ? { parentId: r.parent_id } : {}),
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+});
+const toActivity = (r: Row): Activity => ({ id: r.id, taskId: r.task_id, authorId: r.author_id, kind: r.kind, body: r.body, createdAt: r.created_at });
+
+/** "Sam (Legal)", "Agent", or the id itself. */
+export const personName = (id: string | undefined) => (id === "agent" ? "Agent" : people.find((p) => p.id === id)?.name ?? id ?? "nobody");
 
 const blocksOf = (docId: string): Block[] =>
   (sql.prepare("SELECT id, text FROM blocks WHERE doc_id = ? ORDER BY pos").all(docId) as Row[]).map((b) => ({ id: b.id, text: b.text }));
@@ -175,6 +237,9 @@ function closest(blocks: Block[], find: string, where: (b: Block) => string): st
   return ` Closest text, in ${where(block)}: ${short(text, 160)}; yours differs after ${short(tail)}.${hint}`;
 }
 
+/** A new row id such as "t_lx3k9a2f". */
+export const newRowId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 export const db = {
   docs: () => (sql.prepare("SELECT id, title FROM docs ORDER BY rowid").all() as Row[]).map((r) => ({ id: r.id as string, title: r.title as string })),
   doc: (id: string): Doc | undefined => {
@@ -218,6 +283,46 @@ export const db = {
       id, rule.docId, rule.blockId ?? null, rule.decision, rule.note, createdAt,
     );
     return { rule: { ...rule, id, createdAt }, replaced: false };
+  },
+  people: (): Person[] => people,
+  tasks: () => (sql.prepare("SELECT * FROM tasks ORDER BY created_at, rowid").all() as Row[]).map(toTask),
+  task: (id: string): Task | undefined => {
+    const r = sql.prepare("SELECT * FROM tasks WHERE id = ?").get(id) as Row | undefined;
+    return r ? toTask(r) : undefined;
+  },
+  addTask: (t: Omit<Task, "createdAt">): Task => {
+    const createdAt = new Date().toISOString();
+    sql.prepare("INSERT INTO tasks (id, title, body, status, assignee, doc_id, parent_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      t.id, t.title, t.body, t.status, t.assignee ?? null, t.docId ?? null, t.parentId ?? null, t.createdBy, createdAt,
+    );
+    return { ...t, createdAt };
+  },
+  /**
+   * Changes a task's status and/or assignee, and records what changed in its
+   * activity as `by`. Returns the change as a sentence, or null if nothing changed.
+   */
+  updateTask: (id: string, change: { status?: TaskStatus; assignee?: string }, by: string): string | null => {
+    const task = db.task(id);
+    if (!task) return null;
+    const parts: string[] = [];
+    if (change.status && change.status !== task.status) parts.push(`moved this to ${STATUS_NAMES[change.status]}`);
+    if (change.assignee && change.assignee !== task.assignee) parts.push(`assigned it to ${personName(change.assignee)}`);
+    if (!parts.length) return null;
+    sql.prepare("UPDATE tasks SET status = ?, assignee = ? WHERE id = ?").run(change.status ?? task.status, change.assignee ?? task.assignee ?? null, id);
+    const body = parts.join(" and ");
+    db.addActivity({ id: newRowId("a"), taskId: id, authorId: by, kind: "change", body });
+    return body;
+  },
+  activity: (taskId: string) =>
+    (sql.prepare("SELECT * FROM activity WHERE task_id = ? ORDER BY created_at, rowid").all(taskId) as Row[]).map(toActivity),
+  activityItem: (id: string): Activity | undefined => {
+    const r = sql.prepare("SELECT * FROM activity WHERE id = ?").get(id) as Row | undefined;
+    return r ? toActivity(r) : undefined;
+  },
+  addActivity: (a: Omit<Activity, "createdAt">): Activity => {
+    const createdAt = new Date().toISOString();
+    sql.prepare("INSERT INTO activity (id, task_id, author_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(a.id, a.taskId, a.authorId, a.kind, a.body, createdAt);
+    return { ...a, createdAt };
   },
   deleteRule: (id: string) => sql.prepare("DELETE FROM rules WHERE id = ?").run(id).changes > 0,
   /** A readable name for a section: "§7 Limitation of Liability", or the block's lead-in. */

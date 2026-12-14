@@ -31,7 +31,7 @@ async function claimMention(body = "@agent align this with our liability cap in 
 
 test("every interaction exported from interactions.ts is registered", () => {
   assert.deepEqual(interactions, Object.values(defined));
-  assert.deepEqual(interactions.map((i) => i.name), ["comment.mention"]);
+  assert.deepEqual(interactions.map((i) => i.name), ["comment.mention", "task.mention"]);
 });
 
 test("a run started by a reply sees the text its thread is about", async () => {

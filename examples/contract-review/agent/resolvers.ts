@@ -1,5 +1,5 @@
 import { defineResolver, parseArtifact, type LogEvent } from "@agentos/core";
-import { db } from "./db.js";
+import { db, personName, STATUS_NAMES } from "./db.js";
 
 /** The comment that triggered the run (comment.created events are about `comment:<id>`). */
 const triggeringComment = (trigger: LogEvent) => db.comment(parseArtifact(trigger.artifact).id);
@@ -39,4 +39,41 @@ export const related = defineResolver({
     const doc = comment ? db.doc(comment.docId) : undefined;
     return (doc?.related ?? []).map((id) => ({ id, title: db.doc(id)?.title ?? id }));
   },
+});
+
+/** The task comment that triggered the run (task_comment.created events are about `task_comment:<id>`), and its task. */
+function triggeringTask(trigger: LogEvent) {
+  const ref = parseArtifact(trigger.artifact);
+  if (ref.type !== "task_comment") return undefined;
+  const comment = db.activityItem(ref.id);
+  const task = comment ? db.task(comment.taskId) : undefined;
+  return comment && task ? { comment, task } : undefined;
+}
+
+/** The task the agent was tagged on: the ticket, the request, its history and its follow-ups. */
+export const task = defineResolver({
+  name: "task",
+  resolve: ({ trigger }) => {
+    const found = triggeringTask(trigger);
+    if (!found) return null;
+    const { comment, task: t } = found;
+    return {
+      taskId: t.id,
+      title: t.title,
+      body: t.body,
+      status: t.status,
+      assignee: t.assignee ?? null,
+      docId: t.docId ?? null,
+      request: comment.body,
+      requestedBy: comment.authorId,
+      activity: db.activity(t.id).map((a) => ({ author: personName(a.authorId), kind: a.kind, body: a.body })),
+      followUps: db.tasks().filter((f) => f.parentId === t.id).map((f) => ({ title: f.title, assignee: personName(f.assignee), status: STATUS_NAMES[f.status] })),
+    };
+  },
+});
+
+/** People who can be assigned work, by id. */
+export const people = defineResolver({
+  name: "people",
+  resolve: () => db.people(),
 });

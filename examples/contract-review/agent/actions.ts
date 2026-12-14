@@ -1,6 +1,6 @@
 import { defineAction, parseArtifact, type ArtifactRef, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
-import { db, type CommentMode, type Rule, type RuleDecision } from "./db.js";
+import { db, newRowId, TASK_STATUSES, type CommentMode, type Rule, type RuleDecision, type TaskStatus } from "./db.js";
 
 const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
 const strictest = <T extends { decision: RuleDecision }>(list: T[]): T | undefined =>
@@ -112,5 +112,83 @@ export const replyToThread = defineAction({
     const id = `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     db.addComment({ id, threadId, docId: db.thread(own)[0]!.docId, authorId: actor.id, body });
     return { commentId: id };
+  },
+});
+
+/** The task a run was started from (a comment on it), so the agent stays on the ticket it was tagged on. */
+function ownTask(about: ArtifactRef): string {
+  const ref = parseArtifact(about);
+  const taskId = ref.type === "task_comment" ? db.activityItem(ref.id)?.taskId : undefined;
+  if (!taskId) throw new Error(`Task actions only work in runs started from a task comment; this run is about ${about}.`);
+  return taskId;
+}
+function requireOwnTask(taskId: string, about: ArtifactRef) {
+  const own = ownTask(about);
+  if (taskId !== own) throw new Error(`You can only change the task you were tagged on. Call it again with taskId "${own}" (task.taskId from the context).`);
+  return own;
+}
+const knownPerson = (id: string) => {
+  if (!db.people().some((p) => p.id === id)) throw new Error(`No person "${id}". Use an id from people in the context: ${db.people().map((p) => p.id).join(", ")}.`);
+};
+
+// Task status and assignment are workflow state the person hands over by
+// tagging the agent on the ticket, so they apply directly (policy "auto");
+// the activity log records every change with the agent as author.
+export const updateTask = defineAction({
+  name: "update_task",
+  description:
+    'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review and assign it back to the person who should check your work, or done if nothing is left. Every change shows in the task\'s activity.',
+  input: z.object({
+    taskId: plainId("t_check").describe("task.taskId from the context."),
+    status: z.enum(TASK_STATUSES as [string, ...string[]]).optional(),
+    assignee: z.string().optional().describe('A person\'s id from people, or "agent" for yourself.'),
+  }),
+  target: ({ taskId }) => `task:${taskId}`,
+  policy: "auto",
+  execute: ({ taskId, status, assignee }, { actor, run }) => {
+    requireOwnTask(taskId, run.about);
+    if (!status && !assignee) throw new Error("Nothing to change: send status, assignee or both.");
+    if (assignee && assignee !== "agent") knownPerson(assignee);
+    const changed = db.updateTask(taskId, { status: status as TaskStatus | undefined, assignee }, actor.id);
+    return { changed: changed ?? "nothing: the task already had these values" };
+  },
+});
+
+export const commentOnTask = defineAction({
+  name: "comment_on_task",
+  description:
+    "Comment on the task you were tagged on: say what you did or found, or answer the question. Do not ask questions here (a plain comment never reaches you again); ask with request_approval instead.",
+  input: z.object({
+    taskId: plainId("t_check").describe("task.taskId from the context."),
+    body: z.string().min(1),
+  }),
+  target: ({ taskId }) => `task:${taskId}`,
+  policy: "auto",
+  execute: ({ taskId, body }, { actor, run }) => {
+    requireOwnTask(taskId, run.about);
+    const id = newRowId("tc");
+    db.addActivity({ id, taskId, authorId: actor.id, kind: "comment", body });
+    return { commentId: id };
+  },
+});
+
+export const createTask = defineAction({
+  name: "create_task",
+  description:
+    "Create a follow-up of the task you were tagged on and assign it to a person: work only a person can do, such as a decision or a call with the customer. One call per task. The person sees it in their task list.",
+  input: z.object({
+    parentId: plainId("t_check").describe("task.taskId from the context: the new task is a follow-up of it."),
+    title: z.string().min(1).max(120).describe("What to do, as an instruction, e.g. \"Approve the §7 liability cap change\"."),
+    body: z.string().describe("Why, and what done looks like."),
+    assignee: z.string().describe("A person's id from people."),
+  }),
+  target: () => "board:tasks",
+  policy: "auto",
+  execute: ({ parentId, title, body, assignee }, { actor, run }) => {
+    requireOwnTask(parentId, run.about);
+    knownPerson(assignee);
+    const parent = db.task(parentId)!;
+    const task = db.addTask({ id: newRowId("t"), title, body, status: "todo", assignee, parentId, createdBy: actor.id, ...(parent.docId ? { docId: parent.docId } : {}) });
+    return { taskId: task.id };
   },
 });

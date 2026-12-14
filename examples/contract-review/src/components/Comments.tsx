@@ -23,7 +23,7 @@ function useAddComment(docId: string) {
 }
 
 /** Ctrl+Enter (Cmd+Enter on a Mac) sends the form; Enter alone adds a line. */
-function submitOnModEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+export function submitOnModEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     e.currentTarget.form?.requestSubmit();
@@ -78,7 +78,7 @@ function OpenQuestion({ request: a, answer }: { request: ApprovalRequest; answer
 }
 
 /** The agent's questions at `target`: open ones to answer, and answered or expired ones as a record of the exchange. */
-function AgentQuestions({ target }: { target: ArtifactRef }) {
+export function AgentQuestions({ target }: { target: ArtifactRef }) {
   const { all, error, answer } = useApprovals(target);
   if (error) return <p className="mt-2 text-xs text-red-700 wrap-anywhere" role="alert">The agent's questions could not be loaded: {error.message}</p>;
   return all.map((a) =>
@@ -130,9 +130,9 @@ function reviewSuggestion(id: string) {
   card.classList.add("flash");
 }
 
-function AgentStatus({ commentId, docId }: { commentId: string; docId: string }) {
-  const { run, active, error } = useRunStatus(`comment:${commentId}`);
-  const { proposals } = useProposals(`doc:${docId}`);
+/** The run started by `about` (the comment that tagged the agent): thinking box while it works, then its outcome and steps. */
+export function AgentStatus({ about, suggestionFor }: { about: ArtifactRef; suggestionFor?: (runId: string) => string | undefined }) {
+  const { run, active, error } = useRunStatus(about);
   const [open, setOpen] = useState(false);
   if (error) return <p className="mt-2 text-xs text-red-700 wrap-anywhere" role="alert">The agent's status could not be loaded: {error.message}</p>;
   if (!run) return null;
@@ -161,7 +161,7 @@ function AgentStatus({ commentId, docId }: { commentId: string; docId: string })
     status = <AgentThinking text={run.progress ?? (run.status === "queued" ? "Starting…" : "Reading the request…")} steps={steps} />;
   } else {
     const variant = run.status === "done" ? "success" : run.status === "needs_input" ? "warning" : "destructive";
-    const suggestion = proposals.find((p) => p.run === run.id && p.status === "pending");
+    const suggestion = suggestionFor?.(run.id);
     status = (
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground wrap-anywhere" data-testid="agent-status">
@@ -171,7 +171,7 @@ function AgentStatus({ commentId, docId }: { commentId: string; docId: string })
             <button
               type="button"
               className="flex items-center gap-1 rounded font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => reviewSuggestion(suggestion.id)}
+              onClick={() => reviewSuggestion(suggestion)}
               data-testid="review-suggestion"
             >
               Review suggestion <ArrowRight className="size-3" />
@@ -192,6 +192,8 @@ function AgentStatus({ commentId, docId }: { commentId: string; docId: string })
 
 function CommentItem({ comment, docId }: { comment: Comment; docId: string }) {
   const isAgent = comment.authorId === "agent";
+  const { proposals } = useProposals(`doc:${docId}`);
+  const suggestionFor = (runId: string) => proposals.find((p) => p.run === runId && p.status === "pending")?.id;
   return (
     <div className="py-2">
       <div className="flex items-center gap-1.5 text-xs font-medium">
@@ -207,7 +209,7 @@ function CommentItem({ comment, docId }: { comment: Comment; docId: string }) {
       {!isAgent && MENTION.test(comment.body) && (
         <>
           <AgentQuestions target={`comment:${comment.id}`} />
-          <AgentStatus commentId={comment.id} docId={docId} />
+          <AgentStatus about={`comment:${comment.id}`} suggestionFor={suggestionFor} />
         </>
       )}
     </div>
