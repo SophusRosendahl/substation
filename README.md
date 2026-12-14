@@ -2,9 +2,9 @@
 
 **Agents that work inside your app's objects (documents, comments, tasks), with proposals, an audit log and live updates. Bring your own harness.**
 
-![The contract-review demo: the agent was asked in a comment to align §7 with the playbook. Its edits to §7 and §12 wait as tracked changes, with Accept and Reject.](docs/assets/demo.png)
+![The contract-review demo: someone selects §7 and tags the agent in a comment. The thread shows the agent's steps live, its edits to §7 and §12 appear as tracked changes, and Accept applies both.](docs/assets/demo.gif)
 
-Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. Nothing in the contract changes until a person clicks **Accept**.
+Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
 agentos is not an agent loop. A harness (Pi today) runs the agent. agentos:
 - turns app events into runs with the right context;
@@ -49,7 +49,7 @@ Export an interaction and the engine runs it. The rest is your app as usual:
 - its API, which records human changes with `engine.record()`;
 - a harness worker.
 
-`npm run check` tells you when something doesn't line up.
+`npm run check` tells you when something doesn't line up. When a run does something you didn't expect, open **Steps** under the comment: it lists every call with its input, the policy's decision and its reason, and `npm run replay <runId>` runs it again against the mocked model.
 
 ## How it works
 
@@ -88,7 +88,7 @@ The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `validateRegistry`, `parseArtifact`, `formatZodError` |
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
 | `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`) |
-| `@agentos/react` | `AgentosBrowserClient` (works without React) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useToolCall`, `useAgentosEvents` |
+| `@agentos/react` | `AgentosBrowserClient` (works without React) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents` |
 
 <details>
 <summary><b>Commands and environment variables</b></summary>

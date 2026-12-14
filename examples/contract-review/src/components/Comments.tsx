@@ -2,7 +2,7 @@
 import type { ApprovalRequest, ArtifactRef } from "@agentos/core";
 import { useAgentosEvents, useApprovals, useRunStatus } from "@agentos/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bot, CircleHelp, Loader2, MessageSquare, Quote } from "lucide-react";
+import { Bot, CircleHelp, ListTree, Loader2, MessageSquare, Quote } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { api, MENTION, type Comment } from "@/lib/api";
 import type { Selection } from "./DocEditor";
+import { RunTimeline } from "./RunTimeline";
 
 function useAddComment(docId: string) {
   const qc = useQueryClient();
@@ -101,28 +102,47 @@ function AgentQuestions({ target }: { target: ArtifactRef }) {
 
 function AgentStatus({ commentId }: { commentId: string }) {
   const { run, active, error } = useRunStatus(`comment:${commentId}`);
+  const [open, setOpen] = useState(false);
   if (error) return <p className="mt-2 text-xs text-red-700 wrap-anywhere" role="alert">The agent's status could not be loaded: {error.message}</p>;
   if (!run) return null;
+  let status;
   if (run.status === "awaiting_approval") {
-    return (
-      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status">
+    status = (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status">
         <CircleHelp className="size-3" /> Waiting for your answer
       </div>
     );
-  }
-  if (active) {
-    return (
-      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status" role="status">
+  } else if (active) {
+    status = (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="agent-status" role="status">
         <Loader2 className="size-3 animate-spin" />
         {run.progress ?? (run.status === "queued" ? "Agent is starting…" : "Agent is working…")}
       </div>
     );
+  } else {
+    const variant = run.status === "done" ? "success" : run.status === "needs_input" ? "warning" : "destructive";
+    status = (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground wrap-anywhere" data-testid="agent-status">
+        <Badge variant={variant}>{run.status.replace("_", " ")}</Badge>
+        {run.status !== "done" && run.summary}
+      </div>
+    );
   }
-  const variant = run.status === "done" ? "success" : run.status === "needs_input" ? "warning" : "destructive";
   return (
-    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground wrap-anywhere" data-testid="agent-status">
-      <Badge variant={variant}>{run.status.replace("_", " ")}</Badge>
-      {run.status !== "done" && run.summary}
+    <div className="mt-2">
+      <div className="flex items-start justify-between gap-2">
+        {status}
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          data-testid="run-steps-toggle"
+        >
+          <ListTree className="size-3" /> {open ? "Hide steps" : "Steps"}
+        </button>
+      </div>
+      {open && <RunTimeline runId={run.id} />}
     </div>
   );
 }

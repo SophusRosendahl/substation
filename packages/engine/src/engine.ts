@@ -552,6 +552,7 @@ export function createEngine(options: EngineOptions): Engine {
     const run = await requireRun(runId);
     const scope = `run:${runId}`;
     let target: ArtifactRef | undefined;
+    let readOnly: true | undefined;
     const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolResult } | ToolResult | undefined;
     if (seen) {
       const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolResult };
@@ -625,6 +626,7 @@ export function createEngine(options: EngineOptions): Engine {
         result = { status: "denied", reason: `Tool "${tool}" is not available in "${interaction.name}". Use one of: ${allowed}.` };
       } else {
         result = await runAction(run, action, body.input);
+        if (action.readOnly) readOnly = true;
         if (result.status === "executed" || result.status === "proposed") {
           // Which artifact it acted on, so a page can list the calls for its own target.
           try {
@@ -635,7 +637,7 @@ export function createEngine(options: EngineOptions): Engine {
         }
       }
     }
-    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result, ...(target ? { target } : {}) });
+    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result, ...(target ? { target } : {}), ...(readOnly ? { readOnly } : {}) });
     await remember(result);
     return result;
   }

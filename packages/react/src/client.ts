@@ -47,6 +47,12 @@ export interface ToolCallView {
   proposal?: Proposal;
 }
 
+/** A run and its detail, as `GET /runs/:runId` returns them. */
+export interface RunWithDetail {
+  run: RunView;
+  detail: RunDetailEntry[];
+}
+
 export interface AgentosBrowserClientOptions {
   /** Engine mount path or URL. Default `/agentos`. */
   baseUrl?: string;
@@ -281,6 +287,9 @@ export class AgentosBrowserClient {
   toolCalls(tool: string, target: ArtifactRef) {
     return this.state<ToolCallView[]>(`tool ${tool} ${target}`);
   }
+  run(runId: string) {
+    return this.state<RunWithDetail>(`run ${runId}`);
+  }
 
   subscribeProposals(target: ArtifactRef, onChange: () => void) {
     return this.subscribe(`proposals ${target}`, target, onChange, () => ({
@@ -300,6 +309,18 @@ export class AgentosBrowserClient {
     return this.subscribe(`approvals ${target}`, target, onChange, () => ({
       load: () => this.request<ApprovalRequest[]>(`/approvals?target=${encodeURIComponent(target)}`),
       relevant: (e) => e.artifact.startsWith("approval:"),
+    }));
+  }
+
+  /**
+   * One run with its detail: progress lines and every tool call with its
+   * result, in order. Reloads on the run's own events (status, progress,
+   * finish), so a call with no event of its own shows with the next one.
+   */
+  subscribeRun(runId: string, onChange: () => void) {
+    return this.subscribe(`run ${runId}`, `run:${runId}` as ArtifactRef, onChange, () => ({
+      load: () => this.request<RunWithDetail>(`/runs/${encodeURIComponent(runId)}`),
+      relevant: () => true,
     }));
   }
 

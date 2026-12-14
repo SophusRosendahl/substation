@@ -260,6 +260,24 @@ test("tool calls: ids, the policy's reason, and executed calls that survive a re
   assert.ok(calls.some((c) => c.id === executed!.id));
 });
 
+test("a run's detail: each call with its result, live as the run reports progress and finishes", async (t) => {
+  const { engine, client, net } = await setup(t);
+  await engine.record({ artifact: "comment:c1", change: "created", actor: human });
+  const pkg = (await engine.claim({ harness: "test" }))!;
+  const runId = pkg.run.id;
+  client.subscribeRun(runId, () => undefined);
+  await until("the stream", () => net.ready === 1);
+  await engine.callTool(runId, "edit", { input: { docId: "d1", text: "Cap at 1x" }, idempotencyKey: "a" });
+  await engine.callTool(runId, "report_progress", { input: { message: "Drafting" }, idempotencyKey: "b" });
+  const detail = await until("the call and the progress line", () => {
+    const d = client.run(runId).data?.detail;
+    return d?.length === 2 && d;
+  });
+  assert.deepEqual(detail.map((d) => (d.kind === "tool_call" ? `${d.tool}:${d.result.status}` : `progress:${d.message}`)), ["edit:proposed", "progress:Drafting"]);
+  await engine.callTool(runId, "finish", { input: { outcome: "done", summary: "Proposed a cap" }, idempotencyKey: "c" });
+  await until("done", () => client.run(runId).data?.run.status === "done");
+});
+
 test("reject sends only the user, and engine errors keep the message that states the fix", async (t) => {
   const { client, agentEdits } = await setup(t);
   const result = await agentEdits("d1", "Cap liability at 1x fees");

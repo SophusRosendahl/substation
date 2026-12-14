@@ -59,7 +59,7 @@ test("read_document is a read: recorded in the run's detail, no event in the log
   assert.equal(result.status, "executed");
   assert.deepEqual(logged, []);
   const { detail } = await engine.run(pkg.run.id);
-  assert.ok(detail.some((d) => d.kind === "tool_call" && d.tool === "read_document" && d.result.status === "executed"));
+  assert.ok(detail.some((d) => d.kind === "tool_call" && d.tool === "read_document" && d.result.status === "executed" && d.readOnly === true));
   assert.equal(pkg.tools.find((t) => t.name === "read_document")?.policy, "auto");
 });
 
