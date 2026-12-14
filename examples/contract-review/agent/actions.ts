@@ -1,6 +1,6 @@
-import { defineAction, parseArtifact, type PolicyVerdict } from "@agentos/core";
+import { defineAction, parseArtifact, type ArtifactRef, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
-import { db, type Rule, type RuleDecision } from "./db.js";
+import { db, type CommentMode, type Rule, type RuleDecision } from "./db.js";
 
 const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
 const strictest = <T extends { decision: RuleDecision }>(list: T[]): T | undefined =>
@@ -16,8 +16,12 @@ const label = (rule: Rule) =>
  * the strictest decides. One verdict covers the whole call, so across its
  * edits the strictest decision wins. The engine evaluates this on every call
  * and again when a proposal is approved (`approving`).
+ *
+ * `mode` is what the person asked for when they tagged the agent: "edit"
+ * applies edits directly where no rule covers them. It sets the default only;
+ * a rule always wins.
  */
-export function editPolicy(docId: string, finds: string[], approving = false): PolicyVerdict {
+export function editPolicy(docId: string, finds: string[], approving = false, mode: CommentMode = "suggest"): PolicyVerdict {
   const rules = db.rules().filter((r) => r.docId === docId);
   // A quote that matches no single section is not judged here: propose_edit's
   // check reports it to the agent (or marks the proposal stale on approval).
@@ -26,7 +30,11 @@ export function editPolicy(docId: string, finds: string[], approving = false): P
     if (!block) return [];
     const section = db.sectionName(docId, block.id);
     const rule = strictest(rules.filter((r) => r.blockId === block.id)) ?? strictest(rules.filter((r) => !r.blockId));
-    if (!rule) return { decision: "propose" as const, reason: `No rule covers ${section}, so edits need approval.`, section };
+    if (!rule) {
+      return mode === "edit"
+        ? { decision: "auto" as const, reason: `You asked for a direct edit and no rule covers ${section}, so it applies directly.`, section }
+        : { decision: "propose" as const, reason: `No rule covers ${section}, so edits need approval.`, section };
+    }
     const effect = { auto: "apply edits directly", propose: "edits need approval", deny: "edits are not allowed" }[rule.decision];
     return { decision: rule.decision, reason: `Rule for ${label(rule)}: ${effect}.`, section };
   });
@@ -40,6 +48,12 @@ export function editPolicy(docId: string, finds: string[], approving = false): P
     ? ` You may send the other edits again in a new propose_edit call, without the edits to ${[...new Set(denied.map((v) => v.section))].join(", ")}.`
     : "";
   return { decision: "deny", reason: `${reason} Nothing from this call was applied.${others}` };
+}
+
+/** The mode the person chose on the comment that started the run (a reply carries its thread's). */
+function requestedMode(about: ArtifactRef): CommentMode {
+  const ref = parseArtifact(about);
+  return ref.type === "comment" ? (db.comment(ref.id)?.mode ?? "suggest") : "suggest";
 }
 
 /** Ids the agent passes back, e.g. a document or thread id: never a title, never a `type:` prefix. */
@@ -71,7 +85,7 @@ export const proposeEdit = defineAction({
       .min(1),
   }),
   target: ({ docId }) => `doc:${docId}`,
-  policy: ({ docId, edits }, { approvedBy }) => editPolicy(docId, edits.map((e) => e.find), Boolean(approvedBy)),
+  policy: ({ docId, edits }, { approvedBy, run }) => editPolicy(docId, edits.map((e) => e.find), Boolean(approvedBy), requestedMode(run.about)),
   check: ({ docId, edits }) => db.checkQuotes(docId, edits),
   execute: ({ docId, edits }) => {
     db.replaceAll(docId, edits);

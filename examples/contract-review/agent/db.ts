@@ -19,8 +19,12 @@ export interface Comment {
   body: string;
   anchorBlockId?: string;
   anchorText?: string;
+  /** How the person wants the agent's edits: as suggestions to approve (default) or applied directly. Rules still win. */
+  mode?: CommentMode;
   createdAt?: string;
 }
+
+export type CommentMode = "suggest" | "edit";
 
 /**
  * An approval rule, set by the app's users on the Rules page: what happens to
@@ -52,9 +56,13 @@ sql.exec(`
   );
   CREATE TABLE IF NOT EXISTS comments (
     id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, doc_id TEXT NOT NULL, author_id TEXT NOT NULL, body TEXT NOT NULL,
-    anchor_block_id TEXT, anchor_text TEXT, created_at TEXT NOT NULL
+    anchor_block_id TEXT, anchor_text TEXT, created_at TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'suggest'
   );
 `);
+// Data dirs from before comments had a mode.
+if (!(sql.prepare("PRAGMA table_info(comments)").all() as { name: string }[]).some((c) => c.name === "mode")) {
+  sql.exec("ALTER TABLE comments ADD COLUMN mode TEXT NOT NULL DEFAULT 'suggest'");
+}
 if (!sql.prepare("SELECT 1 FROM docs LIMIT 1").get()) {
   for (const rule of seedRules) {
     sql.prepare("INSERT INTO rules (id, doc_id, block_id, decision, note, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
@@ -76,6 +84,7 @@ const toComment = (r: Row): Comment => ({
   body: r.body,
   ...(r.anchor_block_id ? { anchorBlockId: r.anchor_block_id } : {}),
   ...(r.anchor_text ? { anchorText: r.anchor_text } : {}),
+  mode: r.mode === "edit" ? "edit" : "suggest",
   createdAt: r.created_at,
 });
 
@@ -182,8 +191,8 @@ export const db = {
     (sql.prepare("SELECT * FROM comments WHERE doc_id = ? ORDER BY created_at, rowid").all(docId) as Row[]).map(toComment),
   addComment: (c: Comment) => {
     sql.prepare(
-      "INSERT INTO comments (id, thread_id, doc_id, author_id, body, anchor_block_id, anchor_text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(c.id, c.threadId, c.docId, c.authorId, c.body, c.anchorBlockId ?? null, c.anchorText ?? null, c.createdAt ?? new Date().toISOString());
+      "INSERT INTO comments (id, thread_id, doc_id, author_id, body, anchor_block_id, anchor_text, created_at, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(c.id, c.threadId, c.docId, c.authorId, c.body, c.anchorBlockId ?? null, c.anchorText ?? null, c.createdAt ?? new Date().toISOString(), c.mode ?? "suggest");
     return c;
   },
   rules: () => (sql.prepare("SELECT * FROM rules ORDER BY created_at, rowid").all() as Row[]).map(toRule),

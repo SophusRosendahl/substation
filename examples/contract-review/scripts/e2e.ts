@@ -5,7 +5,9 @@
  * 1. ask first: question -> needs_input -> answer -> continuation -> proposal,
  *    and a rule added meanwhile is enforced on approval;
  * 2. the hero comment: proposal for §7 and §12, reply, approve applies both;
- *    reading the playbook logged no event (reads are not changes).
+ *    reading the playbook logged no event (reads are not changes);
+ * 3. edit directly: the same comment in "edit" mode applies both edits with
+ *    no proposal, and the reply says so.
  * PORT picks the port (default: a free one). The dev server and its worker
  * are stopped on every exit path.
  */
@@ -13,8 +15,10 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
+import { seed } from "../agent/seed.js";
 
 const port =
   Number(process.env.PORT) ||
@@ -202,6 +206,27 @@ async function scenarios() {
   const logged = await events("doc:playbook");
   if (logged.length) fail(`reading the playbook must not log events, got: ${JSON.stringify(logged)}`);
   console.log("E2E: reads scenario passed (read_document is in the run's detail, not in the log)");
+
+  // --- Scenario 3: edit directly. Put the contract back first: the hero scenario changed it. ---
+  {
+    const app = new DatabaseSync(path.join(dataDir, "app.db"));
+    for (const b of seed.find((d) => d.id === "contract")!.blocks) app.prepare("UPDATE blocks SET text = ? WHERE doc_id = 'contract' AND id = ?").run(b.text, b.id);
+    app.close();
+    const c = await post("/api/comments", {
+      docId: "contract", body: "@agent align this with our liability cap in the playbook", mode: "edit",
+      anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer",
+    });
+    const reply = await until("the agent's reply after a direct edit", async () => {
+      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
+      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
+    });
+    if (!/directly/.test(reply.body)) fail(`the reply should say the edits were made directly, got: ${reply.body}`);
+    const pending = ((await json("/agentos/proposals?target=doc:contract")) as { status: string }[]).filter((p) => p.status === "pending");
+    if (pending.length) fail("a direct edit must not leave a proposal");
+    const edited = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
+    if (!edited.blocks.find((b) => b.id === "s7")?.text.includes("twelve (12) months")) fail("§7 was not edited directly");
+    console.log("E2E: edit-directly scenario passed (edit mode -> applied with no proposal -> reply says so)");
+  }
 }
 
 try {

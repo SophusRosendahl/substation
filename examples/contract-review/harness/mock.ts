@@ -55,15 +55,18 @@ function editOutcome(context: Context): { status: string; text: string } {
 }
 
 const replies: Record<string, (text: string) => string> = {
-  proposed: () => "I aligned §7 with the playbook's cap (12 months' fees) and changed §12 so indemnities sit under the same cap. Both edits are waiting for your approval.",
-  executed: () => "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
+  proposed: () => "I've made a new suggestion: §7 now uses the playbook's cap (12 months' fees), and §12 puts indemnities under the same cap. Please review it.",
+  executed: (text) =>
+    /You asked for a direct edit/.test(text)
+      ? "Done: I edited §7 and §12 directly. Liability is now capped at 12 months' fees, and indemnities sit under the same cap."
+      : "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
   denied: (text) =>
     `I could not change the contract: ${text.match(/Rule for .*?: edits are not allowed\./g)?.join(" ") ?? text} §7 and §12 still differ from the playbook's cap (12 months' fees); please update them or change the rule.`,
   error: () => "I could not edit §7 and §12: the text I quoted is no longer in the contract, so it may already match the playbook.",
 };
 const summaries: Record<string, [outcome: "done" | "failed", summary: string]> = {
   proposed: ["done", "Proposed edits to §7 and §12 to match the playbook's liability cap."],
-  executed: ["done", "Applied edits to §7 and §12 directly, as the approval rules allow."],
+  executed: ["done", "Applied edits to §7 and §12 directly."],
   denied: ["done", "An approval rule refused the edits; told the user why."],
   error: ["failed", "The edits could not be applied: the quoted text is no longer in the contract."],
 };

@@ -127,7 +127,7 @@ export function RulesPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Approval rules</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Decide what happens when the agent edits a document. Each document and each section has at most one rule; a section rule overrides
-            the document rule, and with no rule, edits ask for approval. When one request touches several sections, the strictest rule wins.
+            the document rule, and with no rule, edits ask for approval (or apply directly when the comment picked Edit directly). When one request touches several sections, the strictest rule wins.
             Rules are checked again when someone accepts a suggestion.
           </p>
         </div>

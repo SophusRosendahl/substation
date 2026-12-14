@@ -11,6 +11,7 @@ export const Comment = z.object({
   body: z.string(),
   anchorBlockId: z.string().optional(),
   anchorText: z.string().optional(),
+  mode: z.enum(["suggest", "edit"]).optional(),
   createdAt: z.string().optional(),
 });
 export const Rule = z.object({
@@ -57,6 +58,6 @@ export const api = {
   /** One rule per document or section: saving one for a scope that has a rule replaces it. */
   setRule: (input: { docId: string; blockId?: string; decision: Rule["decision"]; note: string }) => call("POST", "/api/rules", Rule, input),
   deleteRule: (id: string) => call("DELETE", `/api/rules/${encodeURIComponent(id)}`, z.unknown()),
-  addComment: (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string }) =>
+  addComment: (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string; mode?: "suggest" | "edit" }) =>
     call("POST", "/api/comments", Comment, input),
 };

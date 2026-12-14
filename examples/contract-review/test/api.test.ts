@@ -58,6 +58,14 @@ test("a new comment is recorded on the document's stream, and only a real mentio
   assert.deepEqual(await engine.runs(`comment:${email.id}`), []);
 });
 
+test("a comment keeps the mode it was asked in; a reply takes its thread's", async () => {
+  const root = (await post("/api/comments", { docId: "contract", body: "@agent align this", mode: "edit", ...anchor })).body;
+  assert.equal(root.mode, "edit");
+  const reply = (await post("/api/comments", { docId: "contract", threadId: root.threadId, body: "@agent and §12 too", mode: "suggest" })).body;
+  assert.equal(reply.mode, "edit");
+  assert.equal((await post("/api/comments", { docId: "contract", body: "@agent hi", ...anchor })).body.mode, "suggest", "suggest is the default");
+});
+
 test("comment bodies are validated, and each error states the fix", async () => {
   const cases: [unknown, number, RegExp][] = [
     [{ docId: "contract" }, 400, /^body: .+\. Send \{ docId, body \}/],

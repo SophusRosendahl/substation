@@ -18,7 +18,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
   - `agent/actions.ts` — tools the agent can call, each with a policy; `editPolicy` applies the users' approval rules
   - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite): documents, comments, approval rules
   - `agent/engine.ts` — wiring: `createEngine` with every export of `interactions.ts`. You don't need to edit it.
-  - `server/api.ts` — the app's own API (docs, comments, approval rules); records `comment.created` and `rule.created` / `rule.updated` / `rule.deleted`, each with `meta.target = doc:<docId>`
+  - `server/api.ts` — the app's own API (docs, comments, approval rules); stores each comment's `mode` (`suggest` or `edit`, a reply takes its thread's), which `editPolicy` uses only where no rule applies; records `comment.created` and `rule.created` / `rule.updated` / `rule.deleted`, each with `meta.target = doc:<docId>`
   - `server.ts` — production server: the engine's handler, the API and the web build in one `node:http` server
   - `harness/` — the Pi worker (`worker.ts`), model choice (`model.ts`), mocked model with scripted scenarios (`mock.ts`)
   - `src/` — React UI (document page, Rules page); `scripts/` — `replay`, `e2e`; `test/` — agent wiring, API, data and rule tests (`agent.test.ts` is the template for engine-level tests)
@@ -59,7 +59,7 @@ In `examples/contract-review` (any app with the same `agent/` files works the sa
 - `npm install` — also builds `packages/*`. Fails on Node older than 22.13.
 - `npm run check` — typecheck (packages, the example, package tests, `scripts/`, `evals/`), then registry validation: JSON on stdout, a one-line summary on stderr, exit 1 on errors. It loads `agent/engine.ts` and reports `not_registered` for an exported interaction the engine does not run, plus `engine_trigger`, duplicate names and invalid input schemas; warnings include `unused_action`. It checks every app under `examples/` that has `agent/interactions.ts`; a new app also needs adding to the `check` script's `tsc -b` list to be typechecked. Run it before you finish.
 - `npm test` — engine, client, React and example tests.
-- `npm run e2e` — approval-rule, ask-first, hero and reads scenarios against the mocked model (`PORT` picks the port). It starts its own dev server on its own data, so it can run next to `npm run dev`.
+- `npm run e2e` — approval-rule, ask-first, hero, reads and edit-directly scenarios against the mocked model (`PORT` picks the port). It starts its own dev server on its own data, so it can run next to `npm run dev`.
 - `npm run dev` — the demo app. `AGENTOS_MODEL=mock` forces the mocked model; `AGENTOS_WORKER=off` starts no worker, so you can drive runs by hand over HTTP; `AGENTOS_MOCK_DELAY_MS` is the mock's pause per step (default 600).
 - `npm run replay <runId>` — re-runs a run against the mocked model on a copy of the data.
 - After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.

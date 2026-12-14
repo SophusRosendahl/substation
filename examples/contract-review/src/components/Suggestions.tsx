@@ -23,6 +23,11 @@ function Edits({ input, rationale }: { input: unknown; rationale?: boolean }) {
   ));
 }
 
+function editCount(input: unknown): string {
+  const n = ProposeEditInput.safeParse(input).data?.edits.length ?? 0;
+  return n === 1 ? "1 edit" : `${n} edits`;
+}
+
 function SuggestionCard({ proposal: p, approve, reject }: { proposal: Proposal; approve: (id: string) => Promise<unknown>; reject: (id: string) => Promise<unknown> }) {
   // In flight, and after success until the proposal's new status arrives: a second click would only get a 409.
   const [busy, setBusy] = useState(false);
@@ -47,6 +52,7 @@ function SuggestionCard({ proposal: p, approve, reject }: { proposal: Proposal; 
       className={cn("outline-none focus-visible:ring-2 focus-visible:ring-ring", !pending && "opacity-70")}
       data-testid="suggestion"
       data-status={p.status}
+      data-proposal-id={p.id}
     >
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
@@ -111,13 +117,20 @@ export function Suggestions({
         <Card key={call.id} data-testid="applied-directly">
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5"><Zap className="size-4" /> Applied directly</span>
+              <span className="flex items-center gap-1.5"><Zap className="size-4" /> Edited directly</span>
               <Badge variant="success">applied</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
-            <Edits input={call.input} />
-            {call.reason && <p className="text-xs text-muted-foreground wrap-anywhere" data-testid="applied-reason">{call.reason}</p>}
+            {/* Already in the document: a one-line record, with the edits and the reason one click away. */}
+            <p className="text-xs">{editCount(call.input)} applied to the document. No approval was needed.</p>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">Details</summary>
+              <div className="mt-2 flex flex-col gap-2">
+                <Edits input={call.input} />
+                {call.reason && <p className="wrap-anywhere" data-testid="applied-reason">{call.reason}</p>}
+              </div>
+            </details>
           </CardContent>
         </Card>
       ),

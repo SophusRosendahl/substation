@@ -71,7 +71,7 @@ export function DocPage({ docId }: { docId: string }) {
                   </span>
                 ))
               ) : rules.data ? (
-                <span>No approval rules: the agent's edits ask for approval</span>
+                <span>No approval rules: the agent's edits ask for approval unless you pick Edit directly</span>
               ) : null}
             </Link>
             <DocEditor doc={doc.data} suggestions={suggestions} anchors={anchors} onSelect={setSelection} />

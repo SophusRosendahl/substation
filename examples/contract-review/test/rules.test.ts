@@ -43,6 +43,18 @@ test("section rule beats document rule; strictest decision across edits wins", (
   assert.equal(editPolicy("contract", [S7]).decision, "propose");
 });
 
+test("edit-directly mode: applies where no rule covers the edit, and every rule still wins", () => {
+  const v = editPolicy("contract", [S7, S12], false, "edit");
+  assert.equal(v.decision, "auto");
+  assert.match(v.reason!, /You asked for a direct edit and no rule covers/);
+  const { rule } = db.setRule({ docId: "contract", blockId: "s12", decision: "propose", note: "Indemnities need a lawyer" });
+  assert.equal(editPolicy("contract", [S7, S12], false, "edit").decision, "propose", "a rule needing approval beats the request");
+  db.setRule({ docId: "contract", blockId: "s12", decision: "deny", note: "Locked" });
+  assert.equal(editPolicy("contract", [S7, S12], false, "edit").decision, "deny");
+  db.deleteRule(rule.id);
+  assert.equal(editPolicy("playbook", ["Never agree to a multiple of fees"], false, "edit").decision, "deny", "the seeded playbook rule wins too");
+});
+
 test("a refused call says nothing was applied and which edits may be sent again", () => {
   const { rule } = db.setRule({ docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
   const v = editPolicy("contract", [S7, S12]);

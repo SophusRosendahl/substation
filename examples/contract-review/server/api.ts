@@ -24,6 +24,8 @@ const newComment = z.object({
   body: z.string().trim().min(1),
   anchorBlockId: z.string().min(1).optional(),
   anchorText: z.string().min(1).optional(),
+  /** "edit": apply the agent's edits directly where no approval rule says otherwise. A reply takes its thread's mode. */
+  mode: z.enum(["suggest", "edit"]).optional(),
 });
 
 const newRule = z.object({
@@ -92,7 +94,7 @@ async function route(req: IncomingMessage, res: ServerResponse, method: string, 
   if (method === "GET" && parts[1] === "docs" && parts[3] === "comments" && parts.length === 4) return send(res, 200, db.comments(parts[2]!));
 
   if (method === "POST" && parts[1] === "comments" && parts.length === 2) {
-    const input = await json(req, newComment, "{ docId, body } plus threadId to reply, or anchorBlockId and anchorText to start a thread on selected text");
+    const input = await json(req, newComment, "{ docId, body } plus threadId to reply, or anchorBlockId, anchorText and an optional mode (\"suggest\" or \"edit\") to start a thread on selected text");
     const doc = requireDoc(input.docId);
     if (input.threadId && db.thread(input.threadId)[0]?.docId !== doc.id) {
       throw new HttpError(400, `No thread ${input.threadId} in document ${doc.id}. Omit threadId to start a new thread.`);
@@ -107,7 +109,8 @@ async function route(req: IncomingMessage, res: ServerResponse, method: string, 
     }
     const id = newId("c");
     const threadId = input.threadId ?? id;
-    const comment = db.addComment({ ...input, id, threadId, authorId: user.id });
+    const mode = input.threadId ? db.thread(input.threadId)[0]!.mode : (input.mode ?? "suggest");
+    const comment = db.addComment({ ...input, id, threadId, authorId: user.id, mode });
     await engine.record({
       artifact: `comment:${id}`,
       change: "created",
