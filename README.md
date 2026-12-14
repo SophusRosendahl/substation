@@ -1,47 +1,85 @@
 # agentos (working name)
 
-Agents that work inside your app's objects — documents, comments, tasks — with proposals, audit and live updates. Bring your own harness.
+**Agents that work inside your app's objects (documents, comments, tasks), with proposals, an audit log and live updates. Bring your own harness.**
 
-agentos is not an agent loop. A harness (Pi today) runs the agent; agentos turns app events into runs with the right context, gives the harness policy-checked tools, records every change in one append-only log, and streams agent activity to the UI where it acts.
+![The contract-review demo: the agent was asked in a comment to align §7 with the playbook. Its edits to §7 and §12 wait as tracked changes, with Accept and Reject.](docs/assets/demo.png)
 
-Coding agents: read [`AGENTS.md`](AGENTS.md) (Claude Code loads it through `CLAUDE.md`). Developers: [`docs/guide.md`](docs/guide.md) covers the run lifecycle, writing a harness adapter, adding agentos to a plain Node app, and approvals.
+Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. Nothing in the contract changes until a person clicks **Accept**.
 
-## Try it
+agentos is not an agent loop. A harness (Pi today) runs the agent. agentos:
+- turns app events into runs with the right context;
+- gives the harness tools that are checked against policy;
+- records every change in one append-only log;
+- streams the agent's activity to the UI where it acts.
+
+## Try it in a minute
 
 Needs Node 22.13 or newer (the engine uses `node:sqlite`).
 
 ```bash
 npm install
-cp examples/contract-review/.env.example examples/contract-review/.env   # add one API key, or leave empty for the mocked model
-npm run dev
+npm run dev          # no API key needed: a mocked model plays the scripted requests
 ```
 
-Open http://localhost:5173, select text in §7 of the contract, and comment `@agent align this with our liability cap in the playbook`. The agent reads the playbook, proposes edits to §7 and §12 (shown as tracked changes) and replies in the thread. Accept applies both.
+Open http://localhost:5173, select text in §7, and try three things:
 
-Comment `@agent ask first: align this with our liability cap in the playbook` instead and the agent asks whether to rewrite or just flag, as a question with buttons in the thread. Answering starts a continuation run that does what you chose.
+| Comment | What happens |
+| --- | --- |
+| `@agent align this with our liability cap in the playbook` | Edits to §7 and §12 as tracked changes, plus a reply. **Accept** applies both. |
+| `@agent ask first: align this with our liability cap in the playbook` | The agent asks *rewrite or just flag?* with buttons. Your answer starts a continuation run. |
+| Set *Never allow* on §12 under **Approval rules**, then ask again | The engine refuses the edit and tells the agent which rule refused it. The agent tells you. |
 
-Open **Approval rules** in the sidebar to decide what happens to the agent's edits, per document or section: *Apply directly*, *Ask for approval* (the default) or *Never allow*. The rules are app data; `propose_edit`'s policy function reads them on every call, the engine enforces the result, and re-checks it when someone accepts a suggestion. A refused edit tells the agent which rule refused it.
+To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key. Without a key, the mocked model knows only these scripted requests, and it says so for anything else.
 
-Without an API key the mocked model runs, and it knows only these two scripted requests; anything else gets a reply saying so.
-
-## Two kinds of approval
-
-- **Proposals** (`policy: "propose"`, or a policy function returning it, e.g. from user-set rules): a human approves an action's effect. The agent never waits.
-- **Approval requests**: the agent asks before acting. The engine stores and shows the request; the harness pauses and resumes through its own mechanism (`client.requestApproval()`), or, for harnesses without one such as Pi, the agent calls the built-in `request_approval` tool and finishes `needs_input`, and the answer starts a continuation run. See `docs/BRIEF-approvals.md`.
-
-## The idea in one file
+## You write three files
 
 ```ts
+// agent/interactions.ts: what triggers the agent, what it sees, what it may do
 export const commentMention = defineInteraction({
   name: "comment.mention",
   trigger: { on: "comment.created", when: (e) => e.meta?.mentionsAgent === true },
-  context: [thread, document, related],
+  context: [thread, document, related],     // resolvers.ts: fetch from your app's data
   instructions: "You were tagged in a comment. Work out what is being asked, then…",
-  actions: [readDocument, proposeEdit, replyToThread],
+  actions: [readDocument, proposeEdit, replyToThread],  // actions.ts: tools with a policy
 });
 ```
 
-What the agent may see and do is defined in three files: `agent/interactions.ts`, `agent/resolvers.ts` and `agent/actions.ts`; export an interaction and the engine runs it. The rest is your app as usual: its data, its API (which records human changes with `engine.record()`), and a harness worker. See `examples/contract-review/` and the recipe in `AGENTS.md`.
+Export an interaction and the engine runs it. The rest is your app as usual:
+- its data;
+- its API, which records human changes with `engine.record()`;
+- a harness worker.
+
+`npm run check` tells you when something doesn't line up.
+
+## How it works
+
+![How agentos works: a human change is recorded in the event log, a matching interaction queues a run, a harness claims it and calls policy-checked tools, and proposals stream back to the app for approval.](docs/assets/how-it-works.svg)
+
+- **An event is a change to an artifact.** Reads, progress and tool calls go in the run's detail, not the log. The log stores refs, not content.
+- **The engine enforces policy, never the harness.** Each action is `auto`, `propose`, `deny`, or a function that reads your data, such as your users' approval rules. The engine runs the check on every call, and again when someone accepts.
+- **Proposals never block.** The agent moves on. A proposal whose text changed underneath it is marked `stale`, with the reason.
+- **Edits target exact quotes, not positions.** A quote that no longer matches fails with an error that says how to fix it.
+
+## Two kinds of approval
+
+<img align="right" width="420" src="docs/assets/rules.png" alt="The Approval rules page: per document or section, Apply directly, Ask for approval, or Never allow.">
+
+- **Proposals:** a human approves an action's *effect*. The action has `policy: "propose"`, or a policy function returns `propose`, for example from your users' rules. The agent never waits.
+- **Approval requests:** the agent *asks first*. The engine stores the request and shows it. The harness pauses and resumes in its own way (`client.requestApproval()`). Pi has no way to pause, so its agent calls the built-in `request_approval` tool and ends the run `needs_input`. The answer starts a continuation run.
+
+The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
+
+<br clear="right">
+
+## Where to read next
+
+- **Coding agents:** [`AGENTS.md`](AGENTS.md), loaded by Claude Code through `CLAUDE.md`. It has the layout, the rules, and a step-by-step recipe for adding an interaction.
+- **Developers:** [`docs/guide.md`](docs/guide.md). It covers:
+  - the run lifecycle;
+  - writing a harness adapter;
+  - adding agentos to a plain Node app;
+  - approvals.
+- **The demo:** [`examples/contract-review/`](examples/contract-review), built with React, Vite, Tiptap and shadcn/ui.
 
 ## Packages
 
@@ -49,34 +87,40 @@ What the agent may see and do is defined in three files: `agent/interactions.ts`
 | --- | --- |
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `validateRegistry`, `parseArtifact`, `formatZodError` |
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
-| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers; `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`) |
-| `@agentos/react` | `AgentosBrowserClient` (framework-agnostic) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useToolCall`, `useAgentosEvents` |
+| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`) |
+| `@agentos/react` | `AgentosBrowserClient` (works without React) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useToolCall`, `useAgentosEvents` |
 
-## Commands
+<details>
+<summary><b>Commands and environment variables</b></summary>
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Demo app with engine and Pi worker, one process tree |
-| `npm run check` | Typecheck, then registry validation as JSON with a one-line summary (exit 1 on errors, e.g. an interaction the engine doesn't register) |
-| `npm test` | Engine, client, React and example tests |
+| `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
+| `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
+| `npm test` | Runs the engine, client, React and example tests |
 | `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero and reads scenarios over HTTP |
-| `npm run replay <runId>` | Re-runs a run's interaction against the mocked model on a copy of the current data |
-| `npm run eval` | Agent-DX eval (see `evals/agent-dx`) |
-| `npm run build -w contract-review && npm start -w contract-review` | The demo as a production server on port 3000; start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
+| `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
+| `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
+| `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
 
 | Variable | Effect |
 | --- | --- |
-| `AGENTOS_MODEL` | `provider/model-id` or `mock`; default: the first API key set in `examples/contract-review/.env`, else the mock |
-| `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos` (the Vite plugin sets it) |
-| `AGENTOS_WORKER=off` | `npm run dev` starts no worker; claim and call tools by hand over HTTP |
+| `AGENTOS_MODEL` | `provider/model-id` or `mock`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
+| `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
+| `AGENTOS_WORKER=off` | `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP |
 | `AGENTOS_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |
-| `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files (default `data/` in the working directory: `examples/contract-review/data` with the npm scripts) |
+| `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files. The default is `data/` in the working directory, which is `examples/contract-review/data` with the npm scripts |
 | `PORT` | Port for `npm start` (default 3000) and `npm run e2e` (default: a free one) |
 
-## Plan
+</details>
 
-1. Contract types and developer API — done
-2. Minimal engine: SQLite event log, policy, proposals, SSE, harness endpoints, Vite plugin — done
-3. Pi harness via the TypeScript client — done
-4. Example app: React + Vite + Tailwind + shadcn/ui + Tiptap, comments and tracked changes — done
-5. Guards: `npm run check`, replay, CI against a mocked model, agent-DX eval — done
+## Status
+
+v0. All five steps of [`docs/BRIEF.md`](docs/BRIEF.md) are done:
+1. contract and developer API;
+2. engine;
+3. Pi harness;
+4. example app;
+5. guards: `check`, replay, CI against a mocked model, and the agent-DX eval.
+
+Next come adapters for LangGraph, Hermes and QM.

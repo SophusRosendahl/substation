@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="t d">
+  <title id="t">How agentos works</title>
+  <desc id="d">A human change in the app is recorded in the engine's event log. A matching interaction queues a run. A harness claims it with its context and calls policy-checked tools. Changes that need approval become proposals, streamed live to the app, where a human accepts them and the engine re-checks and applies them.</desc>
+  <style>
+    :root { --bg:#ffffff; --panel:#f6f7f9; --line:#d5d9e0; --ink:#111418; --mute:#5b6370; --accent:#2f6feb; --ok:#1a7f4b; --warn:#b26a00; --chip:#eef2ff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --ink:#e6edf3; --mute:#8d96a0; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --chip:#1c2333; }
+    }
+    text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .bg { fill: var(--bg); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+    .card { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
+    .engine { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; }
+    .h { font-size: 15px; font-weight: 650; }
+    .k { font-size: 11px; font-weight: 600; letter-spacing: .08em; fill: var(--mute); }
+    .s { font-size: 12.5px; }
+    .m { font-size: 12px; fill: var(--mute); }
+    .flow { stroke: var(--accent); stroke-width: 1.6; fill: none; marker-end: url(#a); }
+    .back { stroke: var(--ok); stroke-width: 1.6; fill: none; marker-end: url(#g); stroke-dasharray: 5 4; }
+    .n { fill: var(--accent); }
+    .nt { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle; }
+    .lbl { font-size: 12px; fill: var(--mute); }
+    .del { fill: #cf222e; text-decoration: line-through; }
+    .ins { fill: var(--ok); }
+    .pill { fill: var(--chip); }
+    .dot { stroke-dasharray: 3 3; stroke: var(--line); fill: none; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ok)"/></marker>
+  </defs>
+  <rect class="bg" width="960" height="470" rx="14"/>
+
+  <!-- App -->
+  <rect class="panel" x="24" y="24" width="250" height="360" rx="12"/>
+  <text class="k" x="44" y="52">YOUR APP</text>
+  <rect class="card" x="44" y="66" width="210" height="96" rx="8"/>
+  <text class="s" x="58" y="90">7. Liability shall not exceed</text>
+  <text class="s del" x="58" y="110">two (2) times the fees</text>
+  <text class="s ins" x="58" y="130">the fees paid in 12 months</text>
+  <text class="m" x="58" y="150">tracked change, live</text>
+  <rect class="card" x="44" y="174" width="210" height="62" rx="8"/>
+  <text class="s" x="58" y="198">@agent align this with</text>
+  <text class="s" x="58" y="216">the playbook's liability cap</text>
+  <rect class="card" x="44" y="248" width="210" height="58" rx="8"/>
+  <text class="s" x="58" y="272">Rule: §12 → Ask for approval</text>
+  <text class="m" x="58" y="292">your users' rules, as app data</text>
+  <text class="m mono" x="44" y="334">engine.record(…)</text>
+  <text class="m mono" x="44" y="354">useProposals(), useRunStatus()</text>
+
+  <!-- Engine -->
+  <rect class="engine" x="340" y="24" width="300" height="360" rx="12"/>
+  <text class="k" x="360" y="52" style="fill:var(--accent)">AGENTOS ENGINE</text>
+  <rect class="card" x="360" y="66" width="260" height="62" rx="8"/>
+  <text class="h" x="374" y="90">Event log</text>
+  <text class="m" x="374" y="110">every change, append-only</text>
+  <rect class="card" x="360" y="140" width="260" height="62" rx="8"/>
+  <text class="h" x="374" y="164">Interactions</text>
+  <text class="m" x="374" y="184">trigger → context → allowed actions</text>
+  <rect class="card" x="360" y="214" width="260" height="62" rx="8"/>
+  <text class="h" x="374" y="238">Policy</text>
+  <text class="m" x="374" y="258">auto · propose · deny · your function</text>
+  <rect class="card" x="360" y="288" width="260" height="62" rx="8"/>
+  <text class="h" x="374" y="312">Proposals &amp; questions</text>
+  <text class="m" x="374" y="332">approve, reject, stale; ask-first answers</text>
+  <text class="m" x="360" y="372">SQLite · Node HTTP handler · SSE · Vite plugin</text>
+
+  <!-- Harness -->
+  <rect class="panel" x="706" y="24" width="230" height="360" rx="12"/>
+  <text class="k" x="726" y="52">ANY HARNESS</text>
+  <text class="h" x="726" y="82">Pi today</text>
+  <text class="m" x="726" y="102">LangGraph, Hermes, … over HTTP</text>
+  <rect class="card" x="726" y="122" width="190" height="34" rx="8"/>
+  <text class="s mono" x="740" y="144">claim() → context</text>
+  <rect class="card" x="726" y="168" width="190" height="34" rx="8"/>
+  <text class="s mono" x="740" y="190">read_document</text>
+  <rect class="card" x="726" y="214" width="190" height="34" rx="8"/>
+  <text class="s mono" x="740" y="236">propose_edit</text>
+  <rect class="card" x="726" y="260" width="190" height="34" rx="8"/>
+  <text class="s mono" x="740" y="282">reply_to_thread</text>
+  <rect class="card" x="726" y="306" width="190" height="34" rx="8"/>
+  <text class="s mono" x="740" y="328">finish</text>
+  <text class="m" x="726" y="372">runs the agent loop; never policy</text>
+
+  <!-- Flows -->
+  <path class="flow" d="M254 205 C300 205 300 97 356 97"/>
+  <circle class="n" cx="300" cy="150" r="10"/><text class="nt" x="300" y="154">1</text>
+  <path class="flow" d="M490 128 L490 138"/>
+  <path class="flow" d="M620 171 C668 171 668 139 722 139"/>
+  <circle class="n" cx="670" cy="155" r="10"/><text class="nt" x="670" y="159">2</text>
+  <path class="flow" d="M722 231 L624 245"/>
+  <circle class="n" cx="672" cy="238" r="10"/><text class="nt" x="672" y="242">3</text>
+  <path class="flow" d="M490 276 L490 286"/>
+  <path class="back" d="M356 319 C300 319 300 114 258 114"/>
+  <circle cx="300" cy="300" r="10" style="fill:var(--ok)"/><text class="nt" x="300" y="304">4</text>
+
+  <!-- Legend -->
+  <g transform="translate(24 404)">
+    <circle class="n" cx="10" cy="10" r="9"/><text class="nt" x="10" y="14">1</text>
+    <text class="s" x="26" y="14">A human comments; the app records it.</text>
+    <circle class="n" cx="10" cy="38" r="9"/><text class="nt" x="10" y="42">2</text>
+    <text class="s" x="26" y="42">The interaction matches; a harness claims the run with its context.</text>
+    <circle class="n" cx="480" cy="10" r="9"/><text class="nt" x="480" y="14">3</text>
+    <text class="s" x="496" y="14">The agent calls tools; the engine applies policy.</text>
+    <circle cx="480" cy="38" r="9" style="fill:var(--ok)"/><text class="nt" x="480" y="42">4</text>
+    <text class="s" x="496" y="42">Proposals stream to the UI; accept re-checks, then applies.</text>
+  </g>
+</svg>
