@@ -92,3 +92,50 @@ export function pickModel(log: (line: string) => void): ModelChoice {
   log(`no model API key found (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or ${ALIBABA_KEY} in ${envFile}); using the mocked model`);
   return { model: mockModel() };
 }
+
+/** A model for the Claude Agent SDK: its id and the environment that points Claude Code at it. */
+export interface ClaudeAgentChoice {
+  model: string;
+  env: Record<string, string>;
+  /** Stops the mocked model's server, if one was started. */
+  close?: () => void;
+}
+
+const CLAUDE_DEFAULT = "claude-opus-5-5";
+/** Alibaba Cloud's Anthropic-compatible endpoint (Singapore). DASHSCOPE_ANTHROPIC_BASE_URL overrides it. */
+const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropic";
+
+/**
+ * The model for AGENTOS_HARNESS=claude-agent. It speaks the Anthropic Messages
+ * API, so: "anthropic/<id>", "alibaba/<id>" (Qwen behind Alibaba's
+ * Anthropic-compatible endpoint), or "mock" (the scripted scenarios served
+ * over HTTP by mock-server.ts). Default: ANTHROPIC_API_KEY, then
+ * DASHSCOPE_API_KEY, then the mock.
+ */
+export async function pickClaudeAgentModel(log: (line: string) => void): Promise<ClaudeAgentChoice> {
+  const choice = process.env.AGENTOS_MODEL ?? (process.env.ANTHROPIC_API_KEY ? `anthropic/${CLAUDE_DEFAULT}` : process.env[ALIBABA_KEY] ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
+  if (choice === "mock") {
+    const { startMockServer } = await import("./mock-server.js");
+    const { url, server } = await startMockServer();
+    log(`using the mocked model, served at ${url} (AGENTOS_MODEL=mock or no API key)`);
+    return { model: CLAUDE_DEFAULT, env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "mock" }, close: () => server.close() };
+  }
+  const [provider = "", ...rest] = choice.split("/");
+  const id = rest.join("/");
+  if (provider === "anthropic") {
+    const key = process.env.ANTHROPIC_API_KEY;
+    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ANTHROPIC_API_KEY in ${envFile}.`);
+    log(`using ${provider}/${id || CLAUDE_DEFAULT} on the Claude Agent SDK`);
+    return { model: id || CLAUDE_DEFAULT, env: { ANTHROPIC_API_KEY: key } };
+  }
+  if (provider === "alibaba") {
+    const key = process.env[ALIBABA_KEY];
+    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
+    log(`using ${provider}/${id || ALIBABA_DEFAULT} on the Claude Agent SDK`);
+    return {
+      model: id || ALIBABA_DEFAULT,
+      env: { ANTHROPIC_BASE_URL: process.env.DASHSCOPE_ANTHROPIC_BASE_URL ?? ALIBABA_ANTHROPIC_URL, ANTHROPIC_AUTH_TOKEN: key },
+    };
+  }
+  throw new Error(`AGENTOS_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set AGENTOS_MODEL to "anthropic/<id>", "alibaba/<id>" or "mock", not "${choice}".`);
+}

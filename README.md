@@ -6,7 +6,7 @@
 
 Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
-agentos is not an agent loop. A harness (Pi today) runs the agent. agentos:
+agentos is not an agent loop. A harness (Pi or the Claude Agent SDK today) runs the agent. agentos:
 - turns app events into runs with the right context;
 - gives the harness tools that are checked against policy;
 - records every change in one append-only log;
@@ -37,7 +37,7 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 | `@agent take this one` | The agent moves the ticket to *In progress* and assigns it to itself. It reads the contract and the playbook, then moves the ticket to *Ready for review* and assigns it back to you, with a comment on what it found. Every change shows in the ticket's activity. |
 | `@agent create the follow-ups and assign them` | The agent creates three sub-tasks under the ticket: two for you and one for Alex (Finance). They show with an *Agent* badge, and under *My tasks*. The ticket moves to *Ready for review*, back to you, so you check the split. The agent never closes a ticket: only a person moves it to *Done*. |
 
-To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key. Without a key, the mocked model knows only these scripted requests, and it says so for anything else.
+To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi.
 
 ## You write three files
 
@@ -95,7 +95,7 @@ The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 | --- | --- |
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `validateRegistry`, `parseArtifact`, `formatZodError` |
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
-| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`) |
+| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`) |
 | `@agentos/react` | `AgentosBrowserClient` (works without React) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents` |
 
 <details>
@@ -106,14 +106,16 @@ The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 | `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the engine, client, React and example tests |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, the same scenarios on the Claude Agent SDK |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
 
 | Variable | Effect |
 | --- | --- |
-| `AGENTOS_MODEL` | `provider/model-id` or `mock`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
+| `AGENTOS_HARNESS` | `pi` (default) or `claude-agent` (the Claude Agent SDK; models that speak the Anthropic Messages API: `anthropic/<id>`, `alibaba/<id>` or `mock`) |
+| `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
+| `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
 | `AGENTOS_WORKER=off` | `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP |
 | `AGENTOS_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |

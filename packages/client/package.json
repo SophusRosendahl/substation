@@ -12,14 +12,20 @@
     "./pi": {
       "types": "./dist/pi.d.ts",
       "default": "./dist/pi.js"
+    },
+    "./claude-agent": {
+      "types": "./dist/claude-agent.d.ts",
+      "default": "./dist/claude-agent.js"
     }
   },
   "dependencies": {
-    "@agentos/core": "0.0.0"
+    "@agentos/core": "0.0.0",
+    "zod": "^4.0.0"
   },
   "peerDependencies": {
     "@mariozechner/pi-agent-core": ">=0.73.0",
-    "@mariozechner/pi-ai": ">=0.73.0"
+    "@mariozechner/pi-ai": ">=0.73.0",
+    "@anthropic-ai/claude-agent-sdk": ">=0.3.347"
   },
   "peerDependenciesMeta": {
     "@mariozechner/pi-agent-core": {
@@ -27,11 +33,15 @@
     },
     "@mariozechner/pi-ai": {
       "optional": true
+    },
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@agentos/engine": "0.0.0",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.347",
     "@mariozechner/pi-agent-core": "0.73.1",
-    "@mariozechner/pi-ai": "0.73.1",
-    "@agentos/engine": "0.0.0"
+    "@mariozechner/pi-ai": "0.73.1"
   }
 }

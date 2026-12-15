@@ -1,0 +1,207 @@
+/**
+ * The mocked model's scenarios, independent of any harness: given what the
+ * model would see (system prompt, tool names, earlier tool results), the tool
+ * calls it makes next. `mock.ts` serves them through Pi's faux provider;
+ * `mock-server.ts` serves them over the Anthropic Messages API, for harnesses
+ * that call a model over HTTP (the Claude Agent SDK). It knows only the demo's
+ * scenarios:
+ * - hero: "@agent align this with our liability cap in the playbook" on the
+ *   contract: read the playbook, propose edits to §7 and §12, reply, finish;
+ * - the same with "ask first": ask (Rewrite / Just flag). With a harness that
+ *   ends the run to wait (Pi), finish needs_input and the continuation run
+ *   follows the answer; with one that waits in the run (the Claude Agent SDK's
+ *   AskUserQuestion), follow the answer in the tool result.
+ * - tasks: "@agent take this one" on the ticket "Check the Northwind MSA…":
+ *   move it to In progress, read both documents, move it to Ready for review back to
+ *   the requester, comment with the findings;
+ * - "@agent create the follow-ups and assign them" on the same ticket: create
+ *   three follow-ups (two for Sam, one for Alex) and say so.
+ * Anything else gets an honest reply saying so. To demo new agent behaviour
+ * without an API key, add a scenario here (and an e2e case to guard it).
+ */
+
+export interface ToolCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+/** A tool result the model saw, oldest first. `status` is the engine's, where the harness passes it on. */
+export interface ToolOutcome {
+  name: string;
+  text: string;
+  isError: boolean;
+  status?: string;
+}
+
+export interface ScriptInput {
+  systemPrompt: string;
+  /** Tool names as agentos defines them (no harness prefix). */
+  tools: string[];
+  /** Model turns already taken in this run. */
+  turn: number;
+  results: ToolOutcome[];
+}
+
+const call = (name: string, args: Record<string, unknown>): ToolCall => ({ name, args });
+
+const S7_OLD = "two (2) times the fees paid by Customer in the twenty-four (24) months preceding the claim";
+const S7_NEW = "the fees paid by Customer in the twelve (12) months preceding the claim";
+const S12_OLD = "are subject to a cap of three (3) times the fees paid in the twelve (12) months preceding the claim, notwithstanding Section 7";
+const S12_NEW = "are subject to the limitation of liability in Section 7";
+
+const REWRITE = "Rewrite both clauses";
+const FLAG = "Just flag it";
+/** A question asks for an answer, not edits: the scripted scenarios only edit, so these get the honest reply. */
+const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
+
+const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
+const TASK_SCRIPTED = "\"@agent take this one\" or \"@agent create the follow-ups and assign them\" on the task \"Check the Northwind MSA against our playbook\"";
+const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in examples/contract-review/.env and restart the app";
+
+/** A string field of the context JSON in the system prompt, e.g. thread.request (JSON escapes, quotes included, are decoded). */
+function field(prompt: string, name: string): string | undefined {
+  const context = prompt.slice(Math.max(0, prompt.indexOf("## Context")));
+  const m = new RegExp(`"${name}":\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(context);
+  return m ? (JSON.parse(m[1]!) as string) : undefined;
+}
+
+/** What happened to the last propose_edit call: proposed, executed (applied directly), denied or error. */
+function editOutcome(results: ToolOutcome[]): { status: string; text: string } {
+  const result = [...results].reverse().find((r) => r.name === "propose_edit");
+  if (!result) return { status: "none", text: "" };
+  const status =
+    result.status && result.status !== "error"
+      ? result.status
+      : result.isError
+        ? /not allowed|denied/i.test(result.text) ? "denied" : "error"
+        : /^Denied:/.test(result.text) ? "denied" : /proposal/i.test(result.text) ? "proposed" : "executed";
+  return { status, text: result.text };
+}
+
+const replies: Record<string, (text: string) => string> = {
+  proposed: () => "I've made a new suggestion: §7 now uses the playbook's cap (12 months' fees), and §12 puts indemnities under the same cap. Please review it.",
+  executed: (text) =>
+    /You asked for a direct edit/.test(text)
+      ? "Done: I edited §7 and §12 directly. Liability is now capped at 12 months' fees, and indemnities sit under the same cap."
+      : "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
+  denied: (text) =>
+    `I could not change the contract: ${text.match(/Rule for .*?: edits are not allowed\./g)?.join(" ") ?? text} §7 and §12 still differ from the playbook's cap (12 months' fees); please update them or change the rule.`,
+  error: () => "I could not edit §7 and §12: the text I quoted is no longer in the contract, so it may already match the playbook.",
+};
+const summaries: Record<string, [outcome: "done" | "failed", summary: string]> = {
+  proposed: ["done", "Proposed edits to §7 and §12 to match the playbook's liability cap."],
+  executed: ["done", "Applied edits to §7 and §12 directly."],
+  denied: ["done", "An approval rule refused the edits; told the user why."],
+  error: ["failed", "The edits could not be applied: the quoted text is no longer in the contract."],
+};
+
+/** The tool calls for the next model turn. */
+export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: ScriptInput): ToolCall[] {
+  const threadId = field(prompt, "threadId");
+  const request = field(prompt, "request") ?? "";
+  const continuation = prompt.split("## Continuation")[1];
+  // A harness that waits in the run returns the answer as the ask's tool result:
+  // follow it, counting turns from the answer on.
+  const askedAt = results.findIndex((r) => r.name === "request_approval" && (r.text.includes(REWRITE) || r.text.includes(FLAG)));
+  const answeredInRun = askedAt >= 0;
+  // The answer follows the word "answered"; the question before it is not the answer.
+  const answer = answeredInRun
+    ? results[askedAt]!.text
+    : continuation === undefined ? "" : continuation.slice(Math.max(0, continuation.search(/answered/i)));
+  // The ask took the first turn; the work after the answer starts at turn 0.
+  const at = answeredInRun ? turn - 1 : turn;
+
+  const unknownInteraction = [[call("finish", { outcome: "failed", summary: `Mocked model: no scenario for an interaction with the tools ${tools.join(", ")}. Add one in harness/script.ts, or ${REAL_MODEL}.` })]];
+  const unknownRequest = [
+    [call("reply_to_thread", { threadId, body: `I'm the mocked model, so I only know the scripted demo: ${SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
+    [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
+  ];
+  const ask = [
+    [
+      call("report_progress", { message: "Checking how you want this handled…" }),
+      call("request_approval", {
+        question: "§7 and §12 both differ from the playbook's cap. Should I rewrite both clauses, or just flag the inconsistency?",
+        options: [REWRITE, FLAG],
+      }),
+    ],
+    [call("finish", { outcome: "needs_input", summary: "Asked whether to rewrite §7 and §12 or only flag them." })],
+  ];
+  const flag = [
+    [call("reply_to_thread", { threadId, body: "Flagged: §7 caps liability at 2x fees over 24 months and §12 sets a separate 3x indemnity cap; the playbook allows 12 months' fees for both. I left the text as is." })],
+    [call("finish", { outcome: "done", summary: "Flagged the inconsistency between §7, §12 and the playbook." })],
+  ];
+  const outcome = editOutcome(results);
+  const [finishedAs, summary] = summaries[outcome.status] ?? summaries.error!;
+  const rewrite = [
+    [call("report_progress", { message: "Reading the playbook…" }), call("read_document", { docId: "playbook" })],
+    [
+      call("report_progress", { message: "Drafting edits to §7 and §12…" }),
+      call("propose_edit", {
+        docId: "contract",
+        edits: [
+          { find: S7_OLD, replace: S7_NEW, rationale: "Playbook: cap at 12 months' fees, no multiples." },
+          { find: S12_OLD, replace: S12_NEW, rationale: "Playbook: indemnities sit under the general cap." },
+        ],
+      }),
+    ],
+    [call("reply_to_thread", { threadId, body: (replies[outcome.status] ?? replies.error!)(outcome.text) })],
+    [call("finish", { outcome: finishedAs, summary })],
+  ];
+
+  const taskId = field(prompt, "taskId");
+  if (tools.includes("comment_on_task") && taskId) {
+    const requestedBy = field(prompt, "requestedBy") ?? "u_demo";
+    const work = [
+      [call("report_progress", { message: "Picking up the ticket…" }), call("update_task", { taskId, status: "in_progress", assignee: "agent" })],
+      [
+        call("report_progress", { message: "Reading the contract and the playbook…" }),
+        call("read_document", { docId: "contract" }),
+        call("read_document", { docId: "playbook" }),
+      ],
+      [call("report_progress", { message: "Updating the ticket…" }), call("update_task", { taskId, status: "in_review", assignee: requestedBy })],
+      [
+        call("comment_on_task", {
+          taskId,
+          body: "Checked the MSA against the playbook. Two clauses need Legal: §7 caps liability at 2x fees over 24 months (playbook: 12 months' fees, no multiples), and §12 gives indemnities a separate 3x cap \"notwithstanding Section 7\" (playbook: same cap as §7). Everything else matches. I've moved this to Ready for review and assigned it back to you.",
+        }),
+      ],
+      [call("finish", { outcome: "done", summary: "Checked the MSA against the playbook: §7 and §12 need Legal. Ticket moved to Ready for review." })],
+    ];
+    const followUp = (title: string, body: string, assignee: string) => call("create_task", { parentId: taskId, title, body, assignee });
+    const assign = [
+      [call("report_progress", { message: "Reading the contract…" }), call("read_document", { docId: "contract" })],
+      [
+        call("report_progress", { message: "Creating follow-ups…" }),
+        followUp("Approve the §7 liability cap change", "§7 caps liability at 2x fees over 24 months; the playbook allows 12 months' fees. Decide whether to send Northwind the playbook wording.", requestedBy),
+        followUp("Bring §12 indemnities under the general cap", "§12 has a separate 3x indemnity cap \"notwithstanding Section 7\". The playbook says indemnities sit under the §7 cap.", requestedBy),
+        followUp("Check the revenue impact of a 12-month cap", "If Northwind accepts the playbook cap, our exposure drops from 2x fees over 24 months to 12 months' fees. Confirm Finance is fine with that.", "u_alex"),
+      ],
+      [call("report_progress", { message: "Updating the ticket…" }), call("update_task", { taskId, status: "in_review", assignee: requestedBy })],
+      [call("comment_on_task", { taskId, body: "I've created three follow-ups under this ticket: two for you (§7 and §12) and one for Alex (Finance), on the revenue impact of the new cap. I've moved this to Ready for review so you can check the split." })],
+      [call("finish", { outcome: "done", summary: "Created three follow-ups (two for Sam, one for Alex). Ticket moved to Ready for review." })],
+    ];
+    const unknownTask = [
+      [call("comment_on_task", { taskId, body: `I'm the mocked model, so I only know the scripted demo: ${TASK_SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
+      [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
+    ];
+    const taskScript = taskId !== "t_check" || isQuestion(request)
+      ? unknownTask
+      : /assign|follow.?up|split|break|hand out|delegate/i.test(request)
+        ? assign
+        : /take|check|review|look|handle|pick|do (this|it)/i.test(request)
+          ? work
+          : unknownTask;
+    return taskScript[Math.min(turn, taskScript.length - 1)]!;
+  }
+
+  const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId
+    ? unknownInteraction
+    : field(prompt, "id") !== "contract" || !/\balign|liabilit|\bcap\b|playbook|indemn/i.test(request) || isQuestion(request)
+      ? unknownRequest
+      : /ask first/i.test(request) && continuation === undefined && !answeredInRun
+        ? ask
+        : answer.includes(FLAG)
+          ? flag
+          : rewrite;
+  return script[Math.min(at, script.length - 1)]!;
+}

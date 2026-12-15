@@ -152,9 +152,12 @@ async function scenarios() {
       const list = (await json(`/agentos/approvals?target=comment:${ask.id}`)) as { id: string; status: string; options?: string[] }[];
       return list.find((a) => a.status === "pending");
     });
-    await until("the first run to end needs_input", async () => {
+    // Pi ends the run to wait (needs_input; the answer starts a continuation run).
+    // The Claude Agent SDK waits inside the run (AskUserQuestion), which carries on.
+    const waitsInRun = process.env.AGENTOS_HARNESS === "claude-agent";
+    await until(waitsInRun ? "the run to wait for the answer" : "the first run to end needs_input", async () => {
       const [run] = await runsAbout(ask.id);
-      return run?.status === "needs_input" ? run : undefined;
+      return run?.status === (waitsInRun ? "awaiting_approval" : "needs_input") ? run : undefined;
     });
     if ((await json("/agentos/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
     await post(`/agentos/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
@@ -163,8 +166,8 @@ async function scenarios() {
       return list.find((p) => p.status === "pending");
     });
     const runs = await runsAbout(ask.id);
-    if (runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
-      fail(`expected the proposal to come from a continuation run of ${question.id}`);
+    if (waitsInRun ? runs.length !== 1 || runs[0]?.id !== proposal.run : runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
+      fail(`expected the proposal to come from ${waitsInRun ? "the run that asked" : `a continuation run of ${question.id}`}, got runs ${JSON.stringify(runs)}`);
     }
     // A rule added while the proposal is pending is enforced on approval.
     const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
@@ -176,7 +179,7 @@ async function scenarios() {
     if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
     await del(`/api/rules/${lock.id}`);
     await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
-    console.log("E2E: ask-first scenario passed (question -> needs_input -> answer -> continuation -> proposal)");
+    console.log(`E2E: ask-first scenario passed (question -> ${waitsInRun ? "answer in the same run" : "needs_input -> answer -> continuation"} -> proposal)`);
   }
 
   // --- Scenario 2: the hero comment ---

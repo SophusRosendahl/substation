@@ -59,3 +59,99 @@ of each section.
    package, client, model spec, signal; output: `RunEnd | void`) and move
    `fallbackEnd` into the shared client, so a new adapter is mostly tool
    conversion.
+
+## A second harness: the Claude Agent SDK
+
+Built `runWithClaudeAgent` (`packages/client/src/claude-agent.ts`) next to
+`runWithPi`, and ran every demo scenario on both. What two harnesses showed:
+
+6. **"Ask the user" has two shapes, and the engine already handles both.** Pi
+   has no way to wait, so it calls `request_approval`, the run ends
+   `needs_input`, and the answer starts a continuation run. Claude Code's
+   AskUserQuestion waits inside the run: the adapter long-polls
+   `client.requestApproval()`, the run shows `awaiting_approval`, and the
+   answer comes back as the tool's result. Same UI, same engine; only the run
+   history differs (one run instead of two). The e2e ask-first scenario now
+   checks the right shape per harness.
+   *Suggests:* nothing new in the engine. But anything written against run
+   history (tests, analytics, the timeline) must not assume a question splits
+   a run in two.
+
+7. **Instructions name tools, and tool names are harness-specific.** The app's
+   instructions say "ask with request_approval" and "call update_task". On
+   Claude Code the tools are `mcp__agentos__update_task`, and there is no
+   `request_approval`. The adapter aliases bare names and adds one line to the
+   prompt mapping request_approval to AskUserQuestion. That works, but it is a
+   translation layer in each adapter.
+   *Suggests:* write instructions in terms of intents the adapter can map
+   ("ask the user", "end the run"), or let `systemPrompt()` take a small
+   per-harness vocabulary, rather than hard-coding built-in tool names in
+   app instructions.
+
+8. **Stopping after `finish` is the adapter's job, and it differs.** Pi's tools
+   can end the loop themselves (`terminate`). The Claude Agent SDK has no such
+   signal: the first version kept calling the model after `finish`. The adapter
+   now interrupts the query once `finish` (or a `run_ended` error) comes back.
+   *Suggests:* part of the `HarnessAdapter` contract: "after finish or
+   run_ended, make no further model call". One shared test can check it for
+   every adapter.
+
+9. **A harness that is a whole agent product brings its own world, which must
+   be switched off.** Claude Code has files, a shell, web tools, settings
+   files, a user config with credentials, telemetry and its own permission
+   prompts. The adapter turns its tools off (only AskUserQuestion stays),
+   loads no settings, approves agentos tools without a prompt (rule 11: engine
+   policy governs them; pre-approving them by name also bypasses the
+   callback, which the SDK warns about), and starts Claude Code with an
+   environment built from scratch: only the given endpoint and key, PATH,
+   proxy settings, and a throwaway home and config directory. A test proves it
+   ignores the host's `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`.
+   *Suggests:* "the harness sees only what the adapter hands it" as a rule for
+   every adapter, with that test in the shared suite.
+
+10. **Schemas cross a format boundary.** The engine hands out JSON Schema; the
+    SDK's in-process MCP server wants zod shapes. `z.fromJSONSchema` converts
+    them (the engine validates the input again anyway). Pi takes JSON Schema
+    as is.
+    *Suggests:* keep JSON Schema as the contract; conversion is an adapter
+    detail.
+
+11. **Mocking at the model's HTTP interface works, and it found real bugs.**
+    `harness/script.ts` now holds the scenarios with no harness in it; `mock.ts`
+    serves them to Pi, and `mock-server.ts` serves them as an Anthropic Messages
+    API, so the Claude Agent SDK runs for real (process, MCP, permission
+    callback, streaming) with only the model scripted. It is fast (a run takes
+    well under a second) and it caught learnings 6 and 8 before any key was
+    involved. CI now runs every e2e scenario on both harnesses.
+    *Suggests:* make the scripted model server a reusable piece of
+    `@agentos/client` (or a test package), speaking the Anthropic and OpenAI
+    wire formats, so any app can test any adapter without a key.
+
+12. **One key, two harnesses.** Alibaba Cloud serves Qwen over an
+    OpenAI-compatible API (used by Pi) and an Anthropic-compatible one (used by
+    the Claude Agent SDK). A dry run against a local fake checked the request
+    Pi will send to the OpenAI-compatible endpoint. *Not yet verified against
+    the real endpoint:* the Anthropic-compatible URL
+    (`https://dashscope-intl.aliyuncs.com/apps/anthropic`) and whether Qwen
+    handles Claude Code's tool and prompt conventions well.
+
+## The abstraction this points to
+
+Two adapters is the first point where the shape is visible. A harness adapter
+is a `RunHandler` that:
+
+- takes a context package, a client, a **model spec** (endpoint, dialect, id,
+  key) and a signal;
+- converts `ToolSpec`s to the harness's format and sends every call to
+  `client.callTool`;
+- maps "ask the user" to `requestApproval` (native hook) or exposes
+  `request_approval` (no hook);
+- stops after `finish` / `run_ended`, caps turns, and ends an unfinished run
+  with the shared rules (`needs_input` after a question, `failed` with the
+  reason, else `done` with the last text);
+- hands the harness nothing it was not given.
+
+The last three bullets are identical in both adapters today and could move into
+`@agentos/client`, with one conformance test suite that every adapter runs
+against the scripted model server. What stays per adapter is tool conversion
+and the ask mapping.
