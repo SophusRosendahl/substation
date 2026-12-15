@@ -35,7 +35,7 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 | Comment on the ticket | What happens |
 | --- | --- |
 | `@agent take this one` | The agent moves the ticket to *In progress* and assigns it to itself. It reads the contract and the playbook, then moves the ticket to *Ready for review* and assigns it back to you, with a comment on what it found. Every change shows in the ticket's activity. |
-| `@agent create the follow-ups and assign them` | The agent creates three follow-ups under the ticket: two for you and one for Alex (Finance). They show with a *From Agent* badge, and under *Assigned to you*. The ticket moves to *Ready for review*, back to you, so you check the split. The agent never closes a ticket: only a person moves it to *Done*. |
+| `@agent create the follow-ups and assign them` | The agent creates three sub-tasks under the ticket: two for you and one for Alex (Finance). They show with an *Agent* badge, and under *My tasks*. The ticket moves to *Ready for review*, back to you, so you check the split. The agent never closes a ticket: only a person moves it to *Done*. |
 
 To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key. Without a key, the mocked model knows only these scripted requests, and it says so for anything else.
 
