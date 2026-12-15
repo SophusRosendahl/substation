@@ -47,7 +47,7 @@ test("tasks are seeded, and a person's changes are logged on the board with the 
   unsubscribe();
   assert.equal(moved.body.status, "in_review");
   assert.deepEqual(seen.map((e) => `${e.artifact} ${e.change}`), ["task:t_signer updated"]);
-  assert.equal((await send("GET", "/api/tasks/t_signer/activity")).body.at(-1).body, "moved this to In review");
+  assert.equal((await send("GET", "/api/tasks/t_signer/activity")).body.at(-1).body, "moved this to Ready for review");
   const bad = await send("PATCH", "/api/tasks/t_signer", { assignee: "agent" });
   assert.equal(bad.status, 400);
   assert.match(bad.body.error, /Hand a task to the agent with an @agent comment instead\./);
@@ -71,11 +71,16 @@ test("the agent works a ticket: in progress, then in review back to the requeste
   assert.equal((await call("comment_on_task", { taskId: "t_check", body: "§7 and §12 need Legal." })).status, "executed");
   assert.deepEqual(
     db.activity("t_check").filter((a) => a.authorId === "agent").map((a) => a.body),
-    ["moved this to In progress and assigned it to Agent", "moved this to In review and assigned it to Sam (Legal)", "§7 and §12 need Legal."],
+    ["moved this to In progress and assigned it to Agent", "moved this to Ready for review and assigned it to Sam (Legal)", "§7 and §12 need Legal."],
   );
 
+  // Only a person closes a ticket.
+  const close = await call("update_task", { taskId: "t_check", status: "done" });
+  assert.equal(close.status, "error");
+  assert.match(JSON.stringify(close), /Only a person closes a task/);
+
   // The agent stays on its own ticket, and assigns only real people.
-  const other = await call("update_task", { taskId: "t_signer", status: "done" });
+  const other = await call("update_task", { taskId: "t_signer", status: "in_progress" });
   assert.equal(other.status, "error");
   assert.match(JSON.stringify(other), /Call it again with taskId \\"t_check\\"/);
   const nobody = await call("update_task", { taskId: "t_check", assignee: "u_nobody" });

@@ -47,7 +47,7 @@ export interface Rule {
 
 export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
-export const STATUS_NAMES: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", in_review: "In review", done: "Done" };
+export const STATUS_NAMES: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", in_review: "Ready for review", done: "Done" };
 
 /** A ticket. `assignee` is a person's id, "agent", or absent; `parentId` makes it a follow-up of another task. */
 export interface Task {
@@ -62,7 +62,7 @@ export interface Task {
   createdAt?: string;
 }
 
-/** A task's history: comments, and changes such as "moved this to In review". */
+/** A task's history: comments, and changes such as "moved this to Ready for review". */
 export interface Activity {
   id: string;
   taskId: string;

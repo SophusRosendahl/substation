@@ -137,7 +137,7 @@ const knownPerson = (id: string) => {
 export const updateTask = defineAction({
   name: "update_task",
   description:
-    'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review and assign it back to the person who should check your work, or done if nothing is left. Every change shows in the task\'s activity.',
+    'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review (Ready for review) and assign it back to the person who should check your work. Only a person closes a task: you cannot set done. Every change shows in the task\'s activity.',
   input: z.object({
     taskId: plainId("t_check").describe("task.taskId from the context."),
     status: z.enum(TASK_STATUSES as [string, ...string[]]).optional(),
@@ -148,6 +148,7 @@ export const updateTask = defineAction({
   execute: ({ taskId, status, assignee }, { actor, run }) => {
     requireOwnTask(taskId, run.about);
     if (!status && !assignee) throw new Error("Nothing to change: send status, assignee or both.");
+    if (status === "done") throw new Error('Only a person closes a task. Set status "in_review" and assign it to task.requestedBy instead.');
     if (assignee && assignee !== "agent") knownPerson(assignee);
     const changed = db.updateTask(taskId, { status: status as TaskStatus | undefined, assignee }, actor.id);
     return { changed: changed ?? "nothing: the task already had these values" };

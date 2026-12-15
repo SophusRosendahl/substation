@@ -7,7 +7,7 @@
  * - the same with "ask first": request_approval (Rewrite / Just flag), then
  *   finish needs_input; the continuation run follows the answer.
  * - tasks: "@agent take this one" on the ticket "Check the Northwind MSA…":
- *   move it to In progress, read both documents, move it to In review back to
+ *   move it to In progress, read both documents, move it to Ready for review back to
  *   the requester, comment with the findings;
  * - "@agent create the follow-ups and assign them" on the same ticket: create
  *   three follow-ups (two for Sam, one for Alex) and say so.
@@ -149,10 +149,10 @@ export function mockModel(): Model<any> {
         [
           fauxToolCall("comment_on_task", {
             taskId,
-            body: "Checked the MSA against the playbook. Two clauses need Legal: §7 caps liability at 2x fees over 24 months (playbook: 12 months' fees, no multiples), and §12 gives indemnities a separate 3x cap \"notwithstanding Section 7\" (playbook: same cap as §7). Everything else matches. I've moved this to In review and assigned it back to you.",
+            body: "Checked the MSA against the playbook. Two clauses need Legal: §7 caps liability at 2x fees over 24 months (playbook: 12 months' fees, no multiples), and §12 gives indemnities a separate 3x cap \"notwithstanding Section 7\" (playbook: same cap as §7). Everything else matches. I've moved this to Ready for review and assigned it back to you.",
           }),
         ],
-        [fauxToolCall("finish", { outcome: "done", summary: "Checked the MSA against the playbook: §7 and §12 need Legal. Ticket moved to In review." })],
+        [fauxToolCall("finish", { outcome: "done", summary: "Checked the MSA against the playbook: §7 and §12 need Legal. Ticket moved to Ready for review." })],
       ];
       const followUp = (title: string, body: string, assignee: string) => fauxToolCall("create_task", { parentId: taskId, title, body, assignee });
       const assign = [
@@ -163,8 +163,9 @@ export function mockModel(): Model<any> {
           followUp("Bring §12 indemnities under the general cap", "§12 has a separate 3x indemnity cap \"notwithstanding Section 7\". The playbook says indemnities sit under the §7 cap.", requestedBy),
           followUp("Check the revenue impact of a 12-month cap", "If Northwind accepts the playbook cap, our exposure drops from 2x fees over 24 months to 12 months' fees. Confirm Finance is fine with that.", "u_alex"),
         ],
-        [fauxToolCall("comment_on_task", { taskId, body: "I've created three follow-ups under this ticket: two for you (§7 and §12) and one for Alex (Finance), on the revenue impact of the new cap." })],
-        [fauxToolCall("finish", { outcome: "done", summary: "Created three follow-ups: two for Sam, one for Alex." })],
+        [fauxToolCall("report_progress", { message: "Updating the ticket…" }), fauxToolCall("update_task", { taskId, status: "in_review", assignee: requestedBy })],
+        [fauxToolCall("comment_on_task", { taskId, body: "I've created three follow-ups under this ticket: two for you (§7 and §12) and one for Alex (Finance), on the revenue impact of the new cap. I've moved this to Ready for review so you can check the split." })],
+        [fauxToolCall("finish", { outcome: "done", summary: "Created three follow-ups (two for Sam, one for Alex). Ticket moved to Ready for review." })],
       ];
       const unknownTask = [
         [fauxToolCall("comment_on_task", { taskId, body: `I'm the mocked model, so I only know the scripted demo: ${TASK_SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],

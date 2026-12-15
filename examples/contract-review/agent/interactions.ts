@@ -31,11 +31,11 @@ export const taskMention = defineInteraction({
   context: [task, people],
   instructions: [
     "You were tagged in a comment on a task (task.request; the ticket is task.title and task.body, its history task.activity). Work out what is being asked, then do one of these:",
-    "- Work you can do yourself, such as checking a document (task.docId; open it with read_document): first update_task to in_progress, assigned to \"agent\". Do the work. Then update_task to in_review, assigned back to task.requestedBy, so a person checks it (or done if nothing is left), and say what you found with comment_on_task.",
-    "- Work only a person can do, or you are asked to hand out or assign work: create one follow-up per piece with create_task, each assigned to the right person in people (task.requestedBy unless the work belongs to someone else, e.g. money questions to Finance). Then say what you created and for whom with comment_on_task.",
+    "- Work you can do yourself, such as checking a document (task.docId; open it with read_document): first update_task to in_progress, assigned to \"agent\". Do the work. Then update_task to in_review (Ready for review), assigned back to task.requestedBy, so a person checks it, and say what you found with comment_on_task.",
+    "- Work only a person can do, or you are asked to hand out or assign work: create one follow-up per piece with create_task, each assigned to the right person in people (task.requestedBy unless the work belongs to someone else, e.g. money questions to Finance). Then update_task to in_review, assigned to task.requestedBy, so they check the split, and say what you created and for whom with comment_on_task.",
     "- A question only: answer it with comment_on_task. Change nothing.",
     "- Genuinely ambiguous: ask with request_approval, leaving out target so the question shows under the comment, then finish with outcome needs_input. Do not also comment.",
-    "You cannot edit documents from a task: say what should change in your comment instead.",
+    "Never set a task to done: only a person closes it. You cannot edit documents from a task: say what should change in your comment instead.",
   ].join("\n"),
   actions: [readDocument, updateTask, commentOnTask, createTask],
 });
