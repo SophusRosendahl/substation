@@ -74,6 +74,12 @@ export interface RunWithPiOptions {
   onEvent?: (event: AgentEvent) => void;
   /** Default: console.log with a `[harness]` prefix. */
   log?: (line: string) => void;
+  /**
+   * The model provider's API key. Default: Pi reads its own environment variable
+   * for the provider (e.g. ANTHROPIC_API_KEY). Set it for providers Pi has no
+   * variable for, such as a custom OpenAI-compatible endpoint.
+   */
+  getApiKey?: (provider: string) => string | undefined | Promise<string | undefined>;
 }
 
 /**
@@ -92,6 +98,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
   const agent = new Agent({
     initialState: { systemPrompt: systemPrompt(pkg), model: options.model, tools: toPiTools(pkg, client, state) },
     toolExecution: "sequential",
+    ...(options.getApiKey ? { getApiKey: options.getApiKey } : {}),
   });
   agent.subscribe(async (e) => {
     if (e.type === "turn_end" && (state.finished || state.ended || ++turns >= maxTurns)) agent.abort();

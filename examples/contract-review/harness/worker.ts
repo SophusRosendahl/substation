@@ -6,7 +6,7 @@ import { envFile, pickModel } from "./model.js";
 
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 const log = (line: string) => console.log(`[harness] ${line}`);
-const model = pickModel(log);
+const { model, getApiKey } = pickModel(log);
 const client = createClient({ harness: "pi" });
 log(`waiting for runs at ${process.env.AGENTOS_URL}`);
 
@@ -21,6 +21,7 @@ await workLoop(
   (pkg, { signal }) =>
     runWithPi(pkg, client, {
       model,
+      getApiKey,
       signal,
       log,
       onEvent: (e) => {
