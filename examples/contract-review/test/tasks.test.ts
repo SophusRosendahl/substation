@@ -81,7 +81,7 @@ test("the agent works a ticket: in progress, then in review back to the requeste
 
   // Only a person closes a ticket.
   const close = await call("update_task", { taskId: "t_check", status: "done" });
-  assert.equal(close.status, "error");
+  assert.equal(close.status, "denied");
   assert.match(JSON.stringify(close), /Only a person closes a task/);
 
   // The agent stays on its own ticket, and assigns only real people.
@@ -90,6 +90,20 @@ test("the agent works a ticket: in progress, then in review back to the requeste
   assert.match(JSON.stringify(other), /Call it again with taskId \\"t_check\\"/);
   const nobody = await call("update_task", { taskId: "t_check", assignee: "u_nobody" });
   assert.match(JSON.stringify(nobody), /No person \\"u_nobody\\"\. Use an id from people/);
+});
+
+test("a task a person closed while the agent worked keeps its status", async () => {
+  const { call } = await tagAgent("t_check", "@agent take this one");
+  const before = db.task("t_check")!.status;
+  await send("PATCH", "/api/tasks/t_check", { status: "done" });
+  const late = await call("update_task", { taskId: "t_check", status: "in_review", assignee: "u_demo" });
+  assert.equal(late.status, "error");
+  assert.match(JSON.stringify(late), /A person closed this task while you worked/);
+  assert.equal(db.task("t_check")?.status, "done");
+  // The UI and the agent share one schema: a bad status is refused at both doors.
+  assert.equal((await send("PATCH", "/api/tasks/t_check", { status: "closed" })).status, 400);
+  assert.equal((await call("update_task", { taskId: "t_check", status: "closed" })).status, "error");
+  await send("PATCH", "/api/tasks/t_check", { status: before });
 });
 
 test("the agent assigns follow-ups to people; they show on the board", async () => {

@@ -11,7 +11,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { formatZodError, type Principal } from "@agentos/core";
 import { z } from "zod";
-import { db, newRowId, TASK_STATUSES, type TaskStatus } from "../agent/db.js";
+import { db, newRowId, taskChange } from "../agent/db.js";
 import { engine } from "../agent/engine.js";
 
 /** v0 has no auth: one demo user. */
@@ -42,10 +42,6 @@ const newTask = z.object({
   body: z.string().default(""),
   assignee: z.string().min(1).optional(),
   docId: z.string().min(1).optional(),
-});
-const taskChange = z.object({
-  status: z.enum(TASK_STATUSES as [TaskStatus, ...TaskStatus[]]).optional(),
-  assignee: z.string().min(1).optional(),
 });
 const taskComment = z.object({ body: z.string().trim().min(1) });
 

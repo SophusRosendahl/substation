@@ -1,6 +1,6 @@
 import { defineAction, parseArtifact, type ArtifactRef, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
-import { db, newRowId, TASK_STATUSES, type CommentMode, type Rule, type RuleDecision, type TaskStatus } from "./db.js";
+import { db, newRowId, taskChange, type CommentMode, type Rule, type RuleDecision } from "./db.js";
 
 const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
 const strictest = <T extends { decision: RuleDecision }>(list: T[]): T | undefined =>
@@ -138,19 +138,26 @@ export const updateTask = defineAction({
   name: "update_task",
   description:
     'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review (Ready for review) and assign it back to the person who should check your work. Only a person closes a task: you cannot set done. Every change shows in the task\'s activity.',
-  input: z.object({
+  input: taskChange.extend({
     taskId: plainId("t_check").describe("task.taskId from the context."),
-    status: z.enum(TASK_STATUSES as [string, ...string[]]).optional(),
-    assignee: z.string().optional().describe('A person\'s id from people, or "agent" for yourself.'),
+    assignee: taskChange.shape.assignee.describe('A person\'s id from people, or "agent" for yourself.'),
   }),
   target: ({ taskId }) => `task:${taskId}`,
-  policy: "auto",
-  execute: ({ taskId, status, assignee }, { actor, run }) => {
+  // Closing is the person's call, whatever else the call changes.
+  policy: ({ status }) =>
+    status === "done"
+      ? { decision: "deny", reason: 'Only a person closes a task. Set status "in_review" and assign it to task.requestedBy instead.' }
+      : { decision: "auto", reason: "You were tagged on this task, so its status and assignee are yours to update." },
+  // The context is from when the run started: a person may have closed the task since.
+  check: ({ taskId, status }, { run }) => {
     requireOwnTask(taskId, run.about);
+    if (status && db.task(taskId)?.status === "done")
+      throw new Error("A person closed this task while you worked, so its status stays Done. Say what you did with comment_on_task instead.");
+  },
+  execute: ({ taskId, status, assignee }, { actor }) => {
     if (!status && !assignee) throw new Error("Nothing to change: send status, assignee or both.");
-    if (status === "done") throw new Error('Only a person closes a task. Set status "in_review" and assign it to task.requestedBy instead.');
     if (assignee && assignee !== "agent") knownPerson(assignee);
-    const changed = db.updateTask(taskId, { status: status as TaskStatus | undefined, assignee }, actor.id);
+    const changed = db.updateTask(taskId, { status, assignee }, actor.id);
     return { changed: changed ?? "nothing: the task already had these values" };
   },
 });

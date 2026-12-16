@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { StaleError } from "@agentos/core";
+import { z } from "zod";
 import { people, seed, seedRules, seedTasks } from "./seed.js";
 
 export interface Block { id: string; text: string }
@@ -48,6 +49,16 @@ export interface Rule {
 export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
 export const STATUS_NAMES: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", in_review: "Ready for review", done: "Done" };
+
+/**
+ * A change to a task's status and/or assignee: the one shape for both front
+ * doors, the UI's `PATCH /api/tasks/:id` and the agent's `update_task`.
+ */
+export const taskChange = z.object({
+  status: z.enum(TASK_STATUSES as [TaskStatus, ...TaskStatus[]]).optional(),
+  assignee: z.string().min(1).optional(),
+});
+export type TaskChange = z.infer<typeof taskChange>;
 
 /** A ticket. `assignee` is a person's id, "agent", or absent; `parentId` makes it a follow-up of another task. */
 export interface Task {
@@ -301,7 +312,7 @@ export const db = {
    * Changes a task's status and/or assignee, and records what changed in its
    * activity as `by`. Returns the change as a sentence, or null if nothing changed.
    */
-  updateTask: (id: string, change: { status?: TaskStatus; assignee?: string }, by: string): string | null => {
+  updateTask: (id: string, change: TaskChange, by: string): string | null => {
     const task = db.task(id);
     if (!task) return null;
     const parts: string[] = [];
