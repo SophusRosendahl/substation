@@ -219,3 +219,61 @@ the result text are in the engine, and the mock server is the shared
 conformance harness in two wire formats. Still to do: one `HarnessAdapter`
 contract with the end rules shared, and a conformance suite every adapter
 runs, in TypeScript and Python.
+
+## A fourth harness: the NVIDIA NeMo Agent Toolkit (Python)
+
+`run_with_nat` (`packages/client-py/src/agentos_client/nat.py`) builds a
+toolkit workflow in code for each run: the toolkit's `tool_calling_agent`
+(LangChain/LangGraph underneath) with an OpenAI-compatible model. All demo
+scenarios passed on it on the first try. What it showed:
+
+20. **The cleanest prompt so far.** The toolkit sends the engine's system
+    prompt as is, as a plain system message (not a template, so braces in the
+    context are safe), and adds nothing: no identity, no host details, no
+    workspace snapshot. Compare Hermes (16). Its defaults still need care:
+    `max_history` (15 messages) trims the conversation and `max_iterations` is
+    15; the adapter sets both.
+
+21. **It has human-in-the-loop, but not for the model.** The toolkit's ways to
+    ask a person are a callback for the app's front end and a middleware that
+    approves tool calls before they run. The model has no tool to ask with,
+    and the middleware is policy in the harness, which AGENTS.md rule 5
+    forbids (and rule 11 warns of: the harness's own approval prompt). So it
+    runs like Pi: no `ask` at claim, the engine adds `request_approval`, and
+    the answer starts a continuation run. The engine's fallback covered it
+    with no new code.
+
+22. **Config first, so tools need one generic type.** The toolkit builds tools
+    from registered function types. agentos tools differ per run, so the
+    adapter registers one type, `agentos_tool` (name, description, schema),
+    and builds a workflow per run. `finish` is a `return_direct` tool, the
+    toolkit's own way to stop after a tool: no interrupt needed (compare 8).
+
+23. **Tool schemas go through pydantic, and constraints got lost.** The
+    toolkit wants a pydantic model per tool, so the engine's JSON Schema is
+    converted. The first version dropped `pattern`, `minLength`, `minItems`;
+    after a fix, LangChain still dropped them on top-level fields, because it
+    rebuilds each field from its description and metadata only. The adapter
+    now attaches them as schema-only metadata: the model sees the engine's
+    constraints, and nothing validates them in the harness, so the engine
+    stays the one validator and its errors state the fix.
+    *Suggests:* the contract should name the JSON Schema subset tools may use
+    (types, properties, required, items, enum, anyOf, description and the
+    constraints above), and a conformance test should compare the schema the
+    model receives with the engine's.
+
+24. **A hidden network setting.** `langchain-openai` sets its own socket
+    options by default, which turns off proxy detection: behind an HTTPS proxy
+    (like this sandbox) every model call would fail. It only says so in a log
+    line. The adapter turns those options off when a proxy is set.
+
+25. **Heavy and conflicting dependencies.** `nvidia-nat[langchain]` installs
+    about 200 packages, and its pins conflict with Hermes's. The Python client
+    has one extra per harness (`--extra hermes`, `--extra nat`, declared as
+    conflicting for uv), and one worker (`harness/py_worker.py`) that runs
+    whichever is installed. A deployment runs one harness per environment.
+
+26. **No queue to steer into.** Unlike Pi, the Claude Agent SDK and Hermes,
+    the toolkit's agent takes no new input mid-run (its front ends queue whole
+    requests). If agentos hands new input to running runs, this harness gets
+    the engine's fallback: the input starts the next run in its group.

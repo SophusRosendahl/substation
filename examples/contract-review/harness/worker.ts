@@ -1,35 +1,35 @@
 /**
  * Harness worker: claims runs from the engine and runs each on a harness.
  * AGENTOS_HARNESS picks it: "pi" (default; Pi's agent loop), "claude-agent"
- * (the Claude Agent SDK) or "hermes" (Hermes Agent, in Python: this process
- * picks the model and starts harness/hermes_worker.py with uv). The model
- * comes from model.ts.
+ * (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the NVIDIA NeMo
+ * Agent Toolkit). The last two are Python: this process picks the model and
+ * starts harness/py_worker.py with uv. The model comes from model.ts.
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createClient, workLoop, type RunHandler } from "@agentos/client";
-import { envFile, pickClaudeAgentModel, pickHermesModel, pickModel } from "./model.js";
+import { envFile, pickClaudeAgentModel, pickModel, pickOpenAIModel } from "./model.js";
 
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 const log = (line: string) => console.log(`[harness] ${line}`);
 const harness = process.env.AGENTOS_HARNESS ?? "pi";
-if (harness !== "pi" && harness !== "claude-agent" && harness !== "hermes") {
-  throw new Error(`Unknown AGENTOS_HARNESS "${harness}". Set it to "pi" (default), "claude-agent" or "hermes".`);
+if (!["pi", "claude-agent", "hermes", "nat"].includes(harness)) {
+  throw new Error(`Unknown AGENTOS_HARNESS "${harness}". Set it to "pi" (default), "claude-agent", "hermes" or "nat".`);
 }
 
-if (harness === "hermes") {
-  const { model, baseUrl, apiKey, close } = await pickHermesModel(log);
+if (harness === "hermes" || harness === "nat") {
+  const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
   const project = fileURLToPath(new URL("../../../packages/client-py", import.meta.url));
-  const script = fileURLToPath(new URL("./hermes_worker.py", import.meta.url));
+  const script = fileURLToPath(new URL("./py_worker.py", import.meta.url));
   // The Python worker gets the one key for its model, not every key in the app's .env.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(API_KEY|AUTH_TOKEN|OAUTH_TOKEN)$/.test(k)));
-  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", "hermes", "python", script], {
+  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", script], {
     stdio: "inherit",
-    env: { ...env, HERMES_MODEL: model, HERMES_BASE_URL: baseUrl, HERMES_API_KEY: apiKey },
+    env: { ...env, AGENTOS_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
-    log(`could not start the Hermes worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and run npm run dev again.`);
+    log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and run npm run dev again.`);
     close?.();
     process.exit(1);
   });

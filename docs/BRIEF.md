@@ -70,7 +70,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 
 ## Scope changes
 
-By the owner's decision after step 5: the task-tracker demo is in v0; so are a second and third harness (the Claude Agent SDK and Hermes) and a Python client, so the contract is tested from a second language. `BRIEF-agent-interface.md` fixes the prompt, tools, input and queueing contract they share.
+By the owner's decision after step 5: the task-tracker demo is in v0; so are more harnesses (the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit) and a Python client, so the contract is tested from a second language. `BRIEF-agent-interface.md` fixes the prompt, tools, input and queueing contract they share.
 
 ## Out of scope for v0
 

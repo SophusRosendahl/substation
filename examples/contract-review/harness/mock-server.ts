@@ -6,7 +6,8 @@
  *   (streamed or not) and /v1/messages/count_tokens. The SDK shows agentos
  *   tools as `mcp__agentos__<name>` and asks with AskUserQuestion;
  * - the OpenAI Chat Completions API (Hermes): POST /v1/chat/completions
- *   (streamed or not). Tools keep their names; Hermes asks with `clarify`.
+ *   (streamed or not). Tools keep their names; Hermes asks with `clarify`, the
+ *   NeMo Agent Toolkit with the engine's `request_approval`.
  * The server maps both back to agentos names for the script.
  */
 import { createServer, type Server } from "node:http";
@@ -118,7 +119,7 @@ function chatStep(req: ChatRequest): { text?: string; calls: ChatToolCall[] } {
       id: `call_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`,
       type: "function",
       function:
-        c.name === "request_approval"
+        c.name === "request_approval" && tools.includes(CLARIFY)
           ? { name: CLARIFY, arguments: JSON.stringify({ question: c.args.question, choices: c.args.options }) }
           : { name: c.name, arguments: JSON.stringify(c.args) },
     })),

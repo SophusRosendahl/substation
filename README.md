@@ -6,7 +6,7 @@
 
 Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
-agentos is not an agent loop. A harness (Pi, the Claude Agent SDK or Hermes today) runs the agent. agentos:
+agentos is not an agent loop. A harness (Pi, the Claude Agent SDK, Hermes or the NVIDIA NeMo Agent Toolkit today) runs the agent. agentos:
 - turns app events into runs with the right context;
 - gives the harness tools that are checked against policy;
 - records every change in one append-only log;
@@ -37,7 +37,7 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 | `@agent take this one` | The agent moves the ticket to *In progress* and assigns it to itself. It reads the contract and the playbook, then moves the ticket to *Ready for review* and assigns it back to you, with a comment on what it found. Every change shows in the ticket's activity. |
 | `@agent create the follow-ups and assign them` | The agent creates three sub-tasks under the ticket: two for you and one for Alex (Finance). They show with an *Agent* badge, and under *My tasks*. The ticket moves to *Ready for review*, back to you, so you check the split. The agent never closes a ticket: only a person moves it to *Done*. |
 
-To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, and `AGENTOS_HARNESS=hermes` on Hermes Agent, in Python (needs [uv](https://docs.astral.sh/uv/)).
+To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
 
 ## You write three files
 
@@ -73,7 +73,7 @@ Export an interaction and the engine runs it. The rest is your app as usual:
 <img align="right" width="420" src="docs/assets/rules.png" alt="The Approval rules page: per document or section, Apply directly, Ask for approval, or Never allow.">
 
 - **Proposals:** a human approves an action's *effect*. The action has `policy: "propose"`, or a policy function returns `propose`, for example from your users' rules. The agent never waits.
-- **Approval requests:** the agent *asks first*. The engine stores the request and shows it. The harness pauses and resumes in its own way (`client.requestApproval()`). The Claude Agent SDK's AskUserQuestion and Hermes's clarify wait in the run. Pi has no way to pause, so its agent calls the built-in `request_approval` tool and ends the run `needs_input`. The answer starts a continuation run.
+- **Approval requests:** the agent *asks first*. The engine stores the request and shows it. The harness pauses and resumes in its own way (`client.requestApproval()`). The Claude Agent SDK's AskUserQuestion and Hermes's clarify wait in the run. Pi and the NeMo Agent Toolkit give the model no way to pause, so the agent calls the built-in `request_approval` tool and ends the run `needs_input`. The answer starts a continuation run.
 
 The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 
@@ -100,7 +100,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `compilePrompt`, `validateRegistry`, `parseArtifact`, `formatZodError` |
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
 | `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`) |
-| `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), and `agentos_client.hermes.run_with_hermes`, which runs a context package on Hermes Agent |
+| `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), `agentos_client.hermes.run_with_hermes` (Hermes Agent) and `agentos_client.nat.run_with_nat` (the NVIDIA NeMo Agent Toolkit) |
 | `@agentos/react` | `AgentosBrowserClient` (works without React) and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents` |
 
 <details>
@@ -110,15 +110,15 @@ The engine, not the harness, writes everything the model reads: the system promp
 | --- | --- |
 | `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
-| `npm test` | Runs the core, engine, client, React and example tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent` or `hermes`, the same scenarios on the Claude Agent SDK or Hermes |
+| `npm test` | Runs the core, engine, client, React and example tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
 
 | Variable | Effect |
 | --- | --- |
-| `AGENTOS_HARNESS` | `pi` (default), `claude-agent` (the Claude Agent SDK; models that speak the Anthropic Messages API: `anthropic/<id>`, `alibaba/<id>` or `mock`) or `hermes` (Hermes Agent in Python, needs uv; OpenAI-compatible models: `alibaba/<id>`, `openai/<id>` or `mock`) |
+| `AGENTOS_HARNESS` | `pi` (default), `claude-agent` (the Claude Agent SDK; models that speak the Anthropic Messages API: `anthropic/<id>`, `alibaba/<id>` or `mock`) `hermes` (Hermes Agent) or `nat` (the NVIDIA NeMo Agent Toolkit); the last two are Python, need uv, and take OpenAI-compatible models: `alibaba/<id>`, `openai/<id>` or `mock` |
 | `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
 | `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
@@ -138,4 +138,4 @@ v0. All five steps of [`docs/BRIEF.md`](docs/BRIEF.md) are done:
 4. example app;
 5. guards: `check`, replay, CI against a mocked model, and the agent-DX eval.
 
-Since then: a task tracker, adapters for the Claude Agent SDK and Hermes (with a Python client), and the agent-interface contract. Next come adapters for LangGraph and QM, and runs on real models.
+Since then: a task tracker, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), and the agent-interface contract. Next come adapters for LangGraph and QM, and runs on real models.

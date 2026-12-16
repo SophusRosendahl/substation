@@ -8,7 +8,13 @@ dependencies = []
 [project.optional-dependencies]
 # The Hermes Agent adapter (agentos_client.hermes).
 hermes = ["hermes-agent==0.19.0"]
+# The NVIDIA NeMo Agent Toolkit adapter (agentos_client.nat), on its LangChain agents.
+nat = ["nvidia-nat[langchain]==1.10.0"]
 
 [build-system]
 requires = ["uv_build>=0.8,<0.12"]
 build-backend = "uv_build"
+
+[tool.uv]
+# Each harness pins its own dependencies; install one at a time (--extra hermes or --extra nat).
+conflicts = [[{ extra = "hermes" }, { extra = "nat" }]]

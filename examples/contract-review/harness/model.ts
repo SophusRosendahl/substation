@@ -140,8 +140,8 @@ export async function pickClaudeAgentModel(log: (line: string) => void): Promise
   throw new Error(`AGENTOS_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set AGENTOS_MODEL to "anthropic/<id>", "alibaba/<id>" or "mock", not "${choice}".`);
 }
 
-/** A model for AGENTOS_HARNESS=hermes: an OpenAI-compatible endpoint, passed to the Python worker. */
-export interface HermesChoice {
+/** A model for the Python harnesses (AGENTOS_HARNESS=hermes or nat): an OpenAI-compatible endpoint, passed to the Python worker. */
+export interface OpenAIChoice {
   model: string;
   baseUrl: string;
   apiKey: string;
@@ -150,12 +150,12 @@ export interface HermesChoice {
 }
 
 /**
- * The model for AGENTOS_HARNESS=hermes. Hermes speaks the OpenAI Chat
- * Completions API, so: "alibaba/<id>" (Qwen, DASHSCOPE_BASE_URL picks the
+ * The model for the Python harnesses (Hermes, the NeMo Agent Toolkit). Both
+ * speak the OpenAI Chat Completions API, so: "alibaba/<id>" (Qwen, DASHSCOPE_BASE_URL picks the
  * region), "openai/<id>", or "mock" (the scripted scenarios served over HTTP
  * by mock-server.ts). Default: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
  */
-export async function pickHermesModel(log: (line: string) => void): Promise<HermesChoice> {
+export async function pickOpenAIModel(harness: string, log: (line: string) => void): Promise<OpenAIChoice> {
   const choice = process.env.AGENTOS_MODEL ?? (process.env[ALIBABA_KEY] ? `alibaba/${ALIBABA_DEFAULT}` : process.env.OPENAI_API_KEY ? "openai/gpt-5.4-mini" : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
@@ -168,14 +168,14 @@ export async function pickHermesModel(log: (line: string) => void): Promise<Herm
   if (provider === "alibaba") {
     const key = process.env[ALIBABA_KEY];
     if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
-    log(`using ${provider}/${id || ALIBABA_DEFAULT} on Hermes`);
+    log(`using ${provider}/${id || ALIBABA_DEFAULT} on ${harness}`);
     return { model: id || ALIBABA_DEFAULT, baseUrl: process.env.DASHSCOPE_BASE_URL ?? "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", apiKey: key };
   }
   if (provider === "openai") {
     const key = process.env.OPENAI_API_KEY;
     if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set OPENAI_API_KEY in ${envFile}.`);
-    log(`using ${provider}/${id} on Hermes`);
+    log(`using ${provider}/${id} on ${harness}`);
     return { model: id || "gpt-5.4-mini", baseUrl: "https://api.openai.com/v1", apiKey: key };
   }
-  throw new Error(`AGENTOS_HARNESS=hermes needs a model with an OpenAI-compatible API. Set AGENTOS_MODEL to "alibaba/<id>", "openai/<id>" or "mock", not "${choice}".`);
+  throw new Error(`AGENTOS_HARNESS=${harness} needs a model with an OpenAI-compatible API. Set AGENTOS_MODEL to "alibaba/<id>", "openai/<id>" or "mock", not "${choice}".`);
 }
