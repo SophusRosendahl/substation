@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import {
   StaleError,
+  compilePrompt,
   finishInput,
   formatZodError,
   isArtifactRef,
@@ -14,11 +15,13 @@ import {
   requestApprovalInput,
   toolsFor,
   validateRegistry,
+  withText,
   type ActionDefinition,
   type Actor,
   type ApprovalAnswer,
   type ApprovalRequest,
   type ArtifactRef,
+  type ClaimBody,
   type ContextPackage,
   type EventInput,
   type InteractionDefinition,
@@ -31,6 +34,7 @@ import {
   type RunDetailEntry,
   type RunStatus,
   type RunView,
+  type ToolOutcome,
   type ToolResult,
 } from "@agentos/core";
 import { z } from "zod";
@@ -72,7 +76,7 @@ export interface Engine {
   readonly interactions: readonly InteractionDefinition[];
   /** Appends a change to the log, then queues a run for every interaction it triggers. */
   record(input: EventInput): Promise<LogEvent>;
-  claim(body: { harness: string; interactions?: string[] }, signal?: AbortSignal): Promise<ContextPackage | null>;
+  claim(body: ClaimBody, signal?: AbortSignal): Promise<ContextPackage | null>;
   callTool(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult>;
   proposals(target: ArtifactRef): Promise<Proposal[]>;
   approve(proposalId: string, by: Principal): Promise<Proposal>;
@@ -113,6 +117,8 @@ const DECISIONS = new Set(["auto", "propose", "deny"]);
 const MAX_WAIT_MS = 60_000;
 const MAX_META_STRING = 200;
 const SYSTEM: Actor = { kind: "system", id: "engine" };
+/** Most events one run handles; more start another run in the same group (BRIEF-agent-interface.md §4). */
+const MAX_INPUTS = 10;
 
 const harnessApprovalInput = requestApprovalInput.extend({ expiresAt: z.iso.datetime().optional() });
 
@@ -239,10 +245,12 @@ export function createEngine(options: EngineOptions): Engine {
       meta: { target: run.about, status: updated.status },
     });
     if (ENDED.has(updated.status)) await expireOpenApprovals(updated);
+    // A run that stopped being active frees its group: a queued run of that group may now be claimed.
+    if (!ACTIVE.includes(updated.status)) wakeClaimers();
     return updated;
   }
 
-  const runEnded = (run: Run): ToolResult => ({
+  const runEnded = (run: Run): ToolOutcome => ({
     status: "error",
     code: "run_ended",
     message: `Run ${run.id} is ${run.status} and accepts no more tool calls. Stop working on it.`,
@@ -254,6 +262,20 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- record ---------------------------------------------------------------
+  /** The group an event belongs to for an interaction (BRIEF-agent-interface.md §4); its artifact by default. */
+  function groupOf(interaction: InteractionDefinition, event: LogEvent): ArtifactRef {
+    if (!interaction.trigger.group) return event.artifact;
+    try {
+      const group = interaction.trigger.group(event);
+      if (group === undefined) return event.artifact;
+      if (!isArtifactRef(group)) throw new Error(`it returned ${JSON.stringify(group)}, not an artifact reference "type:id"`);
+      return group;
+    } catch (err) {
+      log(`Interaction "${interaction.name}" trigger.group failed on event ${event.seq}: ${(err as Error).message}. Fix it in agent/interactions.ts; the event got its own run.`);
+      return event.artifact;
+    }
+  }
+
   async function record(input: EventInput): Promise<LogEvent> {
     assertOpen();
     assertArtifact(input?.artifact, "artifact");
@@ -309,6 +331,19 @@ export function createEngine(options: EngineOptions): Engine {
           log(`Interaction "${interaction.name}" trigger.when threw on event ${event.seq}: ${(err as Error).message}. Fix it in agent/interactions.ts; this event did not start it.`);
           continue;
         }
+        const group = groupOf(interaction, event);
+        // Same interaction and group, still queued: the event becomes one more input of that run.
+        const joined = await storage.joinQueuedRun(interaction.name, group, event.seq, MAX_INPUTS);
+        if (joined) {
+          await emit({
+            artifact: `run:${joined.id}`,
+            change: "updated",
+            actor: SYSTEM,
+            cause: { event: event.seq },
+            meta: { target: joined.about, status: "queued", inputs: joined.inputs.length },
+          });
+          continue;
+        }
         const { onBehalfOf: _ignored, ...human } = event.actor;
         const run: Run = {
           id: id("r"),
@@ -316,6 +351,8 @@ export function createEngine(options: EngineOptions): Engine {
           status: "queued",
           about: event.artifact,
           trigger: event.seq,
+          inputs: [event.seq],
+          group,
           actor: { ...agent, onBehalfOf: human },
           createdAt: new Date().toISOString(),
         };
@@ -336,37 +373,58 @@ export function createEngine(options: EngineOptions): Engine {
 
   // --- claim ----------------------------------------------------------------
   /** Builds the package for a claimed run; on any failure the run is marked failed and null is returned. */
-  async function buildPackage(run: Run): Promise<ContextPackage | null> {
+  async function buildPackage(run: Run, ask: string | undefined): Promise<ContextPackage | null> {
     try {
       const interaction = interactionOf(run);
-      const trigger = await storage.event(run.trigger);
-      if (!trigger) throw new Error(`Its trigger event ${run.trigger} is missing from the log.`);
+      const inputs: LogEvent[] = [];
+      for (const seq of run.inputs) {
+        const event = await storage.event(seq);
+        if (!event) throw new Error(`Its input event ${seq} is missing from the log.`);
+        inputs.push(event);
+      }
+      const trigger = inputs[0]!;
       const onBehalfOf = run.actor.onBehalfOf ?? run.actor;
       const context: Record<string, unknown> = {};
+      const sections: { resolver: (typeof interaction.context)[number]; value: unknown }[] = [];
       for (const resolver of interaction.context) {
         try {
-          context[resolver.name] = await resolver.resolve({ trigger, onBehalfOf });
+          context[resolver.name] = await resolver.resolve({ trigger, inputs, onBehalfOf });
         } catch (err) {
           throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts.`);
         }
+        sections.push({ resolver, value: context[resolver.name] });
       }
-      const pkg: ContextPackage = {
-        run: { id: run.id, interaction: run.interaction, about: run.about },
-        onBehalfOf,
-        context,
-        instructions: interaction.instructions,
-        tools: toolsFor(interaction),
-      };
+      let continuation: ContextPackage["continuation"];
       if (run.continues) {
         const previous = await storage.run(run.continues.run);
         const approval = await storage.approval(run.continues.approval);
         if (previous && approval) {
-          pkg.continuation = {
+          continuation = {
             previousRun: { id: previous.id, ...(previous.summary ? { summary: previous.summary } : {}) },
             approval,
           };
         }
       }
+      const tools = toolsFor(interaction, ask);
+      const prompt = compilePrompt({ onBehalfOf, instructions: interaction.instructions, sections, inputs, ask, ...(continuation ? { continuation } : {}) });
+      const pkg: ContextPackage = {
+        run: { id: run.id, interaction: run.interaction, about: run.about },
+        onBehalfOf,
+        prompt,
+        inputs,
+        context,
+        instructions: interaction.instructions,
+        tools,
+        ...(continuation ? { continuation } : {}),
+      };
+      await storage.addDetail(run.id, {
+        kind: "prompt",
+        ts: new Date().toISOString(),
+        system: prompt.system,
+        user: prompt.user,
+        tools: tools.map((t) => t.name),
+        ...(prompt.cuts ? { cuts: prompt.cuts } : {}),
+      });
       return pkg;
     } catch (err) {
       const message = `${(err as Error).message} The run was marked failed.`;
@@ -376,9 +434,12 @@ export function createEngine(options: EngineOptions): Engine {
     }
   }
 
-  async function claim(body: { harness: string; interactions?: string[] }, signal?: AbortSignal) {
+  async function claim(body: ClaimBody, signal?: AbortSignal) {
     assertOpen();
     if (!body?.harness) throw new EngineError(400, `harness is required: a name for the worker, e.g. "pi-worker".`);
+    if (body.ask !== undefined && (typeof body.ask !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(body.ask))) {
+      throw new EngineError(400, `ask must be the name of the harness's own "ask the user" tool, e.g. "AskUserQuestion", or left out when it has none.`);
+    }
     if (body.interactions !== undefined) {
       if (!Array.isArray(body.interactions) || body.interactions.some((n) => typeof n !== "string")) {
         throw new EngineError(400, `interactions must be an array of interaction names, e.g. ["${[...byName.keys()][0] ?? "comment.mention"}"].`);
@@ -399,7 +460,7 @@ export function createEngine(options: EngineOptions): Engine {
           cause: { run: run.id },
           meta: { target: run.about, status: "running", harness: body.harness },
         });
-        const pkg = await buildPackage(run);
+        const pkg = await buildPackage(run, body.ask);
         if (!pkg) continue;
         if (signal?.aborted || closed) {
           // The worker went away while the context was being resolved: put the run back.
@@ -460,7 +521,7 @@ export function createEngine(options: EngineOptions): Engine {
     return v;
   }
 
-  async function runAction(run: Run, action: ActionDefinition, rawInput: unknown): Promise<ToolResult> {
+  async function runAction(run: Run, action: ActionDefinition, rawInput: unknown): Promise<ToolOutcome> {
     const parsed = action.input.safeParse(rawInput);
     if (!parsed.success) {
       return { status: "error", message: `Invalid input for ${action.name}: ${zodMessage(parsed.error)}. Call it again with input matching its schema.` };
@@ -543,19 +604,21 @@ export function createEngine(options: EngineOptions): Engine {
     const key = `${runId}\u0000${body.idempotencyKey}`;
     const running = inFlight.get(key);
     if (running) return running;
-    const call = callToolOnce(runId, tool, body).finally(() => inFlight.delete(key));
+    const call = callToolOnce(runId, tool, body)
+      .then((result) => withText(result, tool))
+      .finally(() => inFlight.delete(key));
     inFlight.set(key, call);
     return call;
   }
 
-  async function callToolOnce(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolResult> {
+  async function callToolOnce(runId: string, tool: string, body: { input: unknown; idempotencyKey: string }): Promise<ToolOutcome> {
     const run = await requireRun(runId);
     const scope = `run:${runId}`;
     let target: ArtifactRef | undefined;
     let readOnly: true | undefined;
-    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolResult } | ToolResult | undefined;
+    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolOutcome } | ToolOutcome | undefined;
     if (seen) {
-      const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolResult };
+      const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolOutcome };
       if (stored.tool && stored.tool !== tool) {
         return { status: "error", message: `idempotencyKey "${body.idempotencyKey}" was already used in this run for ${stored.tool}. Use the model's tool call id, which is unique per call.` };
       }
@@ -568,8 +631,8 @@ export function createEngine(options: EngineOptions): Engine {
     await storage.touchRun(runId);
     const interaction = interactionOf(run);
     const ts = () => new Date().toISOString();
-    const remember = (result: ToolResult) => storage.remember(scope, body.idempotencyKey, { tool, result });
-    let result: ToolResult;
+    const remember = (result: ToolOutcome) => storage.remember(scope, body.idempotencyKey, { tool, result: withText(result, tool) });
+    let result: ToolOutcome;
 
     if (tool === "report_progress") {
       const parsed = reportProgressInput.safeParse(body.input);
@@ -637,7 +700,7 @@ export function createEngine(options: EngineOptions): Engine {
         }
       }
     }
-    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result, ...(target ? { target } : {}), ...(readOnly ? { readOnly } : {}) });
+    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(result, tool), ...(target ? { target } : {}), ...(readOnly ? { readOnly } : {}) });
     await remember(result);
     return result;
   }
@@ -826,6 +889,8 @@ export function createEngine(options: EngineOptions): Engine {
       status: "queued",
       about: previous.about,
       trigger: previous.trigger,
+      inputs: previous.inputs,
+      group: previous.group,
       actor: previous.actor,
       createdAt: new Date().toISOString(),
       continues: { run: previous.id, approval: approval.id },

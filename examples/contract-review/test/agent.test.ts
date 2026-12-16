@@ -35,9 +35,12 @@ test("every interaction exported from interactions.ts is registered", () => {
 });
 
 test("a run started by a reply sees the text its thread is about", async () => {
-  const { threadId } = await claimMention();
+  const { threadId, call } = await claimMention();
   db.addComment({ id: "c_reply", threadId, docId: "contract", authorId: user.id, body: "@agent also make it mutual" });
   await engine.record({ artifact: "comment:c_reply", change: "created", actor: user, meta: { mentionsAgent: true, target: "doc:contract", thread: `thread:${threadId}` } });
+  // A thread runs one at a time: the reply waits for the first run.
+  assert.equal(await engine.claim({ harness: "test" }), null);
+  await call("finish", { outcome: "done", summary: "ok" });
   const pkg = await engine.claim({ harness: "test" });
   assert.deepEqual(pkg?.context.thread, {
     threadId,
@@ -63,9 +66,23 @@ test("read_document is a read: recorded in the run's detail, no event in the log
   assert.equal(pkg.tools.find((t) => t.name === "read_document")?.policy, "auto");
 });
 
+test("mentions in one thread that arrive before the agent starts are one run that handles both", async () => {
+  const id = "c_burst";
+  db.addComment({ id, threadId: id, docId: "contract", authorId: user.id, body: "@agent align this with our liability cap in the playbook", anchorBlockId: "s7", anchorText: "two (2) times" });
+  db.addComment({ id: "c_burst2", threadId: id, docId: "contract", authorId: user.id, body: "@agent and keep it mutual" });
+  for (const c of [id, "c_burst2"]) {
+    await engine.record({ artifact: `comment:${c}`, change: "created", actor: user, meta: { mentionsAgent: true, target: "doc:contract", thread: `thread:${id}` } });
+  }
+  const pkg = (await engine.claim({ harness: "test" }))!;
+  assert.deepEqual(pkg.inputs.map((e) => e.artifact), ["comment:c_burst", "comment:c_burst2"]);
+  assert.equal((pkg.context.thread as { request: string }).request, "@agent align this with our liability cap in the playbook\n\n@agent and keep it mutual");
+  assert.match(pkg.prompt.user, /2 events, oldest first/);
+  await engine.callTool(pkg.run.id, "finish", { input: { outcome: "done", summary: "ok" }, idempotencyKey: "f" });
+});
+
 test("read_document with a wrong id is a tool error that lists the valid ids", async () => {
   const { call } = await claimMention();
-  assert.deepEqual(await call("read_document", { docId: "playbok" }), { status: "error", message: 'No document "playbok". Valid ids: contract, playbook.' });
+  assert.deepEqual(await call("read_document", { docId: "playbok" }), { status: "error", message: 'No document "playbok". Valid ids: contract, playbook.', text: 'No document "playbok". Valid ids: contract, playbook.' });
   const byTitle = await call("read_document", { docId: "Contracting Playbook" });
   assert.equal(byTitle.status, "error");
   assert.match((byTitle as { message: string }).message, /docId: use the id exactly as the context gives it, e\.g\. "playbook": not a title/);
@@ -75,7 +92,8 @@ test("reply_to_thread only posts in the run's own thread", async () => {
   const other = await claimMention();
   const { threadId, call } = await claimMention();
   const elsewhere = await call("reply_to_thread", { threadId: other.threadId, body: "hello" });
-  assert.deepEqual(elsewhere, { status: "error", message: `You can only reply in this run's own thread. Call it again with threadId "${threadId}" (thread.threadId from the context).` });
+  const message = `You can only reply in this run's own thread. Call it again with threadId "${threadId}" (thread.threadId from the context).`;
+  assert.deepEqual(elsewhere, { status: "error", message, text: message });
   const prefixed = await call("reply_to_thread", { threadId: `thread:${threadId}`, body: "hello" });
   assert.match((prefixed as { message: string }).message, /threadId: use the id exactly as the context gives it, e\.g\. "c_x1y2": not a title, no "type:" prefix/);
   assert.equal((await call("reply_to_thread", { threadId, body: "Done." })).status, "executed");

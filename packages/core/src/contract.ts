@@ -178,8 +178,15 @@ export interface RunRef {
 
 export interface Run extends RunRef {
   status: RunStatus;
-  /** The log event that triggered the run. */
+  /** The log event that triggered the run: the first of `inputs`. */
   trigger: number;
+  /**
+   * The events this run handles, oldest first. More than one when events of
+   * the same group arrived while the run was still queued (BRIEF-agent-interface.md §4).
+   */
+  inputs: number[];
+  /** The interaction's `trigger.group` for the first input (default: its artifact). One run per interaction and group is active at a time. */
+  group: ArtifactRef;
   /** The agent doing the work, acting on behalf of the triggering human. */
   actor: Actor;
   /** Harness that claimed the run, once claimed. */
@@ -197,6 +204,8 @@ export interface Run extends RunRef {
  */
 export type RunDetailEntry =
   | { kind: "progress"; ts: string; message: string }
+  /** The prompt the engine compiled when the run was claimed, and the tools it offered. */
+  | { kind: "prompt"; ts: string; system: string; user: string; tools: string[]; cuts?: PromptCut[] }
   /** `target`: the artifact an applied or proposed action acted on. `readOnly`: the action only reads (it logged no event). */
   | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult; target?: ArtifactRef; readOnly?: true };
 
@@ -292,19 +301,26 @@ export interface ToolSpec {
   policy: Exclude<PolicyDecision, "deny"> | "dynamic";
 }
 
-/** `reason`: the policy's reason for the decision, when it gave one. */
+/**
+ * What a tool call did. `reason`: the policy's reason for the decision, when
+ * it gave one. `text`: what the model sees, worded by the engine; adapters
+ * send it verbatim (flagged as an error for `denied` and `error`).
+ */
 export type ToolResult =
-  | { status: "executed"; output: unknown; reason?: string }
-  | { status: "proposed"; proposalId: string; reason?: string }
-  | { status: "denied"; reason: string }
+  | { status: "executed"; output: unknown; reason?: string; text: string }
+  | { status: "proposed"; proposalId: string; reason?: string; text: string }
+  | { status: "denied"; reason: string; text: string }
   /** `code: "run_ended"`: the run is no longer active; the harness should stop the agent. */
-  | { status: "error"; message: string; code?: "run_ended" };
+  | { status: "error"; message: string; code?: "run_ended"; text: string };
+
+/** A tool result before the engine words it for the model. */
+export type ToolOutcome = ToolResult extends infer R ? (R extends unknown ? Omit<R, "text"> : never) : never;
 
 /**
- * Built-in tools every context package includes. `request_approval` is the
- * fallback for harnesses without a native "ask the user" hook: an adapter for a
- * harness that has one drops it from the tools it gives the model and maps the
- * hook to `client.requestApproval()` (AGENTS.md rule 11).
+ * Built-in tools. `request_approval` is the fallback for harnesses without a
+ * native "ask the user" tool: a harness that has one names it at claim
+ * (`ask`), gets no `request_approval`, and maps its tool to
+ * `client.requestApproval()` (AGENTS.md rule 11).
  */
 export const BUILTIN_TOOLS = ["report_progress", "finish", "request_approval"] as const;
 export type BuiltinTool = (typeof BUILTIN_TOOLS)[number];
@@ -315,17 +331,39 @@ export type FinishOutcome = "done" | "needs_input" | "failed";
 // What a harness receives
 // ---------------------------------------------------------------------------
 
+/** A context section the engine cut to its resolver's `maxChars`. */
+export interface PromptCut {
+  section: string;
+  /** Characters left out. */
+  chars: number;
+}
+
 /**
- * Everything an agent needs to start: who it acts for, the resolved context,
- * its instructions (the tail prompt) and the tools it may use.
+ * The prompt, compiled by the engine (BRIEF-agent-interface.md §1). Harnesses
+ * use `system` as the system prompt and `user` as the first user message.
+ */
+export interface CompiledPrompt {
+  system: string;
+  user: string;
+  /** Context sections cut to their budget, if any. */
+  cuts?: PromptCut[];
+}
+
+/**
+ * Everything an agent needs to start: the compiled prompt and the tools it may
+ * use. The structured fields the prompt was compiled from are included for
+ * tools and UIs; harnesses use `prompt`.
  */
 export interface ContextPackage {
   run: RunRef;
   onBehalfOf: Principal;
+  prompt: CompiledPrompt;
+  /** The events this run handles, oldest first. */
+  inputs: LogEvent[];
   /** Output of the interaction's context resolvers, keyed by resolver name. */
   context: Record<string, unknown>;
   instructions: string;
-  /** The interaction's actions (minus `deny`) plus the built-ins; see BUILTIN_TOOLS about `request_approval`. */
+  /** The interaction's actions (minus `deny`) plus the built-ins; `request_approval` only when the harness named no `ask` tool. */
   tools: ToolSpec[];
   /** Present when this run continues an earlier one after an approval was answered. */
   continuation?: Continuation;
@@ -334,6 +372,16 @@ export interface ContextPackage {
 // ---------------------------------------------------------------------------
 // HTTP contract
 // ---------------------------------------------------------------------------
+
+/** What a harness worker sends to claim work. */
+export interface ClaimBody {
+  /** Name of this harness, recorded on claimed runs. */
+  harness: string;
+  /** Only claim runs of these interactions. */
+  interactions?: string[];
+  /** The harness's own "ask the user" tool, e.g. `AskUserQuestion` or `clarify`. Omit when it has none. */
+  ask?: string;
+}
 
 /** Every non-2xx response: a message that states the fix. */
 export interface ErrorBody {
@@ -354,9 +402,14 @@ export interface StreamReady {
  * for the app and its UI.
  */
 export interface HttpContract {
-  /** [harness] Ask for work (long poll, about 20 s). Returns null when nothing is queued; call again. */
+  /**
+   * [harness] Ask for work (long poll, about 20 s). Returns null when nothing
+   * is queued; call again. `ask`: the name of the harness's own "ask the user"
+   * tool (e.g. `AskUserQuestion`), if it has one; the package then has no
+   * `request_approval` and the prompt tells the agent to ask with `ask`.
+   */
   "POST /runs/claim": {
-    body: { harness: string; interactions?: string[] };
+    body: ClaimBody;
     response: ContextPackage | null;
   };
   /**

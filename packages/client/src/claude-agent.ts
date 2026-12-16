@@ -25,16 +25,13 @@ import { createSdkMcpServer, query, type CanUseTool, type Query, type SDKMessage
 import type { ContextPackage, ToolSpec } from "@agentos/core";
 import { z } from "zod";
 import { endRun, STOPPED_SUMMARY } from "./end-run.js";
-import { describeResult, systemPrompt, type AgentosClient, type RunEnd } from "./index.js";
+import type { AgentosClient, RunEnd } from "./index.js";
 
 const SERVER = "agentos";
 const mcpName = (tool: string) => `mcp__${SERVER}__${tool}`;
 
-const POLICY_NOTE: Record<ToolSpec["policy"], string> = {
-  auto: "",
-  propose: "\n(Creates a proposal for a human to approve; nothing changes until they do.)",
-  dynamic: "\n(The app's rules decide each call: it is applied, becomes a proposal for a human, or is refused. The result says which.)",
-};
+/** Claude Code's own "ask the user" tool. Create the client with `{ ask: CLAUDE_ASK }`. */
+export const CLAUDE_ASK = "AskUserQuestion";
 
 /** Proxy and TLS settings the Claude Code process needs to reach the network; none of them is a credential. */
 const PASS_THROUGH = ["PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"];
@@ -94,14 +91,17 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
   const stop = () => abort.abort();
   options.signal?.addEventListener("abort", stop, { once: true });
 
-  // The native "ask the user" hook replaces the engine's request_approval tool.
-  const specs = pkg.tools.filter((t) => t.name !== "request_approval");
+  // The native "ask the user" hook replaces the engine's request_approval tool: the client names it at claim.
+  if (pkg.tools.some((t) => t.name === "request_approval")) {
+    throw new Error(`Run ${pkg.run.id} was claimed without ask, so its prompt tells the agent to use request_approval. Create the client with createClient({ harness, ask: CLAUDE_ASK }) for the Claude Agent SDK.`);
+  }
+  const specs = pkg.tools;
   const server = createSdkMcpServer({
     name: SERVER,
     alwaysLoad: true,
     tools: specs.map((spec) => ({
       name: spec.name,
-      description: spec.description + POLICY_NOTE[spec.policy],
+      description: spec.description,
       inputSchema: zodShape(spec.inputSchema),
       handler: async (args: Record<string, unknown>) => {
         const result = await client.callTool(pkg.run.id, spec.name, args, `${spec.name}#${++state.calls}`);
@@ -110,7 +110,7 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
         // The run is over: stop the agent once this result is delivered. (Pi's
         // tools can end the loop themselves; here the harness interrupts.)
         if (state.finished || state.ended) setImmediate(() => void running?.interrupt().catch(() => {}));
-        return { content: [{ type: "text" as const, text: describeResult(result, spec.name) }], isError: result.status === "error" || result.status === "denied" };
+        return { content: [{ type: "text" as const, text: result.text }], isError: result.status === "error" || result.status === "denied" };
       },
     })),
   });
@@ -119,7 +119,7 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
   const canUseTool: CanUseTool = async (toolName, input, { signal }) => {
     // Engine policy governs agentos tools; never put a second approval prompt in front of them.
     if (agentosTools.has(toolName)) return { behavior: "allow" };
-    if (toolName !== "AskUserQuestion") return { behavior: "deny", message: `${toolName} is not available here. Use only the agentos tools.` };
+    if (toolName !== CLAUDE_ASK) return { behavior: "deny", message: `${toolName} is not available here. Use only the agentos tools.` };
     const questions = (input.questions ?? []) as { question: string; options?: { label: string }[] }[];
     const answers: Record<string, string> = {};
     for (const q of questions) {
@@ -151,12 +151,6 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
     CLAUDE_AGENT_SDK_CLIENT_APP: "agentos",
     ...options.env,
   };
-  const prompt = [
-    systemPrompt(pkg),
-    "",
-    "## Asking the user",
-    "Where the instructions say request_approval, use AskUserQuestion instead: the user's answer comes back as its result, in this run. Leave out target.",
-  ].join("\n");
 
   let result: Extract<SDKMessage, { type: "result" }> | undefined;
   let running: Query | undefined;
@@ -164,11 +158,11 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
   try {
     if (!options.signal?.aborted) {
       running = query({
-        prompt: "Begin.",
+        prompt: pkg.prompt.user,
         options: {
           model: options.model,
-          systemPrompt: prompt,
-          tools: ["AskUserQuestion"],
+          systemPrompt: pkg.prompt.system,
+          tools: [CLAUDE_ASK],
           mcpServers: { [SERVER]: server },
           toolAliases: Object.fromEntries(specs.map((s) => [s.name, mcpName(s.name)])),
           canUseTool,

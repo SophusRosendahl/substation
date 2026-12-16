@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { runWithClaudeAgent } from "../src/claude-agent.js";
+import { CLAUDE_ASK, runWithClaudeAgent } from "../src/claude-agent.js";
 import { claimedRun } from "./setup.js";
 
 const quiet = () => {};
@@ -56,7 +56,7 @@ const lastResult = (req: Req) => {
 };
 
 test("tool calls go through the engine, and finish ends the run", async (t) => {
-  const { engine, client, pkg } = await claimedRun(t);
+  const { engine, client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
   const model = await fakeModel(t, [
     () => [use("report_progress", { message: "Working" })],
     () => [use("finish", { outcome: "done", summary: "Did it." })],
@@ -74,7 +74,7 @@ test("tool calls go through the engine, and finish ends the run", async (t) => {
 });
 
 test("Claude Code gets only the key it is given, never this process's credentials", async (t) => {
-  const { client, pkg } = await claimedRun(t);
+  const { client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
   const saved = { key: process.env.ANTHROPIC_API_KEY, oauth: process.env.CLAUDE_CODE_OAUTH_TOKEN };
   process.env.ANTHROPIC_API_KEY = "host-key";
   process.env.CLAUDE_CODE_OAUTH_TOKEN = "host-oauth";
@@ -92,7 +92,7 @@ test("Claude Code gets only the key it is given, never this process's credential
 });
 
 test("AskUserQuestion asks through the engine and the same run carries on with the answer", async (t) => {
-  const { engine, client, pkg } = await claimedRun(t);
+  const { engine, client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
   const model = await fakeModel(t, [
     () => [use("AskUserQuestion", { questions: [{ question: "Rewrite or flag?", header: "Approach", multiSelect: false, options: [{ label: "Rewrite", description: "Edit both" }, { label: "Flag", description: "Only flag" }] }] })],
     (req) => [use("finish", { outcome: "done", summary: `Answer seen: ${/Flag/.test(lastResult(req))}` })],
@@ -114,14 +114,14 @@ test("AskUserQuestion asks through the engine and the same run carries on with t
 });
 
 test("a question nobody answers in time ends the run needs_input", async (t) => {
-  const { engine, client, pkg } = await claimedRun(t);
+  const { engine, client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
   const model = await fakeModel(t, [() => [use("AskUserQuestion", { questions: [{ question: "Go ahead?", header: "Go", multiSelect: false, options: [{ label: "Yes", description: "y" }, { label: "No", description: "n" }] }] })]]);
   await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, approvalTimeoutMs: 300, log: quiet });
   assert.equal((await engine.run(pkg.run.id)).run.status, "needs_input");
 });
 
 test("a model that stops without finish ends the run done with its last text", async (t) => {
-  const { engine, client, pkg } = await claimedRun(t);
+  const { engine, client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
   const model = await fakeModel(t, [() => [{ type: "text", text: "All good, nothing to change." }]]);
   await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
   const { run } = await engine.run(pkg.run.id);

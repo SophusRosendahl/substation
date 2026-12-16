@@ -8,13 +8,7 @@ import { Agent, type AgentEvent, type AgentTool } from "@mariozechner/pi-agent-c
 import type { AssistantMessage, Model } from "@mariozechner/pi-ai";
 import type { ContextPackage, ToolSpec } from "@agentos/core";
 import { endRun, STOPPED_SUMMARY } from "./end-run.js";
-import { describeResult, systemPrompt, type AgentosClient, type RunEnd } from "./index.js";
-
-const POLICY_NOTE: Record<ToolSpec["policy"], string> = {
-  auto: "",
-  propose: "\n(Creates a proposal for a human to approve; nothing changes until they do.)",
-  dynamic: "\n(The app's rules decide each call: it is applied, becomes a proposal for a human, or is refused. The result says which.)",
-};
+import type { AgentosClient, RunEnd } from "./index.js";
 
 /** What the tools saw while the agent worked; runWithPi reads it to decide how to end the run. */
 export interface PiRunState {
@@ -49,17 +43,17 @@ export function toPiTools(
   return pkg.tools.map((spec: ToolSpec): AgentTool => ({
     name: spec.name,
     label: spec.name,
-    description: spec.description + POLICY_NOTE[spec.policy],
+    description: spec.description,
     // Pi validates plain JSON Schema as well as TypeBox schemas.
     parameters: spec.inputSchema as unknown as AgentTool["parameters"],
     executionMode: "sequential",
     async execute(toolCallId, params) {
       const result = await client.callTool(pkg.run.id, spec.name, params, idempotencyKey(state, toolCallId, spec.name));
       if (result.status === "error" && result.code === "run_ended") state.ended = true;
-      if (result.status === "error" || result.status === "denied") throw new Error(describeResult(result, spec.name));
+      if (result.status === "error" || result.status === "denied") throw new Error(result.text);
       if (spec.name === "finish") state.finished = true;
       if (spec.name === "request_approval") state.asked = true;
-      return { content: [{ type: "text", text: describeResult(result, spec.name) }], details: result, terminate: spec.name === "finish" };
+      return { content: [{ type: "text", text: result.text }], details: result, terminate: spec.name === "finish" };
     },
   }));
 }
@@ -96,7 +90,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
   const unknownArgs = new Map<string, unknown>();
   let turns = 0;
   const agent = new Agent({
-    initialState: { systemPrompt: systemPrompt(pkg), model: options.model, tools: toPiTools(pkg, client, state) },
+    initialState: { systemPrompt: pkg.prompt.system, model: options.model, tools: toPiTools(pkg, client, state) },
     toolExecution: "sequential",
     ...(options.getApiKey ? { getApiKey: options.getApiKey } : {}),
   });
@@ -111,7 +105,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
       try {
         const result = await client.callTool(pkg.run.id, e.toolName, unknownArgs.get(e.toolCallId) ?? {}, idempotencyKey(state, e.toolCallId, e.toolName));
         if (result.status === "error" && result.code === "run_ended") state.ended = true;
-        e.result.content = [{ type: "text", text: describeResult(result, e.toolName) }];
+        e.result.content = [{ type: "text", text: result.text }];
       } catch (err) {
         log(`could not report the unknown tool call ${e.toolName} to the engine: ${(err as Error).message}`);
       }
@@ -123,7 +117,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
   options.signal?.addEventListener("abort", stop, { once: true });
   let thrown: unknown;
   try {
-    if (!options.signal?.aborted) await agent.prompt("Begin.");
+    if (!options.signal?.aborted) await agent.prompt(pkg.prompt.user);
   } catch (err) {
     thrown = err;
   } finally {

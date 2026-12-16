@@ -42,6 +42,19 @@ function Step({ entry, start }: { entry: RunDetailEntry; start: string }) {
       </li>
     );
   }
+  if (entry.kind === "prompt") {
+    return (
+      <li className="relative pl-4" data-kind="prompt">
+        <span className="absolute left-[-3px] top-1.5 size-1.5 rounded-full bg-muted-foreground/50" />
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">
+            Prompt sent to the agent · {entry.tools.length} tools{entry.cuts?.length ? ` · ${entry.cuts.map((c) => c.section).join(", ")} cut to budget` : ""}
+          </summary>
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-background p-2 font-mono text-[10px] wrap-anywhere">{`${entry.user}\n\n--- system ---\n${entry.system}`}</pre>
+        </details>
+      </li>
+    );
+  }
   const outcome = entry.readOnly && entry.result.status === "executed" ? READ : OUTCOME[entry.result.status];
   const reason = why(entry.result);
   const finish = entry.tool === "finish";

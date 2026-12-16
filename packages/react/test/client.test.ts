@@ -270,10 +270,10 @@ test("a run's detail: each call with its result, live as the run reports progres
   await engine.callTool(runId, "edit", { input: { docId: "d1", text: "Cap at 1x" }, idempotencyKey: "a" });
   await engine.callTool(runId, "report_progress", { input: { message: "Drafting" }, idempotencyKey: "b" });
   const detail = await until("the call and the progress line", () => {
-    const d = client.run(runId).data?.detail;
+    const d = client.run(runId).data?.detail.filter((e) => e.kind !== "prompt");
     return d?.length === 2 && d;
   });
-  assert.deepEqual(detail.map((d) => (d.kind === "tool_call" ? `${d.tool}:${d.result.status}` : `progress:${d.message}`)), ["edit:proposed", "progress:Drafting"]);
+  assert.deepEqual(detail.map((d) => (d.kind === "tool_call" ? `${d.tool}:${d.result.status}` : d.kind === "progress" ? `progress:${d.message}` : "prompt")), ["edit:proposed", "progress:Drafting"]);
   await engine.callTool(runId, "finish", { input: { outcome: "done", summary: "Proposed a cap" }, idempotencyKey: "c" });
   await until("done", () => client.run(runId).data?.run.status === "done");
 });

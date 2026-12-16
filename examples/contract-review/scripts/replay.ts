@@ -50,7 +50,7 @@ server.close();
 engine.close();
 
 const calls = (detail: typeof result.detail) =>
-  detail.map((d): Record<string, string> => (d.kind === "tool_call" ? { tool: d.tool, status: d.result.status } : { progress: d.message }));
+  detail.flatMap((d): Record<string, string>[] => (d.kind === "tool_call" ? [{ tool: d.tool, status: d.result.status }] : d.kind === "progress" ? [{ progress: d.message }] : []));
 console.log(
   JSON.stringify(
     {

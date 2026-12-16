@@ -68,9 +68,13 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 - **CI** on a clean machine: install, start, fire the hero comment with the mocked model, assert a proposal is created.
 - **Agent-DX eval scaffold:** a folder of 3 standard tasks (e.g. "add an interaction where @agent on a task proposes subtasks") and a script to run them. Scoring can be manual for now.
 
+## Scope changes
+
+By the owner's decision after step 5: the task-tracker demo is in v0; so are a second and third harness (the Claude Agent SDK and Hermes) and a Python client, so the contract is tested from a second language. `BRIEF-agent-interface.md` fixes the prompt, tools, input and queueing contract they share.
+
 ## Out of scope for v0
 
-Task-tracker demo, harness-configuration demo, React-targets demo (later steps), LangGraph/Hermes/QM harnesses, Python client, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.
+Harness-configuration demo, React-targets demo (later steps), LangGraph/QM harnesses, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.
 
 ## How to work
 

@@ -41,8 +41,18 @@ export interface Storage {
    * Returns undefined if the run does not exist or its status did not match.
    */
   updateRun(id: string, patch: Partial<Pick<Run, "status" | "harness" | "summary">>, from?: RunStatus[]): Promise<Run | undefined>;
-  /** Atomically moves the oldest queued run (optionally limited to `interactions`) to `running`. */
+  /**
+   * Atomically moves the oldest queued run (optionally limited to
+   * `interactions`) to `running`, skipping runs whose interaction and group
+   * already have a run `running` or `awaiting_approval`.
+   */
   claimRun(harness: string, interactions?: string[]): Promise<Run | undefined>;
+  /**
+   * Atomically adds event `seq` to the newest queued run of this interaction
+   * and group that has fewer than `max` inputs. Returns the updated run, or
+   * undefined when there is none (then the caller starts a new run).
+   */
+  joinQueuedRun(interaction: string, group: ArtifactRef, seq: number, max: number): Promise<Run | undefined>;
   /** Records harness activity on a run (a claim, a tool call, a long-poll), for the run lease. */
   touchRun(id: string): Promise<void>;
   /** Runs in one of `statuses` with no activity since `before` (ISO time). */
@@ -182,6 +192,9 @@ function toRun(r: Row): Run {
     status: r.status as RunStatus,
     about: r.about as ArtifactRef,
     trigger: Number(r.trigger_seq),
+    // Runs stored before grouping existed: one input, grouped by their artifact.
+    inputs: json<number[]>(r.inputs) ?? [Number(r.trigger_seq)],
+    group: (str(r.group_key) ?? String(r.about)) as ArtifactRef,
     actor: JSON.parse(String(r.actor)),
     createdAt: String(r.created_at),
   };
@@ -238,6 +251,8 @@ export function sqliteStorage(path: string): Storage {
   const runColumns = (db.prepare("PRAGMA table_info(runs)").all() as Row[]).map((c) => c.name);
   if (!runColumns.includes("continues")) db.exec("ALTER TABLE runs ADD COLUMN continues TEXT");
   if (!runColumns.includes("active_at")) db.exec("ALTER TABLE runs ADD COLUMN active_at TEXT");
+  if (!runColumns.includes("group_key")) db.exec("ALTER TABLE runs ADD COLUMN group_key TEXT");
+  if (!runColumns.includes("inputs")) db.exec("ALTER TABLE runs ADD COLUMN inputs TEXT");
   const proposalColumns = (db.prepare("PRAGMA table_info(proposals)").all() as Row[]).map((c) => c.name);
   if (!proposalColumns.includes("stale_reason")) db.exec("ALTER TABLE proposals ADD COLUMN stale_reason TEXT");
   if (!proposalColumns.includes("updated_at")) db.exec("ALTER TABLE proposals ADD COLUMN updated_at TEXT");
@@ -292,8 +307,8 @@ export function sqliteStorage(path: string): Storage {
 
     async insertRun(run) {
       db.prepare(
-        `INSERT INTO runs (id, interaction, status, about, trigger_seq, actor, harness, created_at, summary, continues)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO runs (id, interaction, status, about, trigger_seq, actor, harness, created_at, summary, continues, group_key, inputs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         run.id,
         run.interaction,
@@ -305,6 +320,8 @@ export function sqliteStorage(path: string): Storage {
         run.createdAt,
         run.summary ?? null,
         run.continues ? JSON.stringify(run.continues) : null,
+        run.group,
+        JSON.stringify(run.inputs),
       );
     },
     async run(id) {
@@ -331,10 +348,29 @@ export function sqliteStorage(path: string): Storage {
       const r = db
         .prepare(
           `UPDATE runs SET status = 'running', harness = ?, active_at = ?
-           WHERE id = (SELECT id FROM runs WHERE status = 'queued' ${filter} ORDER BY created_at, rowid LIMIT 1)
+           WHERE id = (
+             SELECT q.id FROM runs q WHERE q.status = 'queued' ${filter.replace("interaction", "q.interaction")}
+               AND NOT EXISTS (
+                 SELECT 1 FROM runs a WHERE a.status IN ('running', 'awaiting_approval')
+                   AND a.interaction = q.interaction
+                   AND COALESCE(a.group_key, a.about) = COALESCE(q.group_key, q.about))
+             ORDER BY q.created_at, q.rowid LIMIT 1)
            RETURNING *`,
         )
         .get(harness, new Date().toISOString(), ...(interactions ?? [])) as Row | undefined;
+      return r ? toRun(r) : undefined;
+    },
+    async joinQueuedRun(interaction, group, seq, max) {
+      const r = db
+        .prepare(
+          `UPDATE runs SET inputs = json_insert(COALESCE(inputs, json_array(trigger_seq)), '$[#]', ?)
+           WHERE id = (
+             SELECT id FROM runs WHERE status = 'queued' AND interaction = ? AND COALESCE(group_key, about) = ?
+               AND json_array_length(COALESCE(inputs, json_array(trigger_seq))) < ?
+             ORDER BY created_at DESC, rowid DESC LIMIT 1)
+           RETURNING *`,
+        )
+        .get(seq, interaction, group, max) as Row | undefined;
       return r ? toRun(r) : undefined;
     },
     async touchRun(id) {

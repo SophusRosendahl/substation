@@ -5,7 +5,7 @@
  * defined here once; the engine validates calls against the same schemas.
  */
 import { z } from "zod";
-import { ARTIFACT_REF_PATTERN, type BuiltinTool, type FinishOutcome, type ToolSpec } from "./contract.js";
+import { ARTIFACT_REF_PATTERN, type FinishOutcome, type ToolOutcome, type ToolResult, type ToolSpec } from "./contract.js";
 import type { ActionDefinition, InteractionDefinition } from "./define.js";
 
 /** Input of the built-in `report_progress` tool. */
@@ -45,28 +45,38 @@ export function inputJsonSchema(name: string, schema: z.ZodType): Record<string,
   return json;
 }
 
-const builtinSpecs: Record<BuiltinTool, ToolSpec> = {
-  report_progress: {
-    name: "report_progress",
-    description: "Show a short status line to the people watching, e.g. 'Reading playbook…'.",
-    inputSchema: inputJsonSchema("report_progress", reportProgressInput),
-    policy: "auto",
-  },
-  finish: {
+/** The model-facing notes added to an action's description, by policy (BRIEF-agent-interface.md §2). */
+export const POLICY_NOTES: Record<ToolSpec["policy"], string> = {
+  auto: "",
+  propose: "Calling this creates a proposal: nothing changes until a person approves it.",
+  dynamic: "The app's rules decide each call: it is applied, proposed for a person to approve, or refused. The result says which.",
+};
+
+const reportProgressSpec: ToolSpec = {
+  name: "report_progress",
+  description: "Show a short status line to the people watching, e.g. 'Reading playbook…'.",
+  inputSchema: inputJsonSchema("report_progress", reportProgressInput),
+  policy: "auto",
+};
+
+const requestApprovalSpec: ToolSpec = {
+  name: "request_approval",
+  description:
+    "Ask the user a question before you act, e.g. 'Rewrite §7 or just flag it?'. Give options for buttons, or none for a free-text answer. One open question at a time. Then call finish with outcome 'needs_input'; the answer starts a new run that continues your work.",
+  inputSchema: inputJsonSchema("request_approval", requestApprovalInput),
+  policy: "auto",
+};
+
+function finishSpec(ask: string | undefined): ToolSpec {
+  return {
     name: "finish",
-    description:
-      "End the run with an outcome and a one-sentence summary. Use 'needs_input' only right after request_approval: the answer starts a new run that continues your work.",
+    description: ask
+      ? "End the run with an outcome and a one-sentence summary."
+      : "End the run with an outcome and a one-sentence summary. Use 'needs_input' only right after request_approval: the answer starts a new run that continues your work.",
     inputSchema: inputJsonSchema("finish", finishInput),
     policy: "auto",
-  },
-  request_approval: {
-    name: "request_approval",
-    description:
-      "Ask the user a question before you act, e.g. 'Rewrite §7 or just flag it?'. Give options for buttons, or none for a free-text answer. One open question at a time. Then call finish with outcome 'needs_input'; the answer starts a new run that continues your work.",
-    inputSchema: inputJsonSchema("request_approval", requestApprovalInput),
-    policy: "auto",
-  },
-};
+  };
+}
 
 /**
  * A zod error as one line, `path: message; path: message`. The engine uses it
@@ -80,18 +90,47 @@ export function toToolSpec(action: ActionDefinition): ToolSpec | null {
   // A fixed `deny` is never shown to the agent. A policy function is decided
   // per call; the action's description should say what can happen.
   if (action.policy === "deny") return null;
+  const policy = typeof action.policy === "function" ? "dynamic" : action.policy;
   return {
     name: action.name,
-    description: action.description,
+    description: [action.description.trim(), POLICY_NOTES[policy]].filter(Boolean).join(" "),
     inputSchema: inputJsonSchema(action.name, action.input),
-    policy: typeof action.policy === "function" ? "dynamic" : action.policy,
+    policy,
   };
 }
 
-/** The allowed tool set for one interaction: its actions minus denied ones, plus built-ins. */
-export function toolsFor(interaction: InteractionDefinition): ToolSpec[] {
+/**
+ * The tools of one interaction: its actions minus denied ones, plus the
+ * built-ins. `ask` is the harness's own "ask the user" tool, if it has one:
+ * then `request_approval` is left out.
+ */
+export function toolsFor(interaction: InteractionDefinition, ask?: string): ToolSpec[] {
   const specs = interaction.actions
     .map(toToolSpec)
     .filter((spec): spec is ToolSpec => spec !== null);
-  return [...specs, ...Object.values(builtinSpecs)];
+  return [...specs, reportProgressSpec, finishSpec(ask), ...(ask ? [] : [requestApprovalSpec])];
+}
+
+/** Text the model sees for a tool result (`ToolResult.text`). `tool` is the tool that was called. */
+export function describeResult(result: ToolOutcome, tool: string): string {
+  switch (result.status) {
+    case "executed":
+      if (tool === "request_approval") {
+        return "Question sent. Now call finish with outcome needs_input; the answer starts a new run that continues your work.";
+      }
+      return result.reason
+        ? `Applied directly, no approval needed (${result.reason}). Output: ${JSON.stringify(result.output ?? null)}`
+        : JSON.stringify(result.output ?? null);
+    case "proposed":
+      return `Proposal ${result.proposalId} created${result.reason ? ` (${result.reason})` : ""}. Nothing changes until a human approves it. You can continue; a human decides.`;
+    case "denied":
+      return `Denied: ${result.reason}`;
+    case "error":
+      return result.message;
+  }
+}
+
+/** A tool outcome with its model-facing text. */
+export function withText(result: ToolOutcome | ToolResult, tool: string): ToolResult {
+  return "text" in result && typeof result.text === "string" ? (result as ToolResult) : ({ ...result, text: describeResult(result, tool) } as ToolResult);
 }

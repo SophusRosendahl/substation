@@ -1,6 +1,12 @@
-import { defineInteraction } from "@agentos/core";
+import { defineInteraction, isArtifactRef, type LogEvent } from "@agentos/core";
 import { commentOnTask, createTask, proposeEdit, readDocument, replyToThread, updateTask } from "./actions.js";
 import { document, people, related, task, thread } from "./resolvers.js";
+
+/** An artifact ref the app put in the event's meta, e.g. the comment's thread. */
+function metaRef(event: LogEvent, key: string) {
+  const ref = event.meta?.[key];
+  return isArtifactRef(ref) ? ref : undefined;
+}
 
 // Instructions route by intent first, then give the rules that apply to every
 // run. When you add an intent, check the actions' descriptions for "always"
@@ -10,6 +16,8 @@ export const commentMention = defineInteraction({
   trigger: {
     on: "comment.created",
     when: (event) => event.meta?.mentionsAgent === true,
+    // Mentions in one thread that arrive before the agent starts are answered together; a thread runs one at a time.
+    group: (event) => metaRef(event, "thread"),
   },
   context: [thread, document, related],
   instructions: [
@@ -27,6 +35,8 @@ export const taskMention = defineInteraction({
   trigger: {
     on: "task_comment.created",
     when: (event) => event.meta?.mentionsAgent === true,
+    // One ticket at a time: requests on a ticket that arrive while the agent works on it wait, then go together.
+    group: (event) => metaRef(event, "target"),
   },
   context: [task, people],
   instructions: [

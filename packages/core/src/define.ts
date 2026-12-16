@@ -96,17 +96,23 @@ export function defineAction<S extends z.ZodType, O>(
 // ---------------------------------------------------------------------------
 
 export interface ResolverContext {
-  /** The event that triggered the run. */
+  /** The event that triggered the run: the first of `inputs`. */
   trigger: LogEvent;
+  /** Every event the run handles, oldest first (several when they were grouped). */
+  inputs: LogEvent[];
   /** The human the agent acts for; resolvers must respect their access. */
   onBehalfOf: Actor;
 }
 
 export interface ResolverDefinition<T = unknown> {
   readonly kind: "resolver";
-  /** Key under which the result appears in the context package. */
+  /** Key under which the result appears in the context package, and the heading of its prompt section. */
   name: string;
   resolve: (ctx: ResolverContext) => Promise<T> | T;
+  /** How the result reads in the prompt. Default: pretty JSON. */
+  render?(value: T): string;
+  /** The prompt section's budget in characters; longer text is cut with a note. Default 12 000. */
+  maxChars?: number;
 }
 
 export function defineResolver<T>(
@@ -129,6 +135,13 @@ export interface TriggerDefinition {
   on: EventType;
   /** Optional filter, e.g. only comments that mention the agent. */
   when?: (event: LogEvent) => boolean;
+  /**
+   * Which events belong together, e.g. the comment's thread. An event joins a
+   * still-queued run of the same interaction and group instead of starting
+   * another, and a group runs one at a time. Default: the event's artifact
+   * (every event gets its own run).
+   */
+  group?: (event: LogEvent) => ArtifactRef | undefined;
 }
 
 export interface InteractionDefinition {

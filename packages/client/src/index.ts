@@ -41,6 +41,12 @@ export interface ClientOptions {
   harness: string;
   /** Only claim runs of these interactions. */
   interactions?: string[];
+  /**
+   * The harness's own "ask the user" tool, e.g. `AskUserQuestion`. The engine
+   * then leaves `request_approval` out and tells the agent to ask with it;
+   * the adapter maps it to `requestApproval`. Omit when the harness has none.
+   */
+  ask?: string;
 }
 
 export interface AgentosClient {
@@ -76,8 +82,6 @@ function notEngine(where: string, status: number, wrongUrl: string): string {
   return `${where} answered HTTP ${status} but is not an agentos engine. ${wrongUrl}`;
 }
 
-/** A name for prompts: one line, so it can't start a heading or pose as instructions. */
-const oneLine = (name: string) => name.replace(/[\r\n\t]+/g, " ").trim();
 
 export function createClient(options: ClientOptions): AgentosClient {
   const url = (options.url ?? process.env.AGENTOS_URL ?? "").replace(/\/$/, "");
@@ -121,6 +125,7 @@ export function createClient(options: ClientOptions): AgentosClient {
     claim: (signal) => {
       const body: HttpContract["POST /runs/claim"]["body"] = { harness: options.harness };
       if (options.interactions) body.interactions = options.interactions;
+      if (options.ask) body.ask = options.ask;
       return post<ContextPackage | null>("/runs/claim", body, signal);
     },
     callTool: (runId, tool, input, idempotencyKey) => {
@@ -142,66 +147,6 @@ export function createClient(options: ClientOptions): AgentosClient {
       }
     },
   };
-}
-
-/** Text the model sees for a tool result. `tool` is the tool that was called. */
-export function describeResult(result: ToolResult, tool?: string): string {
-  switch (result.status) {
-    case "executed":
-      if (tool === "request_approval") {
-        return "Question sent. Now call finish with outcome needs_input; the answer starts a new run that continues your work.";
-      }
-      return result.reason
-        ? `Applied directly, no approval needed (${result.reason}). Output: ${JSON.stringify(result.output ?? null)}`
-        : JSON.stringify(result.output ?? null);
-    case "proposed":
-      return `Proposal ${result.proposalId} created${result.reason ? ` (${result.reason})` : ""}. Nothing changes until a human approves it. You can continue; a human decides.`;
-    case "denied":
-      return `Denied: ${result.reason}`;
-    case "error":
-      return result.message;
-  }
-}
-
-/** The system prompt a harness should use for a context package. */
-export function systemPrompt(pkg: ContextPackage): string {
-  return [
-    `You are an agent working inside an app, acting on behalf of ${oneLine(pkg.onBehalfOf.name ?? pkg.onBehalfOf.id)}.`,
-    "Use only the tools you are given. Call report_progress with a short status line before each major step (reading, editing, asking), not before every tool call.",
-    "Each tool result says what happened: applied, proposed for a human to approve, or refused.",
-    "When you are done, call finish with an outcome and a one-sentence summary.",
-    "",
-    "## Instructions",
-    pkg.instructions,
-    "",
-    "## Context",
-    ...Object.entries(pkg.context).map(([name, value]) => `### ${name}\n${JSON.stringify(value, null, 2)}`),
-    ...(pkg.continuation ? ["", continuationPrompt(pkg.continuation)] : []),
-  ].join("\n");
-}
-
-/** Text written by people or by the earlier run, as a block quote: no line of it can pass for a heading or an instruction. */
-const quote = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .map((line) => `> ${line}`)
-    .join("\n");
-
-function continuationPrompt(c: NonNullable<ContextPackage["continuation"]>): string {
-  const a = c.approval.answer;
-  const who = oneLine(a?.by.name ?? a?.by.id ?? "The user");
-  const summary = c.previousRun.summary ? ` (summary: ${JSON.stringify(c.previousRun.summary)})` : "";
-  const lines = [
-    "## Continuation",
-    `This run continues run ${c.previousRun.id}${summary}. Earlier tool results are not included; read again what you need.`,
-    "You asked:",
-    quote(c.approval.question),
-  ];
-  // A choice is one of the options the agent wrote; free text is quoted.
-  if (a?.choice) lines.push(`${who} answered: ${JSON.stringify(a.choice)}.`);
-  if (a?.text) lines.push(a.choice ? "With this note:" : `${who} answered:`, quote(a.text));
-  lines.push("Carry on with the work accordingly. Do not ask the same question again.");
-  return lines.join("\n");
 }
 
 // ---------------------------------------------------------------------------

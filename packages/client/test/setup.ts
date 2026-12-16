@@ -8,7 +8,7 @@ import { createClient } from "../src/index.js";
 
 export const human = { kind: "human", id: "u1", name: "Sam" } as const;
 
-export async function startEngine(t: TestContext) {
+export async function startEngine(t: TestContext, options: { ask?: string } = {}) {
   const engine = createEngine({
     interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "Help the user.", actions: [] })],
     storage: sqliteStorage(":memory:"),
@@ -22,15 +22,15 @@ export async function startEngine(t: TestContext) {
     engine.close();
   });
   const url = `http://localhost:${(server.address() as AddressInfo).port}/agentos`;
-  const client = createClient({ url, harness: "test" });
+  const client = createClient({ url, harness: "test", ...options });
   /** Records a comment, which queues one run. */
   const trigger = (id = "c1") => engine.record({ artifact: `comment:${id}`, change: "created", actor: human });
   return { engine, client, url, trigger };
 }
 
 /** Starts an engine and claims one run. */
-export async function claimedRun(t: TestContext) {
-  const setup = await startEngine(t);
+export async function claimedRun(t: TestContext, options: { ask?: string } = {}) {
+  const setup = await startEngine(t, options);
   await setup.trigger();
   const pkg = (await setup.client.claim())!;
   return { ...setup, pkg };

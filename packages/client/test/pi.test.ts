@@ -86,7 +86,7 @@ test("a run that ended (cancelled) stops the agent, and the harness does not cal
   const { run, detail } = await engine.run(pkg.run.id);
   assert.equal(run.status, "cancelled");
   assert.equal(run.summary, undefined);
-  assert.equal(detail.length, 0);
+  assert.deepEqual(detail.map((d) => d.kind), ["prompt"]);
 });
 
 test("ending without finish: done, with the model's last text as the summary", async (t) => {
@@ -205,37 +205,37 @@ test("the abort signal stops the agent and ends the run failed", async (t) => {
   assert.equal(run.summary, "Harness stopped before the run finished.");
 });
 
-test("tool descriptions say what the policy does", async (t) => {
-  const spec = (name: string, policy: "auto" | "propose" | "dynamic") => ({
-    name,
-    description: `Does ${name}.`,
-    inputSchema: { type: "object", properties: {} },
-    policy,
-  });
+test("the model sees the engine's prompt, tool descriptions and result text verbatim", async (t) => {
   const pkg: ContextPackage = {
     run: { id: "r_1", interaction: "mention", about: "comment:c1" },
     onBehalfOf: human,
+    prompt: { system: "SYSTEM TEXT", user: "USER TEXT" },
+    inputs: [],
     context: {},
     instructions: "",
-    tools: [spec("reply", "auto"), spec("edit", "propose"), spec("fix", "dynamic")],
+    tools: [{ name: "edit", description: "Does edit. Engine note.", inputSchema: { type: "object", properties: {} }, policy: "propose" }],
   };
   const fake: AgentosClient = {
     claim: async () => null,
     requestApproval: async () => assert.fail("not used"),
-    callTool: async (): Promise<ToolResult> => ({ status: "executed", output: null }),
+    callTool: async (): Promise<ToolResult> => ({ status: "proposed", proposalId: "p_1", text: "ENGINE RESULT TEXT" }),
   };
-  let descriptions: Record<string, string> = {};
+  const seen: { system?: string; user?: string; description?: string; result?: string } = {};
   const { model } = scripted(t, [
     (context) => {
-      descriptions = Object.fromEntries((context.tools ?? []).map((tool) => [tool.name, tool.description]));
+      seen.system = context.systemPrompt;
+      seen.user = JSON.stringify(context.messages.at(-1));
+      seen.description = context.tools?.[0]?.description;
+      return calls(fauxToolCall("edit", {}));
+    },
+    (context) => {
+      seen.result = JSON.stringify(context.messages.at(-1));
       return fauxAssistantMessage("ok");
     },
   ]);
   await runWithPi(pkg, fake, { model, log: quiet });
-  assert.equal(descriptions.reply, "Does reply.");
-  assert.equal(descriptions.edit, "Does edit.\n(Creates a proposal for a human to approve; nothing changes until they do.)");
-  assert.equal(
-    descriptions.fix,
-    "Does fix.\n(The app's rules decide each call: it is applied, becomes a proposal for a human, or is refused. The result says which.)",
-  );
+  assert.equal(seen.system, "SYSTEM TEXT");
+  assert.match(seen.user ?? "", /USER TEXT/);
+  assert.equal(seen.description, "Does edit. Engine note.");
+  assert.match(seen.result ?? "", /ENGINE RESULT TEXT/);
 });

@@ -28,11 +28,16 @@ async function send(method: string, url: string, body?: unknown) {
   return { status: res.status, body: (await res.json()) as any };
 }
 
+/** The run the last tagAgent claimed: a ticket runs one at a time, so it is finished before the next tag. */
+let lastRun: string | undefined;
+
 /** Comments on a task over the API, then claims the run it started, as a harness would. */
 async function tagAgent(taskId: string, body: string) {
+  if (lastRun) await engine.callTool(lastRun, "finish", { input: { outcome: "done", summary: "test" }, idempotencyKey: "test-finish" });
   const comment = (await send("POST", `/api/tasks/${taskId}/comments`, { body })).body;
   const pkg = await engine.claim({ harness: "test" });
   assert.equal(pkg?.run.about, `task_comment:${comment.id}`);
+  lastRun = pkg!.run.id;
   let n = 0;
   const call = (tool: string, input: unknown): Promise<ToolResult> => engine.callTool(pkg!.run.id, tool, { input, idempotencyKey: `${tool}#${++n}` });
   return { pkg: pkg!, call };
