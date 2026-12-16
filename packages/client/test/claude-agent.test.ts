@@ -12,7 +12,7 @@ import { claimedRun } from "./setup.js";
 
 const quiet = () => {};
 type Block = Record<string, unknown> & { type: string };
-type Req = { tools?: { name: string }[]; messages: { role: string; content: string | Block[] }[] };
+type Req = { tools?: { name: string; input_schema?: Record<string, unknown> }[]; messages: { role: string; content: string | Block[] }[] };
 
 /** A fake model. `steps[i]` answers the i-th request that offers the agentos tools. */
 async function fakeModel(t: TestContext, steps: ((req: Req) => Block[])[]) {
@@ -62,7 +62,11 @@ test("tool calls go through the engine, and finish ends the run", async (t) => {
     () => [use("finish", { outcome: "done", summary: "Did it." })],
     () => [use("report_progress", { message: "Should not happen" })],
   ]);
+  const keys: string[] = [];
+  const callTool = client.callTool.bind(client);
+  client.callTool = (runId, tool, input, key, ...rest) => (keys.push(key), callTool(runId, tool, input, key, ...rest));
   await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
+  assert.ok(keys.length === 2 && keys.every((k) => /^toolu_\d+$/.test(k)), `idempotency keys are the model's tool-use ids: ${keys.join(", ")}`);
   const { run, detail } = await engine.run(pkg.run.id);
   assert.equal(run.status, "done");
   assert.equal(run.summary, "Did it.");
@@ -71,6 +75,22 @@ test("tool calls go through the engine, and finish ends the run", async (t) => {
   const tools = model.seen[0]!.body.tools!.map((x) => x.name);
   assert.ok(tools.includes("mcp__agentos__finish") && tools.includes("AskUserQuestion"));
   assert.ok(!tools.includes("mcp__agentos__request_approval"));
+});
+
+test("the model sees the engine's schema, and the engine validates the input", async (t) => {
+  const { engine, client, pkg } = await claimedRun(t, { ask: CLAUDE_ASK });
+  const model = await fakeModel(t, [
+    () => [use("finish", { outcome: "maybe", summary: "x", extra: 1 })],
+    (req) => [use("finish", { outcome: "done", summary: lastResult(req) })],
+  ]);
+  await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
+  const finish = model.seen[0]!.body.tools!.find((x) => x.name === "mcp__agentos__finish")!;
+  const spec = pkg.tools.find((x) => x.name === "finish")!.inputSchema as Record<string, unknown>;
+  assert.deepEqual(finish.input_schema?.properties, spec.properties);
+  assert.deepEqual(finish.input_schema?.required, spec.required);
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.match(run.summary ?? "", /^Invalid input for finish: outcome/, `the engine's validation error reached the model: ${run.summary}`);
 });
 
 test("Claude Code gets only the key it is given, never this process's credentials", async (t) => {

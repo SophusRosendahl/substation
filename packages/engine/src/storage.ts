@@ -222,6 +222,7 @@ function toApproval(r: Row): ApprovalRequest {
   if (options) a.options = options;
   if (answer) a.answer = answer;
   if (r.expires_at != null) a.expiresAt = String(r.expires_at);
+  if (r.consumed_by != null) a.consumedBy = String(r.consumed_by);
   return a;
 }
 

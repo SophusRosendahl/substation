@@ -31,6 +31,7 @@ Every tool call goes through the engine; the harness never applies policy.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -83,6 +84,17 @@ def defuse(text: str) -> str:
     return _STEER.sub(lambda m: f"[{m.group(1)}quoted OUT-OF-BAND USER MESSAGE", text)
 
 
+def _tool_call_id() -> Optional[str]:
+    """The model's id for the tool call being dispatched. Hermes keeps it in a context variable for its approval
+    hooks (tools.approval); it does not pass it to tool handlers."""
+    try:
+        from tools import approval
+
+        return approval._approval_tool_call_id.get("") or None
+    except Exception:  # noqa: BLE001 - a Hermes version without it: fall back to a counter
+        return None
+
+
 def _register_tools(pkg: dict, client: Client, state: dict) -> None:
     """Replaces the "agentos" toolset in Hermes's registry with this run's tools."""
     from tools.registry import registry
@@ -95,8 +107,9 @@ def _register_tools(pkg: dict, client: Client, state: dict) -> None:
         name = spec["name"]
 
         def handler(args: dict, _name: str = name, **_kw: Any) -> str:
-            state["calls"] += 1
-            result = client.call_tool(run_id, _name, args or {}, f"{_name}#{state['calls']}")
+            # The model's tool call id; a counter (atomic: Hermes may run tools in parallel) only if there is none.
+            key = _tool_call_id() or f"{_name}#{next(state['counter'])}"
+            result = client.call_tool(run_id, _name, args or {}, key)
             status = result.get("status")
             if status == "error" and result.get("code") == "run_ended":
                 state["ended"] = True
@@ -143,11 +156,12 @@ def run_with_hermes(
     from run_agent import AIAgent
 
     stop = stop or threading.Event()
-    state: dict[str, Any] = {"calls": 0, "finished": False, "ended": False, "asked": False, "agent": None}
+    state: dict[str, Any] = {"counter": itertools.count(1), "finished": False, "ended": False, "asked": False, "agent": None}
     run_id = pkg["run"]["id"]
 
     def clarify(question: str, choices: Optional[list[str]]) -> str:
-        kwargs: dict[str, Any] = {"options": choices, "stop": stop}
+        # One choice is no choice: the user answers in free text.
+        kwargs: dict[str, Any] = {"options": choices if choices and len(choices) >= 2 else None, "stop": stop}
         if approval_timeout_s is not None:
             kwargs["timeout_s"] = approval_timeout_s
         outcome = client.request_approval(run_id, question, **kwargs)
@@ -175,8 +189,16 @@ def run_with_hermes(
             clarify_callback=clarify,
         )
         state["agent"] = agent
-        watcher = threading.Thread(target=lambda: (stop.wait(), agent.interrupt()), daemon=True)
-        watcher.start()
+        # Interrupt the agent if the worker stops during this run; the watcher ends with the run.
+        done = threading.Event()
+
+        def watch() -> None:
+            while not done.is_set():
+                if stop.wait(0.2):
+                    agent.interrupt()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
         result: dict[str, Any] = {}
         error: Optional[BaseException] = None
         try:
@@ -185,6 +207,9 @@ def run_with_hermes(
                 result = agent.run_conversation(user_message=defuse(prompt["user"]), system_message=defuse(prompt["system"])) or {}
         except BaseException as err:  # noqa: BLE001 - reported as the run's end
             error = err
+        finally:
+            done.set()
+            state["agent"] = None
 
     if state["finished"] or state["ended"]:
         return None

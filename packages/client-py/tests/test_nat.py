@@ -49,6 +49,10 @@ def run(steps, client=None, pkg=None, **kw):
 
 @unittest.skipUnless(HAS_NAT, "The NeMo Agent Toolkit is not installed: uv run --extra nat ...")
 class NatAdapterTest(unittest.TestCase):
+    def test_idempotency_keys_are_the_models_tool_call_ids(self):
+        _, client, _ = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "ok"})]])
+        self.assertEqual(client.keys, ["call_1_0", "call_2_0"])
+
     def test_engine_prompt_as_is_and_only_the_package_tools(self):
         end, client, model = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "Replied."})]])
         self.assertIsNone(end, "the agent called finish")

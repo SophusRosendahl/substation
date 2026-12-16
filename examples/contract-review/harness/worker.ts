@@ -18,12 +18,17 @@ if (!["pi", "claude-agent", "hermes", "nat"].includes(harness)) {
   throw new Error(`Unknown AGENTOS_HARNESS "${harness}". Set it to "pi" (default), "claude-agent", "hermes" or "nat".`);
 }
 
+/** Variables the Python worker may see: paths, locale, temp dirs, proxy and TLS settings, uv's own settings. */
+const PY_PASS_THROUGH =
+  /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|SYSTEMROOT|XDG_[A-Z_]+|AGENTOS_URL|UV_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE)$/;
+
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
   const project = fileURLToPath(new URL("../../../packages/client-py", import.meta.url));
   const script = fileURLToPath(new URL("./py_worker.py", import.meta.url));
-  // The Python worker gets the one key for its model, not every key in the app's .env.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(API_KEY|AUTH_TOKEN|OAUTH_TOKEN)$/.test(k)));
+  // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
+  // model: never the rest of this process's environment (other keys, cloud and database credentials).
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
   const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", script], {
     stdio: "inherit",
     env: { ...env, AGENTOS_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },

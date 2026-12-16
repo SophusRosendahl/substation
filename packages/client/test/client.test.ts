@@ -94,3 +94,36 @@ test("workLoop: stopping mid-run ends that run failed, then the loop returns", a
   assert.equal(run?.summary, "Harness stopped before the run finished.");
 });
 
+
+test("callTool retries a moment's outage with the same key", async (t) => {
+  let n = 0;
+  const keys: string[] = [];
+  const port = await serve(t, async (req, res) => {
+    let raw = "";
+    for await (const c of req) raw += c;
+    keys.push(JSON.parse(raw).idempotencyKey);
+    // The engine is reloading for the first two tries.
+    if (++n <= 2) return res.writeHead(503, { "content-type": "application/json", [ENGINE_HEADER]: "1" }).end(JSON.stringify({ error: "closed" }));
+    res.writeHead(200, { "content-type": "application/json", [ENGINE_HEADER]: "1" }).end(JSON.stringify({ status: "executed", output: null, text: "ok" }));
+  });
+  const result = await createClient({ url: `http://localhost:${port}/agentos`, harness: "t" }).callTool("r1", "reply", { body: "hi" }, "toolu_1");
+  assert.equal(result.status, "executed");
+  assert.deepEqual(keys, ["toolu_1", "toolu_1", "toolu_1"]);
+});
+
+test("workLoop renews the lease while the model thinks, so a long run is not ended under it", async (t) => {
+  const { engine, client, trigger } = await startEngine(t, { runTimeoutMs: 300 });
+  await trigger();
+  const stop = new AbortController();
+  await workLoop(
+    client,
+    async () => {
+      await new Promise((r) => setTimeout(r, 1500)); // five leases long, no tool calls
+      stop.abort();
+      return { outcome: "done", summary: "Thought for a while." };
+    },
+    { signal: stop.signal, log: () => {}, heartbeatMs: 50 },
+  );
+  const [run] = await engine.runs("comment:c1");
+  assert.equal(run?.status, "done", run?.summary);
+});

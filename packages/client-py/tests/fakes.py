@@ -67,12 +67,14 @@ class FakeClient:
 
     def __init__(self, answers=None, result_text="ok"):
         self.calls: list[tuple[str, dict]] = []
+        self.keys: list[str] = []
         self.questions: list[tuple[str, list]] = []
         self.answers = list(answers or [])
         self.result_text = result_text
 
     def call_tool(self, run_id, tool, input, key):
         self.calls.append((tool, input))
+        self.keys.append(key)
         if tool == "finish":
             return {"status": "executed", "output": {"status": input["outcome"]}, "text": "done"}
         return {"status": "executed", "output": None, "text": self.result_text}

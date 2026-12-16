@@ -8,8 +8,9 @@ import { createClient } from "../src/index.js";
 
 export const human = { kind: "human", id: "u1", name: "Sam" } as const;
 
-export async function startEngine(t: TestContext, options: { ask?: string } = {}) {
+export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: { ask?: string; runTimeoutMs?: number } = {}) {
   const engine = createEngine({
+    ...(runTimeoutMs ? { runTimeoutMs, log: () => {} } : {}),
     interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "Help the user.", actions: [] })],
     storage: sqliteStorage(":memory:"),
     claimWaitMs: 50,

@@ -7,6 +7,10 @@ import { createEngine, sqliteStorage } from "../src/index.js";
 const human = { kind: "human" as const, id: "u1" };
 
 function setup() {
+  return createEngine({ interactions: setupInteractions(), storage: sqliteStorage(":memory:"), claimWaitMs: 50 });
+}
+
+function setupInteractions() {
   const edit = defineAction({
     name: "propose_edit",
     description: "edit",
@@ -22,7 +26,7 @@ function setup() {
     instructions: "do it",
     actions: [edit],
   });
-  return createEngine({ interactions: [mention], storage: sqliteStorage(":memory:"), claimWaitMs: 50 });
+  return [mention];
 }
 
 async function startRun(engine: ReturnType<typeof setup>) {
@@ -120,4 +124,35 @@ test("no approval requests from runs that are not active", async () => {
   const pkg = await startRun(engine);
   await engine.callTool(pkg.run.id, "finish", { input: { outcome: "done", summary: "" }, idempotencyKey: "f" });
   await assert.rejects(engine.requestApproval(pkg.run.id, { question: "?" }), /only a running run can ask/);
+});
+
+test("a harness that received the answer and then went quiet: the run fails, it is not left waiting", async () => {
+  const engine = createEngine({ interactions: setupInteractions(), storage: sqliteStorage(":memory:"), claimWaitMs: 50, runTimeoutMs: 300, log: () => {} });
+  await engine.record({ artifact: "comment:c1", change: "created", actor: human });
+  const pkg = (await engine.claim({ harness: "t", ask: "AskUserQuestion" }))!;
+  const asked = await engine.requestApproval(pkg.run.id, { question: "Q?", options: ["A", "B"] });
+  const poll = engine.approval(asked.id, 5000);
+  await new Promise((r) => setTimeout(r, 20));
+  await engine.answer(asked.id, { choice: "A", by: human });
+  assert.equal((await poll).consumedBy, pkg.run.id, "the waiting harness received the answer");
+  await new Promise((r) => setTimeout(r, 1600)); // the harness died; the lease runs out
+  const runs = await engine.runs("comment:c1");
+  assert.equal(runs.length, 1, "no continuation from an answer that was already delivered");
+  assert.equal(runs[0]!.status, "failed");
+  assert.match(runs[0]!.summary ?? "", /stopped responding/);
+  engine.close();
+});
+
+test("answers are validated: a non-string text is refused, not stored to break the continuation", async () => {
+  const engine = setup();
+  const pkg = await startRun(engine);
+  const asked = await engine.callTool(pkg.run.id, "request_approval", { input: { question: "Which cap?" }, idempotencyKey: "1" });
+  const approvalId = (asked as { output: { approvalId: string } }).output.approvalId;
+  await engine.callTool(pkg.run.id, "finish", { input: { outcome: "needs_input", summary: "asked" }, idempotencyKey: "2" });
+  await assert.rejects(engine.answer(approvalId, { text: 5 as unknown as string, by: human }), /Invalid answer: .*text/);
+  await assert.rejects(engine.answer(approvalId, { text: "x".repeat(5000), by: human }), /at most 4000/);
+  await engine.answer(approvalId, { text: "12 months", by: human });
+  const next = await engine.claim({ harness: "t" });
+  assert.equal(next?.continuation?.approval.answer?.text, "12 months");
+  engine.close();
 });

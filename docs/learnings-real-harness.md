@@ -277,3 +277,30 @@ scenarios passed on it on the first try. What it showed:
     the toolkit's agent takes no new input mid-run (its front ends queue whole
     requests). If agentos hands new input to running runs, this harness gets
     the engine's fallback: the input starts the next run in its group.
+
+## Hardening after a review
+
+27. **Every harness has the model's tool call id; use it as the key.** A
+    counter per run collides when a run is retried or two calls run in
+    parallel. The id is there in each harness, if not where you look first:
+    the Claude Agent SDK passes it to SDK MCP tools in
+    `extra._meta["claudecode/toolUseId"]`, Hermes keeps it in a context
+    variable, and LangChain (under the NeMo Agent Toolkit) fills a field
+    annotated `InjectedToolCallId` and hides it from the model. The engine now
+    also fingerprints the input under a key, so a reused key for a different
+    call is an error, not a silent replay of the old result.
+28. **A lease needs a heartbeat.** A model call can outlast any lease that is
+    short enough to free a crashed worker's runs quickly. The clients now send
+    `POST /runs/:runId/heartbeat` every 30 s while the handler works, and the
+    lease came down from 10 to 2 minutes.
+29. **Let the engine validate, not the harness.** The Claude Agent SDK's MCP
+    server validated tool input against a zod schema made from the engine's
+    JSON Schema, so a bad call got the SDK's wording, and keys the conversion
+    did not know were dropped. A loose object that carries the JSON Schema as
+    metadata shows the model the same schema and lets every input through to
+    the engine, whose error states the fix. The toolkit got the same treatment
+    earlier (constraints shown, not checked).
+30. **Pass a child process only what it needs.** The Python worker inherited
+    the whole environment, keys included. It now gets an allowlist: path,
+    locale, proxy and CA settings, uv's settings and `AGENTOS_URL`, and the
+    harness's own four variables.

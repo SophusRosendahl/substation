@@ -22,6 +22,17 @@ const MAX_BODY = 1_000_000;
  * also means a cross-site page cannot post here without a CORS preflight.
  */
 async function readJson(req: IncomingMessage): Promise<any> {
+  // Mounted after a body parser (e.g. express.json()): the stream is spent, the parsed body is on req.body.
+  const parsed = (req as IncomingMessage & { body?: unknown }).body;
+  if (parsed !== undefined && req.readableEnded) {
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || Buffer.isBuffer(parsed)) {
+      throw new EngineError(400, "Request body must be a JSON object. If a body parser runs before agentos, make it parse JSON, or mount createHandler before it.");
+    }
+    return parsed;
+  }
+  if (req.readableEnded && Number(req.headers["content-length"] ?? 0) > 0) {
+    throw new EngineError(500, "The request body was already read by another middleware, so agentos cannot see it. Mount createHandler before your body parser (e.g. express.json()).");
+  }
   if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) {
     req.resume();
     throw new EngineError(413, "Request body is over 1 MB. Send references, not content.");
@@ -120,6 +131,11 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       if (method === "POST" && parts[0] === "approvals" && parts[2] === "answer" && parts.length === 3) {
         const body: Body<"POST /approvals/:approvalId/answer"> = await readJson(req);
         return send(res, 200, await engine.answer(parts[1]!, body));
+      }
+      // POST /runs/:runId/heartbeat
+      if (method === "POST" && parts[0] === "runs" && parts[2] === "heartbeat" && parts.length === 3) {
+        await readJson(req);
+        return send(res, 200, await engine.heartbeat(parts[1]!));
       }
       // POST /runs/:runId/cancel
       if (method === "POST" && parts[0] === "runs" && parts[2] === "cancel" && parts.length === 3) {

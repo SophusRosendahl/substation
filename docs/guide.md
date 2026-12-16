@@ -26,7 +26,7 @@ cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
 
    Every call goes in the run's detail (`GET /runs/:runId`). `report_progress` adds a progress line there instead, which the UI shows live. In React, `useRun(runId)` returns the run and its detail, live; the demo's **Steps** view (`examples/contract-review/src/components/RunTimeline.tsx`) renders it, marking each call `read`, `applied`, `proposal`, `denied` or `error`.
 4. **End.** The agent (or the harness on its behalf) calls the built-in `finish` with `{ outcome: "done" | "needs_input" | "failed", summary }`. A human can cancel with `POST /runs/:runId/cancel`. A run that ends `done`, `failed` or `cancelled` takes its open approval requests with it (they expire); after `needs_input` they stay open, and the answer continues the work.
-5. **Lease.** A claimed run whose harness goes quiet (no claim, tool call or approval long-poll) for `runTimeoutMs` (a `createEngine` option, default 10 minutes) is ended: `failed`, or `needs_input` if it was waiting for an answer, so the answer still continues the work.
+5. **Lease.** A claimed run whose harness goes quiet (no claim, heartbeat, tool call or approval long-poll) for `runTimeoutMs` (a `createEngine` option, default 2 minutes) is ended: `failed`, or `needs_input` if it was waiting for an answer, so the answer still continues the work. `workLoop` and `work_loop` send `POST /runs/:runId/heartbeat` every 30 s while a handler works, so a long model call keeps its run, and a crashed worker frees the run's group within the lease.
 6. **Continuations.** An agent that needs a human asks with an approval request and, unless its harness can wait, finishes `needs_input`. When the human answers, the engine queues a continuation run of the same interaction: `run.continues` links it to the earlier run, and its package has `continuation: { previousRun, approval }` with the answer. An answer that reaches a harness still long-polling for it goes to that run instead, and starts no new run.
 7. **Proposals.** `POST /proposals/:id/approve` re-validates the stored input, evaluates the policy again (now with `approvedBy`; a deny answers 403 and the proposal stays pending), runs the action's `check` and then `execute`. If the data moved on (`check` throws, or `execute` throws `StaleError`), the proposal becomes `stale` with the message in `staleReason` and nothing is applied. Otherwise it is `applied`, and `<target> updated` is logged with the approver as actor. `POST /proposals/:id/reject` rejects it. Only pending proposals can be approved or rejected.
 
@@ -36,7 +36,8 @@ All under the mount path (default `/agentos`). Bodies are JSON objects sent with
 
 | Route | Used by | Returns |
 | --- | --- | --- |
-| `POST /runs/claim` `{ harness, interactions? }` | harness | `ContextPackage` or `null` |
+| `POST /runs/claim` `{ harness, interactions?, ask? }` | harness | `ContextPackage` or `null` |
+| `POST /runs/:runId/heartbeat` `{}` | harness, every 30 s while the model works | `{ status, active }`; `active: false` means the run ended elsewhere: stop |
 | `POST /runs/:runId/tools/:tool` `{ input, idempotencyKey }` | harness | `ToolResult` |
 | `POST /runs/:runId/approvals` `{ question, options?, target?, expiresAt? }` | harness with an "ask the user" hook | `ApprovalRequest` |
 | `GET /approvals/:id?wait=<ms>` | harness | the request, once answered or expired, or after `wait` (max 60 s) |
@@ -135,7 +136,7 @@ const agentos = createHandler(engine); // answers under /agentos, calls next() f
 createServer((req, res) => agentos(req, res, () => app(req, res))).listen(3000);
 ```
 
-`app` is your own request handler. With Express or Connect, mount it as middleware instead: `app.use(createHandler(engine))`.
+`app` is your own request handler. With Express or Connect, mount it as middleware instead: `app.use(createHandler(engine))`, before any body parser such as `express.json()` (mounted after one, it reads the parsed `req.body`).
 
 Then, wherever your app makes a change a person asked for, record it:
 
@@ -185,7 +186,7 @@ export const setNoteTitle = defineAction({
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
 
-**In the UI**, `@agentos/react` gives you the data; rendering is the app's:
+**In the UI**, `@agentos/react` gives you the data; rendering is the app's. Wrap the app once in `<AgentosProvider client={new AgentosBrowserClient({ user })}>`; the hooks read the client from it:
 
 ```tsx
 const { proposals, approve, reject } = useProposals(`doc:${docId}`);

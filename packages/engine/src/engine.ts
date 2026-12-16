@@ -3,7 +3,7 @@
  * to every tool call, and keeps the event log. Transport-free; `http.ts`
  * exposes it over the HTTP contract.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   StaleError,
   compilePrompt,
@@ -59,10 +59,12 @@ export interface EngineOptions {
   /** How long `claim` waits for work before returning null. Default 20 s. */
   claimWaitMs?: number;
   /**
-   * Run lease. A claimed run with no harness activity (claim, tool call,
-   * approval long-poll) for this long is ended: `failed`, or `needs_input` when
-   * it was waiting on an approval request, so the answer still continues the
-   * work. Covers workers that crashed or were stopped mid-run. Default 10 minutes.
+   * Run lease. A claimed run with no harness activity (claim, heartbeat, tool
+   * call, approval long-poll) for this long is ended: `failed`, or `needs_input`
+   * when it was waiting on an approval request, so the answer still continues
+   * the work. Covers workers that crashed or were stopped mid-run, so a group is
+   * not held for long. The clients' work loops send a heartbeat every 30 s.
+   * Default 2 minutes.
    */
   runTimeoutMs?: number;
   /** Where the engine reports problems in app code it calls (e.g. a trigger filter that threw). Default console.warn. */
@@ -85,6 +87,8 @@ export interface Engine {
   run(runId: string): Promise<{ run: RunView; detail: RunDetailEntry[] }>;
   /** Stops a run (queued, running, awaiting or needing input) and expires its open approval requests. */
   cancel(runId: string, by: Principal): Promise<Run>;
+  /** The harness is still working on the run: renews its lease. */
+  heartbeat(runId: string): Promise<{ status: RunStatus; active: boolean }>;
   /** A harness adapter's native approval hook: create a request for a running run. */
   requestApproval(runId: string, body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string }): Promise<ApprovalRequest>;
   /**
@@ -121,6 +125,13 @@ const SYSTEM: Actor = { kind: "system", id: "engine" };
 const MAX_INPUTS = 10;
 
 const harnessApprovalInput = requestApprovalInput.extend({ expiresAt: z.iso.datetime().optional() });
+/** The longest free-text answer; it goes into the continuation's prompt. */
+const MAX_ANSWER_CHARS = 4000;
+const answerBody = z.object({
+  by: z.unknown(),
+  choice: z.string().max(200).optional(),
+  text: z.string().max(MAX_ANSWER_CHARS).optional(),
+});
 
 /** `comment:c_1` -> `comment`; `slack:thread:C1.2` -> `slack:thread`. */
 export function artifactType(ref: string): string {
@@ -144,12 +155,25 @@ function assertPrincipal(by: Principal | undefined, verb: string): asserts by is
 
 const zodMessage = formatZodError;
 
+/** JSON with sorted keys, so the same input always gives the same fingerprint. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+const fingerprint = (value: unknown) => createHash("sha256").update(stableJson(value)).digest("base64url").slice(0, 22);
+
 /** A principal as the log keeps it: identity only, never extra fields. Names are one line. */
 function principalOf(p: Principal): Principal {
   const out: Principal = { kind: p.kind, id: String(p.id).slice(0, MAX_META_STRING) };
   if (typeof p.name === "string") out.name = p.name.replace(/[\r\n\t]+/g, " ").slice(0, MAX_META_STRING);
   return out;
 }
+
+const ACTOR_KINDS: readonly string[] = ["human", "agent", "system"];
 
 function actorOf(a: Actor): Actor {
   return a.onBehalfOf ? { ...principalOf(a), onBehalfOf: principalOf(a.onBehalfOf) } : principalOf(a);
@@ -175,7 +199,7 @@ export function createEngine(options: EngineOptions): Engine {
   }
   const agent: Principal = options.agent ?? { kind: "agent", id: "agent", name: "Agent" };
   const claimWaitMs = options.claimWaitMs ?? 20_000;
-  const runTimeoutMs = options.runTimeoutMs ?? 10 * 60_000;
+  const runTimeoutMs = options.runTimeoutMs ?? 2 * 60_000;
   const log = options.log ?? ((message: string) => console.warn(`[agentos] ${message}`));
   const byName = new Map(interactions.map((i) => [i.name, i]));
   storageUsers.set(storage, (storageUsers.get(storage) ?? 0) + 1);
@@ -282,6 +306,10 @@ export function createEngine(options: EngineOptions): Engine {
     if (!input.change || typeof input.change !== "string") throw new EngineError(400, `change is required, e.g. "created" or "updated".`);
     if (!input.actor?.kind || !input.actor.id) {
       throw new EngineError(400, `actor is required: { kind: "human" | "agent" | "system", id: "…" }.`);
+    }
+    const kinds = [input.actor.kind, ...(input.actor.onBehalfOf ? [input.actor.onBehalfOf.kind] : [])];
+    if (!kinds.every((k) => ACTOR_KINDS.includes(k))) {
+      throw new EngineError(400, `actor.kind must be "human", "agent" or "system", not ${JSON.stringify(input.actor.kind)}. A person's change is "human"; it triggers interactions.`);
     }
     if (input.meta !== undefined && (input.meta === null || typeof input.meta !== "object" || Array.isArray(input.meta))) {
       throw new EngineError(400, `meta must be an object of small scalars, e.g. { "target": "doc:contract" }.`);
@@ -616,11 +644,16 @@ export function createEngine(options: EngineOptions): Engine {
     const scope = `run:${runId}`;
     let target: ArtifactRef | undefined;
     let readOnly: true | undefined;
-    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; result?: ToolOutcome } | ToolOutcome | undefined;
+    const input = fingerprint(body.input);
+    const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; input?: string; result?: ToolOutcome } | ToolOutcome | undefined;
     if (seen) {
-      const stored = "result" in seen && seen.result ? seen : { tool: undefined, result: seen as ToolOutcome };
-      if (stored.tool && stored.tool !== tool) {
-        return { status: "error", message: `idempotencyKey "${body.idempotencyKey}" was already used in this run for ${stored.tool}. Use the model's tool call id, which is unique per call.` };
+      const stored = "result" in seen && seen.result ? seen : { tool: undefined, input: undefined, result: seen as ToolOutcome };
+      // A retry repeats the same call; a different call under a used key is a harness bug, not a retry.
+      if ((stored.tool && stored.tool !== tool) || (stored.input && stored.input !== input)) {
+        return {
+          status: "error",
+          message: `idempotencyKey "${body.idempotencyKey}" was already used in this run for a different call (${stored.tool ?? "another tool"}). Use the model's tool call id, which is unique per call.`,
+        };
       }
       return stored.result!;
     }
@@ -631,7 +664,7 @@ export function createEngine(options: EngineOptions): Engine {
     await storage.touchRun(runId);
     const interaction = interactionOf(run);
     const ts = () => new Date().toISOString();
-    const remember = (result: ToolOutcome) => storage.remember(scope, body.idempotencyKey, { tool, result: withText(result, tool) });
+    const remember = (result: ToolOutcome) => storage.remember(scope, body.idempotencyKey, { tool, input, result: withText(result, tool) });
     let result: ToolOutcome;
 
     if (tool === "report_progress") {
@@ -665,7 +698,7 @@ export function createEngine(options: EngineOptions): Engine {
         result = { status: "executed", output: { status: parsed.data.outcome } };
         // An answer that arrived before the run ended was never seen by the agent: continue now.
         if (parsed.data.outcome === "needs_input") {
-          const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").reverse();
+          const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered" && !a.consumedBy).reverse();
           for (const a of answered) if (await startContinuation(finished, a)) break;
         }
       }
@@ -793,6 +826,14 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- runs -----------------------------------------------------------------
+  async function heartbeat(runId: string): Promise<{ status: RunStatus; active: boolean }> {
+    assertOpen();
+    const run = await requireRun(runId);
+    const active = ACTIVE.includes(run.status);
+    if (active) await storage.touchRun(runId);
+    return { status: run.status, active };
+  }
+
   async function cancel(runId: string, by: Principal): Promise<Run> {
     assertOpen();
     assertPrincipal(by, "cancelling");
@@ -917,11 +958,17 @@ export function createEngine(options: EngineOptions): Engine {
     const minutes = Math.round(runTimeoutMs / 60_000) || 1;
     for (const run of await storage.inactiveRuns(ACTIVE, before)) {
       if (run.status === "running") {
-        // An answer the agent never received: continue the work from it instead of failing.
-        const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered").reverse();
+        // An answer the agent never received: continue the work from it instead of failing. An answer the
+        // harness already received (consumed by this run) cannot start a continuation: the run fails below.
+        const answered = (await storage.approvalsOfRun(run.id)).filter((a) => a.status === "answered" && !a.consumedBy).reverse();
         if (answered.length) {
           const waiting = await setRunStatus(run, { status: "needs_input", summary: "The harness stopped before it received the answer; continuing in a new run." }, SYSTEM, ["running"]);
-          if (waiting) for (const a of answered) if (await startContinuation(waiting, a)) break;
+          let continued = false;
+          if (waiting) for (const a of answered) if ((continued = !!(await startContinuation(waiting, a)))) break;
+          // Lost a race with another consumer: don't leave the run waiting for an answer nobody can give.
+          if (waiting && !continued) {
+            await setRunStatus(waiting, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min) after the answer was delivered. Trigger the interaction again.` }, SYSTEM, ["needs_input"]);
+          }
           continue;
         }
         await setRunStatus(run, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min). Trigger the interaction again, or replay the run.` }, SYSTEM, ["running"]);
@@ -989,13 +1036,19 @@ export function createEngine(options: EngineOptions): Engine {
       current = await requireApproval(approvalId);
     }
     // Delivered to the harness that is waiting: the asking run consumes it.
-    if (waitMs > 0 && current.status === "answered" && !signal?.aborted) await storage.consumeApproval(current.id, current.run);
+    if (waitMs > 0 && current.status === "answered" && !signal?.aborted && (await storage.consumeApproval(current.id, current.run))) {
+      current = { ...current, consumedBy: current.run };
+    }
     return current;
   }
 
   async function answer(approvalId: string, body: ApprovalAnswer): Promise<ApprovalRequest> {
     assertOpen();
     assertPrincipal(body?.by, "answering");
+    const parsedBody = answerBody.safeParse(body);
+    if (!parsedBody.success) {
+      throw new EngineError(400, `Invalid answer: ${zodMessage(parsedBody.error)}. Send { by, choice?: string, text?: string of at most ${MAX_ANSWER_CHARS} characters }.`);
+    }
     await expireDue();
     const request = await requireApproval(approvalId);
     if (request.status !== "pending") {
@@ -1072,6 +1125,7 @@ export function createEngine(options: EngineOptions): Engine {
     record,
     claim,
     callTool,
+    heartbeat,
     proposals: async (target) => {
       assertOpen();
       assertArtifact(target, "target");

@@ -26,6 +26,21 @@ def run(steps, client=None, pkg=None, **kw):
 
 @unittest.skipUnless(importlib.util.find_spec("run_agent"), "Hermes is not installed: uv run --extra hermes ...")
 class HermesAdapterTest(unittest.TestCase):
+    def test_a_run_leaves_no_thread_behind(self):
+        import threading
+        import time
+
+        run([[("finish", {"outcome": "done", "summary": "ok"})]])
+        before = threading.active_count()
+        for _ in range(3):
+            run([[("finish", {"outcome": "done", "summary": "ok"})]])
+        time.sleep(0.5)
+        self.assertLessEqual(threading.active_count(), before)
+
+    def test_idempotency_keys_are_the_models_tool_call_ids(self):
+        _, client, _ = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "ok"})]])
+        self.assertEqual(client.keys, ["call_1_0", "call_2_0"])
+
     def test_engine_prompt_and_only_agentos_tools_reach_the_model(self):
         end, client, model = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "Replied."})]])
         self.assertIsNone(end, "the agent called finish")

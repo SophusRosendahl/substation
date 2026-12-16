@@ -218,6 +218,7 @@ test("the model sees the engine's prompt, tool descriptions and result text verb
   const fake: AgentosClient = {
     claim: async () => null,
     requestApproval: async () => assert.fail("not used"),
+    heartbeat: async () => ({ status: "running", active: true }),
     callTool: async (): Promise<ToolResult> => ({ status: "proposed", proposalId: "p_1", text: "ENGINE RESULT TEXT" }),
   };
   const seen: { system?: string; user?: string; description?: string; result?: string } = {};

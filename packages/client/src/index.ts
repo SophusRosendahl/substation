@@ -12,6 +12,7 @@ import {
   type ContextPackage,
   type FinishOutcome,
   type HttpContract,
+  type RunStatus,
   type ToolResult,
 } from "@agentos/core";
 import { endRun, STOPPED_SUMMARY } from "./end-run.js";
@@ -55,9 +56,12 @@ export interface AgentosClient {
   /**
    * Calls a tool through the engine, which applies policy. `idempotencyKey` is
    * unique to this call within the run (e.g. the model's tool call id); reuse
-   * it only to retry the same call.
+   * it only to retry the same call. Retries by itself, with the same key, while
+   * the engine can't be reached (about 3.5 s), then throws.
    */
   callTool(runId: string, tool: string, input: unknown, idempotencyKey: string): Promise<ToolResult>;
+  /** Renews the run's lease while the model works; `workLoop` sends it every 30 s. Says whether the run is still active. */
+  heartbeat(runId: string): Promise<{ status: RunStatus; active: boolean }>;
   /**
    * For adapters of harnesses with a native "ask the user" hook: creates an
    * approval request and long-polls for the answer. Returns `{ answer }`, or
@@ -83,6 +87,12 @@ function notEngine(where: string, status: number, wrongUrl: string): string {
 }
 
 
+/** Tries per tool call when the engine can't be reached (0.5, 1, 2 s apart). */
+const TOOL_CALL_ATTEMPTS = 4;
+const RETRYABLE = Symbol("retryable");
+const retryable = (err: Error) => Object.assign(err, { [RETRYABLE]: true });
+const isRetryable = (err: unknown) => !!(err as { [RETRYABLE]?: boolean } | undefined)?.[RETRYABLE];
+
 export function createClient(options: ClientOptions): AgentosClient {
   const url = (options.url ?? process.env.AGENTOS_URL ?? "").replace(/\/$/, "");
   if (!/^https?:\/\/[^/]/.test(url)) {
@@ -100,8 +110,10 @@ export function createClient(options: ClientOptions): AgentosClient {
     } catch (err) {
       if (signal?.aborted) throw err;
       const cause = (err as { cause?: { code?: string; message?: string } }).cause;
-      throw new Error(
-        `Cannot reach the agentos engine at ${url} (${cause?.code ?? cause?.message ?? (err as Error).message}). Is the app server running, and does AGENTOS_URL include the mount path, e.g. http://localhost:5173/agentos?`,
+      throw retryable(
+        new Error(
+          `Cannot reach the agentos engine at ${url} (${cause?.code ?? cause?.message ?? (err as Error).message}). Is the app server running, and does AGENTOS_URL include the mount path, e.g. http://localhost:5173/agentos?`,
+        ),
       );
     }
     if (!res.headers.has(ENGINE_HEADER)) {
@@ -117,8 +129,29 @@ export function createClient(options: ClientOptions): AgentosClient {
         `agentos ${init.method} ${path} answered HTTP ${res.status} with a body that is not JSON (${JSON.stringify(text.slice(0, 80))}). Check that nothing between the harness and the engine rewrites responses.`,
       );
     }
-    if (!res.ok) throw new Error(`agentos ${init.method} ${path} -> HTTP ${res.status}: ${data?.error ?? res.statusText}`);
+    if (!res.ok) {
+      const err = new Error(`agentos ${init.method} ${path} -> HTTP ${res.status}: ${data?.error ?? res.statusText}`);
+      // 503: the engine is closed for a moment (a dev reload); 502/504: a proxy lost it.
+      throw [502, 503, 504].includes(res.status) ? retryable(err) : err;
+    }
     return data;
+  }
+
+  /**
+   * A tool call, retried with the same idempotency key when the engine can't be
+   * reached: the engine replays a call it already ran, so a retry never applies a change twice.
+   */
+  async function callTool(runId: string, tool: string, input: unknown, idempotencyKey: string): Promise<ToolResult> {
+    const body: HttpContract["POST /runs/:runId/tools/:tool"]["body"] = { input, idempotencyKey };
+    const path = `/runs/${encodeURIComponent(runId)}/tools/${encodeURIComponent(tool)}`;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await post<ToolResult>(path, body);
+      } catch (err) {
+        if (!isRetryable(err) || attempt >= TOOL_CALL_ATTEMPTS) throw err;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** (attempt - 1)));
+      }
+    }
   }
 
   return {
@@ -128,10 +161,8 @@ export function createClient(options: ClientOptions): AgentosClient {
       if (options.ask) body.ask = options.ask;
       return post<ContextPackage | null>("/runs/claim", body, signal);
     },
-    callTool: (runId, tool, input, idempotencyKey) => {
-      const body: HttpContract["POST /runs/:runId/tools/:tool"]["body"] = { input, idempotencyKey };
-      return post<ToolResult>(`/runs/${encodeURIComponent(runId)}/tools/${encodeURIComponent(tool)}`, body);
-    },
+    callTool,
+    heartbeat: (runId) => post(`/runs/${encodeURIComponent(runId)}/heartbeat`, {}),
     async requestApproval(runId, { timeoutMs = DEFAULT_APPROVAL_TIMEOUT_MS, signal, ...question }) {
       const body: HttpContract["POST /runs/:runId/approvals"]["body"] = { question: question.question };
       if (question.options) body.options = question.options;
@@ -171,6 +202,8 @@ export interface WorkLoopOptions {
   signal?: AbortSignal;
   /** Default: console.log with a `[harness]` prefix. */
   log?: (line: string) => void;
+  /** How often to renew the lease of the run being handled. Default 30 s; keep it well under the engine's `runTimeoutMs`. */
+  heartbeatMs?: number;
 }
 
 /**
@@ -202,6 +235,9 @@ export async function workLoop(client: AgentosClient, handler: RunHandler, optio
     }
     if (!pkg) continue;
     log(`claimed ${pkg.run.id} (${pkg.run.interaction})`);
+    const runId = pkg.run.id;
+    // Renew the lease while the model thinks between tool calls.
+    const beat = setInterval(() => void client.heartbeat(runId).catch((err) => log(`heartbeat for ${runId} failed: ${(err as Error).message}`)), options.heartbeatMs ?? 30_000);
     let end: RunEnd;
     try {
       end = (await handler(pkg, { signal, log })) ?? {
@@ -211,6 +247,8 @@ export async function workLoop(client: AgentosClient, handler: RunHandler, optio
     } catch (err) {
       log(`error in ${pkg.run.id}: ${(err as Error).message}`);
       end = { outcome: "failed", summary: signal.aborted ? STOPPED_SUMMARY : `Harness error: ${(err as Error).message}` };
+    } finally {
+      clearInterval(beat);
     }
     try {
       // Stopping: one try, the engine may already be gone.

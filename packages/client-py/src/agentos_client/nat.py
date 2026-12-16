@@ -28,6 +28,7 @@ builds a workflow in code for each run, on the toolkit's `tool_calling_agent`
 from __future__ import annotations
 
 import asyncio
+import itertools
 import os
 import threading
 from typing import Any, Literal, Optional, Union
@@ -42,6 +43,8 @@ _registered = False
 # Constraints shown to the model as they are in the engine's schema, but not checked here: the engine validates
 # every call and words the error (AGENTS.md rule 6).
 _SHOWN = ("pattern", "minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "format", "default")
+# The hidden field that carries the model's tool call id into each tool.
+CALL_ID = "agentos_tool_call_id"
 _JSON_TYPES: dict[str, Any] = {"string": str, "number": float, "integer": int, "boolean": bool, "null": type(None)}
 
 
@@ -116,10 +119,22 @@ def _register() -> None:
 
     @register_function(config_type=AgentosToolConfig)
     async def agentos_tool(config: AgentosToolConfig, _builder: Builder):  # type: ignore[no-untyped-def]
-        model = model_from_schema(f"{config.tool}_input", config.input_schema)
+        from typing import Annotated
+
+        from langchain_core.tools import InjectedToolCallId
+        from pydantic import create_model
+
+        # LangChain fills this field with the model's tool call id (the idempotency key) and hides it from the model.
+        model = create_model(
+            f"{config.tool}_call",
+            __base__=model_from_schema(f"{config.tool}_input", config.input_schema),
+            **{CALL_ID: (Annotated[Optional[str], InjectedToolCallId], None)},
+        )
 
         async def call(args):  # type: ignore[no-untyped-def]
-            return await asyncio.to_thread(_current["call"], config.tool, args.model_dump(exclude_none=True))
+            values = args.model_dump(exclude_none=True)
+            call_id = values.pop(CALL_ID, None)
+            return await asyncio.to_thread(_current["call"], config.tool, values, call_id)
 
         # The toolkit reads the input type from the signature (this module's annotations are strings).
         call.__annotations__ = {"args": model, "return": str}
@@ -144,11 +159,13 @@ def run_with_nat(
     """Runs one claimed package on the NeMo Agent Toolkit. Returns how the run ended when the agent did not call finish."""
     stop = stop or threading.Event()
     run_id = pkg["run"]["id"]
-    state: dict[str, Any] = {"calls": 0, "finished": False, "ended": False, "asked": False}
+    state: dict[str, Any] = {"finished": False, "ended": False, "asked": False}
 
-    def call(name: str, args: dict) -> str:
-        state["calls"] += 1
-        result = client.call_tool(run_id, name, args, f"{name}#{state['calls']}")
+    counter = itertools.count(1)
+
+    def call(name: str, args: dict, call_id: Optional[str] = None) -> str:
+        # The model's tool call id; a counter (atomic: tools run in parallel threads) only if there is none.
+        result = client.call_tool(run_id, name, args, call_id or f"{name}#{next(counter)}")
         status = result.get("status")
         if status == "error" and result.get("code") == "run_ended":
             state["ended"] = True
@@ -158,6 +175,8 @@ def run_with_nat(
             state["asked"] = True
         if state["ended"]:
             state["cancel"]()
+        # Denied and error results go back as the engine's text alone: the toolkit's functions return strings and
+        # the OpenAI Chat API has no error flag on a tool message, so there is nowhere to flag them.
         return result.get("text", "")
 
     _keep_proxy()

@@ -36,8 +36,18 @@ __all__ = [
 ENGINE_HEADER = "x-agentos"
 # Default time a harness waits for a human's answer before ending the run `needs_input`.
 DEFAULT_APPROVAL_TIMEOUT_S = 10 * 60
+# How often work_loop renews the lease of the run it is handling; keep it well under the engine's runTimeoutMs.
+HEARTBEAT_S = 30.0
 # Summary of a run the harness had to stop, e.g. on SIGTERM.
 STOPPED_SUMMARY = "Harness stopped before the run finished."
+
+# Tries per tool call while the engine can't be reached (0.5, 1, 2 s apart).
+TOOL_CALL_ATTEMPTS = 4
+
+
+class EngineUnavailable(RuntimeError):
+    """The engine answered 502, 503 or 504: closed for a moment, worth retrying."""
+
 
 Outcome = Literal["done", "needs_input", "failed"]
 Log = Callable[[str], None]
@@ -95,7 +105,9 @@ class Client:
             raise RuntimeError(f"agentos {method} {path} answered HTTP {status} with a body that is not JSON. Check that nothing between the harness and the engine rewrites responses.") from err
         if status >= 400:
             message = parsed.get("error") if isinstance(parsed, dict) else None
-            raise RuntimeError(f"agentos {method} {path} -> HTTP {status}: {message or 'error'}")
+            # 503: the engine is closed for a moment (a dev reload); 502/504: a proxy lost it.
+            error = EngineUnavailable if status in (502, 503, 504) else RuntimeError
+            raise error(f"agentos {method} {path} -> HTTP {status}: {message or 'error'}")
         return parsed
 
     # --- the harness routes ----------------------------------------------
@@ -109,8 +121,25 @@ class Client:
         return self._request("POST", "/runs/claim", body)
 
     def call_tool(self, run_id: str, tool: str, input: Any, idempotency_key: str) -> dict:
-        """Calls a tool through the engine, which applies policy. Returns the ToolResult; its `text` is what the model sees."""
-        return self._request("POST", f"/runs/{_q(run_id)}/tools/{_q(tool)}", {"input": input, "idempotencyKey": idempotency_key})
+        """Calls a tool through the engine, which applies policy. Returns the ToolResult; its `text` is what the model sees.
+
+        `idempotency_key` is unique to this call within the run (the model's tool call id). While the engine can't be
+        reached, retries with the same key (about 3.5 s): the engine replays a call it already ran, so a retry never
+        applies a change twice.
+        """
+        body = {"input": input, "idempotencyKey": idempotency_key}
+        for attempt in range(1, TOOL_CALL_ATTEMPTS + 1):
+            try:
+                return self._request("POST", f"/runs/{_q(run_id)}/tools/{_q(tool)}", body)
+            except (ConnectionError, EngineUnavailable):
+                if attempt == TOOL_CALL_ATTEMPTS:
+                    raise
+                time.sleep(0.5 * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
+
+    def heartbeat(self, run_id: str) -> dict:
+        """Renews the run's lease while the model works; work_loop sends it every 30 s. Returns {"status", "active"}."""
+        return self._request("POST", f"/runs/{_q(run_id)}/heartbeat", {})
 
     def request_approval(
         self,
@@ -119,15 +148,20 @@ class Client:
         options: Optional[list[str]] = None,
         timeout_s: float = DEFAULT_APPROVAL_TIMEOUT_S,
         stop: Optional[threading.Event] = None,
+        target: Optional[str] = None,
     ) -> dict:
         """For the harness's own "ask the user" tool: asks, then waits for the answer.
 
+        `options` (at least 2) become buttons; without them the user answers in free
+        text. `target` is where the UI shows the question; the run's artifact if omitted.
         Returns {"answer": {...}} or {"timed_out": True}. After a timeout, end the
         run needs_input: a later answer starts a continuation run.
         """
         body: dict[str, Any] = {"question": question}
-        if options and len(options) >= 2:
+        if options is not None:
             body["options"] = options
+        if target is not None:
+            body["target"] = target
         approval = self._request("POST", f"/runs/{_q(run_id)}/approvals", body)
         deadline = time.monotonic() + timeout_s
         while True:
@@ -164,7 +198,13 @@ def end_run(client: Client, run_id: str, end: RunEnd, log: Log = _default_log, a
 Handler = Callable[[dict, threading.Event], Optional[RunEnd]]
 
 
-def work_loop(client: Client, handler: Handler, stop: Optional[threading.Event] = None, log: Log = _default_log) -> None:
+def work_loop(
+    client: Client,
+    handler: Handler,
+    stop: Optional[threading.Event] = None,
+    log: Log = _default_log,
+    heartbeat_s: float = HEARTBEAT_S,
+) -> None:
     """Claims runs and hands each to `handler` until `stop` is set.
 
     Always ends the run: with the RunEnd the handler returned, `failed` when it
@@ -189,6 +229,17 @@ def work_loop(client: Client, handler: Handler, stop: Optional[threading.Event] 
             continue
         run_id = pkg["run"]["id"]
         log(f"claimed {run_id} ({pkg['run']['interaction']})")
+        # Renew the lease while the model thinks between tool calls.
+        handled = threading.Event()
+
+        def beat(run_id: str = run_id, handled: threading.Event = handled) -> None:
+            while not handled.wait(heartbeat_s):
+                try:
+                    client.heartbeat(run_id)
+                except Exception as err:  # noqa: BLE001 - the next beat or tool call tries again
+                    log(f"heartbeat for {run_id} failed: {err}")
+
+        threading.Thread(target=beat, daemon=True).start()
         try:
             end = handler(pkg, stop) or RunEnd(
                 "failed",
@@ -197,6 +248,8 @@ def work_loop(client: Client, handler: Handler, stop: Optional[threading.Event] 
         except Exception as err:  # noqa: BLE001 - any harness error ends the run failed
             log(f"error in {run_id}: {err}")
             end = RunEnd("failed", STOPPED_SUMMARY if stop.is_set() else f"Harness error: {err}")
+        finally:
+            handled.set()
         try:
             end_run(client, run_id, end, log, 1 if stop.is_set() else 5)
             log(f"finished {run_id}")

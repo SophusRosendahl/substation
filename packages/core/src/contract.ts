@@ -268,6 +268,8 @@ export interface ApprovalRequest {
   source: "harness" | "tool";
   status: ApprovalStatus;
   answer?: ApprovalAnswer;
+  /** The run that received the answer: the asking run (its harness was waiting) or the continuation run. */
+  consumedBy?: string;
   createdAt: string;
   expiresAt?: string;
 }
@@ -466,6 +468,15 @@ export interface HttpContract {
   "POST /runs/:runId/approvals": {
     body: { question: string; options?: string[]; target?: ArtifactRef; expiresAt?: string };
     response: ApprovalRequest;
+  };
+  /**
+   * [harness] The harness is still working on the run: renews its lease. Send it
+   * every 30 s or so while the model thinks (the work loops in both clients do).
+   * The response says whether the run is still active; stop working on it if not.
+   */
+  "POST /runs/:runId/heartbeat": {
+    body: Record<string, never>;
+    response: { status: RunStatus; active: boolean };
   };
   /**
    * [harness] Long-poll for the answer: returns when answered or expired, or

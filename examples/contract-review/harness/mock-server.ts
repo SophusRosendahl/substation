@@ -10,7 +10,7 @@
  *   NeMo Agent Toolkit with the engine's `request_approval`.
  * The server maps both back to agentos names for the script.
  */
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mockDelayMs } from "./mock.js";
 import { scriptedStep, type ToolCall, type ToolOutcome } from "./script.js";
@@ -150,9 +150,19 @@ function sendChat(res: import("node:http").ServerResponse, request: ChatRequest,
 /** Starts the server on a free local port; returns its base URL (ANTHROPIC_BASE_URL; add /v1 for an OpenAI base URL). */
 export async function startMockServer(): Promise<{ url: string; server: Server }> {
   const delayMs = mockDelayMs();
-  const server = createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
+  const server = createServer((req, res) => {
+    handle(req, res).catch((err: unknown) => {
+      // A request the mock can't read (bad JSON, an unexpected shape) gets an API error, not a dead socket.
+      const message = `The mocked model could not answer this request: ${err instanceof Error ? err.message : String(err)}`;
+      if (res.headersSent) res.end();
+      else res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } }));
+    });
+  });
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Decode once, after the last chunk: a character such as "§" can be split across chunks.
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = Buffer.concat(chunks).toString("utf8");
     if (req.method === "POST" && req.url?.startsWith("/v1/chat/completions")) {
       const request = JSON.parse(body || "{}") as ChatRequest;
       const step = chatStep(request);
@@ -193,7 +203,7 @@ export async function startMockServer(): Promise<{ url: string; server: Server }
     send("message_delta", { delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 10 } });
     send("message_stop", {});
     res.end();
-  });
+  }
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
 }

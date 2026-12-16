@@ -15,7 +15,8 @@ const oneLine = (text: string) => text.replace(/[\r\n\t]+/g, " ").trim();
 /** Text written by people or by an earlier run, as a block quote: no line of it can pass for a heading or an instruction. */
 const quote = (text: string) =>
   text
-    .split(/\r?\n/)
+    // Every line break a model might honour, so no line escapes the quote.
+    .split(/\r\n|[\r\n\u0085\u2028\u2029]/)
     .map((line) => `> ${line}`)
     .join("\n");
 

@@ -180,3 +180,32 @@ test("SSE rejects a bad after, a bad target and a missing target before the stre
   await error(await fetch(`${base}/agentos/events/stream?target=nope`), 400, /artifact reference "type:id"/);
   await error(await fetch(`${base}/agentos/events/stream`), 400, /Add \?target=/);
 });
+
+test("mounted after a JSON body parser (express.json()): the parsed body is used; a body read and dropped says so", async (t) => {
+  const engine = createEngine({
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [] })],
+    storage: sqliteStorage(":memory:"),
+  });
+  const handler = createHandler(engine);
+  const server = createServer(async (req, res) => {
+    // What express.json() does: read the stream, put the result on req.body.
+    let raw = "";
+    for await (const c of req) raw += c;
+    if (req.headers["x-drop"]) return handler(req, res);
+    (req as typeof req & { body?: unknown }).body = JSON.parse(raw || "{}");
+    return handler(req, res);
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    engine.close();
+  });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/agentos`;
+  const body = JSON.stringify({ artifact: "comment:c1", change: "created", actor: human });
+  const ok = await fetch(`${base}/events`, { method: "POST", headers: { "content-type": "application/json" }, body });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  const dropped = await fetch(`${base}/events`, { method: "POST", headers: { "content-type": "application/json", "x-drop": "1" }, body });
+  assert.equal(dropped.status, 500);
+  assert.match((await dropped.json()).error, /already read by another middleware.*Mount createHandler before your body parser/);
+});

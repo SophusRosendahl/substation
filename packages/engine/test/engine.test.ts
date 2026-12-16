@@ -94,3 +94,29 @@ test("agent events never trigger runs; claim long-polls", async () => {
   const pkg = await pending;
   assert.ok(pkg, "claim woke up on record");
 });
+
+test("record refuses an actor kind it does not know", async () => {
+  const { engine } = setup();
+  try {
+    await assert.rejects(engine.record({ artifact: "comment:x", change: "created", actor: { kind: "user" as "human", id: "u1" } }), /actor\.kind must be "human", "agent" or "system"/);
+  } finally {
+    await engine.close();
+  }
+});
+
+test("an idempotency key replays the same call, and refuses a different call under it", async () => {
+  const { engine } = setup();
+  await engine.record({ artifact: "comment:c1", change: "created", actor: human, meta: { mentionsAgent: true } });
+  const pkg = (await engine.claim({ harness: "t" }))!;
+  const input = { find: "2x fees", replace: "12 months' fees", rationale: "playbook" };
+  const first = await engine.callTool(pkg.run.id, "propose_edit", { input, idempotencyKey: "call_1" });
+  assert.equal(first.status, "proposed");
+  // Same call, keys in another order: a retry. Same result, no second proposal.
+  const retry = await engine.callTool(pkg.run.id, "propose_edit", { input: { rationale: "playbook", replace: "12 months' fees", find: "2x fees" }, idempotencyKey: "call_1" });
+  assert.deepEqual(retry, first);
+  assert.equal((await engine.proposals("doc:d1")).length, 1);
+  const other = await engine.callTool(pkg.run.id, "propose_edit", { input: { ...input, replace: "3x fees" }, idempotencyKey: "call_1" });
+  assert.equal(other.status, "error");
+  assert.match(other.text, /already used in this run for a different call .*tool call id/);
+  engine.close();
+});

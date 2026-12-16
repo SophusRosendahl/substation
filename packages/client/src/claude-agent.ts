@@ -65,17 +65,24 @@ interface ClaudeRunState {
   ended: boolean;
   /** A question is pending: nobody answered in time. */
   asked: boolean;
+  /** Calls without a tool-use id so far; numbers their idempotency keys. */
   calls: number;
 }
 
-/** JSON Schema from the engine -> the zod shape the SDK's MCP server takes. The engine validates the input again. */
-function zodShape(schema: unknown): z.ZodRawShape {
-  try {
-    const type = z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0]);
-    return type instanceof z.ZodObject ? (type.shape as z.ZodRawShape) : {};
-  } catch {
-    return {};
-  }
+/** The model's id for this tool call, which Claude Code passes to SDK MCP tools: the idempotency key. */
+function toolUseId(extra: unknown): string | undefined {
+  const id = (extra as { _meta?: Record<string, unknown> } | undefined)?._meta?.["claudecode/toolUseId"];
+  return typeof id === "string" && id ? id : undefined;
+}
+
+/**
+ * The engine's JSON Schema, as the zod schema the SDK's MCP server takes. The
+ * model sees the schema as it is; the server accepts any object, so the engine
+ * validates the input and words the error (a stricter zod schema here would
+ * answer with the SDK's wording, and drop keys it does not know).
+ */
+function inputSchema(schema: object): z.ZodRawShape {
+  return z.looseObject({}).meta(schema as Record<string, unknown>) as unknown as z.ZodRawShape;
 }
 
 /**
@@ -102,9 +109,9 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
     tools: specs.map((spec) => ({
       name: spec.name,
       description: spec.description,
-      inputSchema: zodShape(spec.inputSchema),
-      handler: async (args: Record<string, unknown>) => {
-        const result = await client.callTool(pkg.run.id, spec.name, args, `${spec.name}#${++state.calls}`);
+      inputSchema: inputSchema(spec.inputSchema),
+      handler: async (args: Record<string, unknown>, extra: unknown) => {
+        const result = await client.callTool(pkg.run.id, spec.name, args, toolUseId(extra) ?? `${spec.name}#${++state.calls}`);
         if (result.status === "error" && result.code === "run_ended") state.ended = true;
         if (spec.name === "finish" && result.status === "executed") state.finished = true;
         // The run is over: stop the agent once this result is delivered. (Pi's
