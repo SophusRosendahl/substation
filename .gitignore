@@ -8,3 +8,5 @@ dist
 dist-types
 data
 evals/agent-dx/results
+.venv
+__pycache__

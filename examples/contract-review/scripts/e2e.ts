@@ -154,7 +154,8 @@ async function scenarios() {
     });
     // Pi ends the run to wait (needs_input; the answer starts a continuation run).
     // The Claude Agent SDK waits inside the run (AskUserQuestion), which carries on.
-    const waitsInRun = process.env.AGENTOS_HARNESS === "claude-agent";
+    // Harnesses with their own ask tool (Claude Agent SDK, Hermes) wait for the answer in the run; Pi ends it needs_input.
+    const waitsInRun = process.env.AGENTOS_HARNESS === "claude-agent" || process.env.AGENTOS_HARNESS === "hermes";
     await until(waitsInRun ? "the run to wait for the answer" : "the first run to end needs_input", async () => {
       const [run] = await runsAbout(ask.id);
       return run?.status === (waitsInRun ? "awaiting_approval" : "needs_input") ? run : undefined;

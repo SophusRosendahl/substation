@@ -1,11 +1,13 @@
 /**
- * The mocked model as an HTTP server speaking the Anthropic Messages API, for
- * harnesses that call a model over HTTP (the Claude Agent SDK). Serves the
- * scenarios in `script.ts`, as `mock.ts` does for Pi. Only what a harness
- * needs: POST /v1/messages (streamed or not) and /v1/messages/count_tokens.
- *
- * Tool names: the Claude Agent SDK shows agentos tools as `mcp__agentos__<name>`
- * and asks the user with its own AskUserQuestion, so the server maps both ways.
+ * The mocked model as an HTTP server, for harnesses that call a model over
+ * HTTP. Serves the scenarios in `script.ts`, as `mock.ts` does for Pi, in two
+ * dialects:
+ * - the Anthropic Messages API (the Claude Agent SDK): POST /v1/messages
+ *   (streamed or not) and /v1/messages/count_tokens. The SDK shows agentos
+ *   tools as `mcp__agentos__<name>` and asks with AskUserQuestion;
+ * - the OpenAI Chat Completions API (Hermes): POST /v1/chat/completions
+ *   (streamed or not). Tools keep their names; Hermes asks with `clarify`.
+ * The server maps both back to agentos names for the script.
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -66,14 +68,99 @@ function step(req: MessagesRequest): Block[] {
   return calls.map((c, i) => toToolUse(c, `toolu_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`));
 }
 
-/** Starts the server on a free local port; returns its base URL (for ANTHROPIC_BASE_URL). */
+// --- OpenAI Chat Completions (Hermes) ----------------------------------------
+
+const CLARIFY = "clarify";
+interface ChatRequest {
+  model: string;
+  stream?: boolean;
+  tools?: { function: { name: string } }[];
+  messages: { role: string; content?: unknown; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string }[];
+}
+interface ChatToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
+/** A tool result's text, and whether the harness flagged it as an error (Hermes: `{"error": "..."}`). */
+function chatResult(content: unknown): { text: string; isError: boolean } {
+  const text = textOf(content);
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; user_response?: unknown };
+    if (parsed && typeof parsed.error === "string") return { text: parsed.error, isError: true };
+    // clarify's result: {"question", "choices_offered", "user_response"}; the answer is user_response.
+    if (parsed && typeof parsed.user_response === "string") return { text: parsed.user_response, isError: false };
+  } catch {
+    // Plain text.
+  }
+  return { text, isError: false };
+}
+
+/** The script's view of a Chat Completions request: the tool calls to make, or a text reply. */
+function chatStep(req: ChatRequest): { text?: string; calls: ChatToolCall[] } {
+  const tools = (req.tools ?? []).map((t) => t.function.name);
+  // Requests without the agentos tools (e.g. a harness's own housekeeping) get plain text.
+  if (!tools.includes("finish")) return { text: "OK", calls: [] };
+  const names = new Map<string, string>();
+  const results: ToolOutcome[] = [];
+  for (const m of req.messages) {
+    for (const c of m.tool_calls ?? []) names.set(c.id, c.function.name === CLARIFY ? "request_approval" : c.function.name);
+    if (m.role === "tool") results.push({ name: names.get(String(m.tool_call_id)) ?? "unknown", ...chatResult(m.content) });
+  }
+  const last = results.at(-1);
+  if (last?.name === "finish" && !last.isError) return { text: "Done.", calls: [] };
+  const systemPrompt = req.messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n");
+  const turn = req.messages.filter((m) => m.role === "assistant").length;
+  const calls = scriptedStep({ systemPrompt, tools: tools.map((t) => (t === CLARIFY ? "request_approval" : t)), turn, results });
+  return {
+    calls: calls.map((c, i) => ({
+      id: `call_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`,
+      type: "function",
+      function:
+        c.name === "request_approval"
+          ? { name: CLARIFY, arguments: JSON.stringify({ question: c.args.question, choices: c.args.options }) }
+          : { name: c.name, arguments: JSON.stringify(c.args) },
+    })),
+  };
+}
+
+function sendChat(res: import("node:http").ServerResponse, request: ChatRequest, step: { text?: string; calls: ChatToolCall[] }) {
+  const id = `chatcmpl_mock_${Date.now()}`;
+  const finish = step.calls.length ? "tool_calls" : "stop";
+  const usage = { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 };
+  const message = { role: "assistant", content: step.text ?? null, ...(step.calls.length ? { tool_calls: step.calls } : {}) };
+  if (!request.stream) {
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({ id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: request.model, choices: [{ index: 0, message, finish_reason: finish }], usage }),
+    );
+    return;
+  }
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  const chunk = (delta: object, finishReason: string | null, extra: object = {}) =>
+    res.write(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: request.model, choices: [{ index: 0, delta, finish_reason: finishReason }], ...extra })}\n\n`);
+  chunk({ role: "assistant", content: step.text ?? "" }, null);
+  step.calls.forEach((c, index) => chunk({ tool_calls: [{ index, id: c.id, type: "function", function: c.function }] }, null));
+  chunk({}, finish, { usage });
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
+/** Starts the server on a free local port; returns its base URL (ANTHROPIC_BASE_URL; add /v1 for an OpenAI base URL). */
 export async function startMockServer(): Promise<{ url: string; server: Server }> {
   const delayMs = mockDelayMs();
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
+    if (req.method === "POST" && req.url?.startsWith("/v1/chat/completions")) {
+      const request = JSON.parse(body || "{}") as ChatRequest;
+      const step = chatStep(request);
+      if (delayMs > 0 && step.calls.length) await new Promise((r) => setTimeout(r, delayMs));
+      sendChat(res, request, step);
+      return;
+    }
     if (req.method !== "POST" || !req.url?.startsWith("/v1/messages")) {
-      res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: `The mocked model serves POST /v1/messages only, not ${req.method} ${req.url}.` } }));
+      res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: `The mocked model serves POST /v1/messages and /v1/chat/completions only, not ${req.method} ${req.url}.` } }));
       return;
     }
     const request = JSON.parse(body || "{}") as MessagesRequest;

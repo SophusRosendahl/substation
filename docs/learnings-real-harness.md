@@ -49,8 +49,8 @@ of each section.
    the adapters under test.
 
 5. **What an adapter owns.** Comparing Pi with a second harness, the shared
-   parts are already in `@agentos/client` (`systemPrompt`, `describeResult`,
-   `workLoop`, `endRun`). Each adapter still has to: convert `ToolSpec`s to the
+   parts are already in `@agentos/client` (then `systemPrompt` and
+   `describeResult`, since moved into the engine, see 13; `workLoop`, `endRun`). Each adapter still has to: convert `ToolSpec`s to the
    harness's tool format, map the harness's "ask the user" hook to
    `requestApproval` (or expose the `request_approval` tool), turn an unknown
    tool name into an engine call, cap turns, and decide how to end a run the
@@ -84,8 +84,8 @@ Built `runWithClaudeAgent` (`packages/client/src/claude-agent.ts`) next to
    prompt mapping request_approval to AskUserQuestion. That works, but it is a
    translation layer in each adapter.
    *Suggests:* write instructions in terms of intents the adapter can map
-   ("ask the user", "end the run"), or let `systemPrompt()` take a small
-   per-harness vocabulary, rather than hard-coding built-in tool names in
+   ("ask the user", "end the run"), or let the prompt take a small
+   per-harness vocabulary (done: the `ask` slot, see 14), rather than hard-coding built-in tool names in
    app instructions.
 
 8. **Stopping after `finish` is the adapter's job, and it differs.** Pi's tools
@@ -155,3 +155,67 @@ The last three bullets are identical in both adapters today and could move into
 `@agentos/client`, with one conformance test suite that every adapter runs
 against the scripted model server. What stays per adapter is tool conversion
 and the ask mapping.
+
+## The contract, and a third harness: Hermes (Python)
+
+The owner asked for Hermes from the start, to get used to Python, and for a
+clear contract on tools, prompt and input queueing. The contract is
+`docs/BRIEF-agent-interface.md`. What building it, and Hermes on it, showed:
+
+13. **The adapters had each been wording the prompt.** Pi and Claude each
+    carried their own copy of the policy note, the result wording and the
+    system prompt. They had already drifted. Now the engine compiles the
+    prompt (`ContextPackage.prompt`), the tool descriptions with policy notes,
+    and `ToolResult.text`; adapters pass them on. A side effect: the prompt is
+    stored in the run's detail, so the timeline and replay show exactly what
+    the model read.
+
+14. **"Ask the user" is a slot, not a tool name.** The harness names its own
+    ask tool at claim (`ask: "AskUserQuestion"`, `ask: "clarify"`); the engine
+    then leaves out `request_approval` and words the prompt for that tool. This
+    replaced the per-adapter aliasing from 7.
+
+15. **The Python port was small because of 13.** With the prompt and result
+    text in the engine, the Python client is HTTP plus `work_loop`, and the
+    Hermes adapter is tool registration, the clarify mapping and the end rules.
+    The end rules (`needs_input` after a question, `failed` on stop or error,
+    `done` with the last text) are now copied in three adapters: the shared
+    `HarnessAdapter` contract is overdue.
+
+16. **Hermes adds its own system prompt, and some of it can't be turned off.**
+    Run as is, Hermes put about 7,000 characters before ours: an identity, coding
+    guidance, and a snapshot of its working directory, including the git
+    branch and recent commits of whatever repo the worker ran in. That is a
+    leak of the host's data into every prompt. `isolate()` gives Hermes an
+    empty home (its own SOUL.md and config) and an empty working directory;
+    that brings it to about 1,800 characters. What stays: a pointer to its
+    skills, host details (OS, home and working directory, the Python
+    toolchain) and a note on "mid-turn user steering".
+    *Suggests:* the contract says a harness may prepend text it can't drop;
+    adapters must say what that text is, and isolate the harness from the
+    host's files.
+
+17. **Hermes trusts a marker in tool results.** That steering note tells the
+    model to treat "[OUT-OF-BAND USER MESSAGE …]" in a tool result as a message
+    from the user. Tool results carry user content (a comment, a contract
+    clause), so anyone who can write a comment could speak as the user. The
+    adapter defuses the marker in every result and in the prompt.
+    *Suggests:* adapters check what their harness treats as privileged text,
+    and the engine's result text never contains it.
+
+18. **Each harness has its own answer shape.** Hermes returns the clarify
+    answer as JSON with the question, the choices and `user_response`; the
+    mocked model must read `user_response`, not the first choice it finds.
+    The shared mock server now speaks OpenAI Chat Completions as well as the
+    Anthropic Messages API, so the same scenarios run on all three harnesses.
+
+19. **Queueing changed what tests may assume.** Runs about the same thing now
+    go one at a time, so a test that leaves a run open blocks the next one on
+    the same ticket or thread. The tests now finish each run before starting
+    another, which is also what a real worker does.
+
+The abstraction above is partly built: the prompt, the tool descriptions and
+the result text are in the engine, and the mock server is the shared
+conformance harness in two wire formats. Still to do: one `HarnessAdapter`
+contract with the end rules shared, and a conformance suite every adapter
+runs, in TypeScript and Python.

@@ -5,13 +5,16 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
       - run: npm ci
       - run: npm run check
       - run: npm test
@@ -23,3 +26,10 @@ jobs:
       - run: npm run e2e
         env:
           AGENTOS_HARNESS: claude-agent
+      # The Python client and the Hermes adapter, against a fake model.
+      - run: uv run --extra hermes python -m unittest discover -s tests
+        working-directory: packages/client-py
+      # The same scenarios on Hermes (Python), with the mocked model served over the OpenAI Chat Completions API.
+      - run: npm run e2e
+        env:
+          AGENTOS_HARNESS: hermes

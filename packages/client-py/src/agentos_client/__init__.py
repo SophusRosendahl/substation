@@ -1,0 +1,204 @@
+"""Python client for agentos harnesses.
+
+Speaks only the HTTP contract (packages/core/src/contract.ts), like the
+TypeScript client: claim work, call tools through the engine (which applies
+policy), ask the user, and a work loop that always ends the run. Standard
+library only.
+
+    client = Client(harness="hermes", ask="clarify")
+    work_loop(client, lambda pkg, stop: run_with_hermes(pkg, client, ...), stop=stop_event)
+
+The context package carries the prompt the engine compiled (`pkg["prompt"]`):
+use `system` as the system prompt and `user` as the first user message. Each
+tool result carries `text`, what the model sees.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Any, Callable, Literal, Optional
+
+__all__ = [
+    "Client",
+    "RunEnd",
+    "work_loop",
+    "end_run",
+    "STOPPED_SUMMARY",
+    "DEFAULT_APPROVAL_TIMEOUT_S",
+]
+
+ENGINE_HEADER = "x-agentos"
+# Default time a harness waits for a human's answer before ending the run `needs_input`.
+DEFAULT_APPROVAL_TIMEOUT_S = 10 * 60
+# Summary of a run the harness had to stop, e.g. on SIGTERM.
+STOPPED_SUMMARY = "Harness stopped before the run finished."
+
+Outcome = Literal["done", "needs_input", "failed"]
+Log = Callable[[str], None]
+
+
+@dataclass
+class RunEnd:
+    """How a harness ends a run when the agent did not call finish."""
+
+    outcome: Outcome
+    summary: str
+
+
+def _default_log(line: str) -> None:
+    print(f"[harness] {line}", flush=True)
+
+
+class Client:
+    """Talks to one agentos engine.
+
+    url: engine URL including the mount path, e.g. http://localhost:5173/agentos.
+    Default: $AGENTOS_URL. harness: a name recorded on claimed runs.
+    ask: the harness's own "ask the user" tool (Hermes: "clarify"), if it has
+    one: the engine then leaves request_approval out and tells the agent to ask
+    with it, and the adapter maps it to request_approval().
+    """
+
+    def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None):
+        url = (url or os.environ.get("AGENTOS_URL") or "").rstrip("/")
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise ValueError(f'{url and f"{url!r} is not an engine URL" or "No engine URL"}. Pass url= or set AGENTOS_URL, e.g. http://localhost:5173/agentos.')
+        self.url = url
+        self.harness = harness
+        self.interactions = interactions
+        self.ask = ask
+
+    # --- HTTP -------------------------------------------------------------
+    def _request(self, method: str, path: str, body: Any = None, timeout: float = 90) -> Any:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(f"{self.url}{path}", data=data, method=method, headers={"content-type": "application/json"} if data else {})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as res:
+                status, headers, raw = res.status, res.headers, res.read()
+        except urllib.error.HTTPError as err:
+            status, headers, raw = err.code, err.headers, err.read()
+        except urllib.error.URLError as err:
+            raise ConnectionError(
+                f"Cannot reach the agentos engine at {self.url} ({err.reason}). Is the app server running, and does AGENTOS_URL include the mount path, e.g. http://localhost:5173/agentos?"
+            ) from err
+        if ENGINE_HEADER not in headers:
+            raise RuntimeError(f"{self.url}{path} answered HTTP {status} but is not an agentos engine. AGENTOS_URL must include the mount path (e.g. /agentos).")
+        try:
+            parsed = json.loads(raw or b"null")
+        except json.JSONDecodeError as err:
+            raise RuntimeError(f"agentos {method} {path} answered HTTP {status} with a body that is not JSON. Check that nothing between the harness and the engine rewrites responses.") from err
+        if status >= 400:
+            message = parsed.get("error") if isinstance(parsed, dict) else None
+            raise RuntimeError(f"agentos {method} {path} -> HTTP {status}: {message or 'error'}")
+        return parsed
+
+    # --- the harness routes ----------------------------------------------
+    def claim(self) -> Optional[dict]:
+        """Long-polls for a run (about 20 s). Returns the context package, or None: call again."""
+        body: dict[str, Any] = {"harness": self.harness}
+        if self.interactions:
+            body["interactions"] = self.interactions
+        if self.ask:
+            body["ask"] = self.ask
+        return self._request("POST", "/runs/claim", body)
+
+    def call_tool(self, run_id: str, tool: str, input: Any, idempotency_key: str) -> dict:
+        """Calls a tool through the engine, which applies policy. Returns the ToolResult; its `text` is what the model sees."""
+        return self._request("POST", f"/runs/{_q(run_id)}/tools/{_q(tool)}", {"input": input, "idempotencyKey": idempotency_key})
+
+    def request_approval(
+        self,
+        run_id: str,
+        question: str,
+        options: Optional[list[str]] = None,
+        timeout_s: float = DEFAULT_APPROVAL_TIMEOUT_S,
+        stop: Optional[threading.Event] = None,
+    ) -> dict:
+        """For the harness's own "ask the user" tool: asks, then waits for the answer.
+
+        Returns {"answer": {...}} or {"timed_out": True}. After a timeout, end the
+        run needs_input: a later answer starts a continuation run.
+        """
+        body: dict[str, Any] = {"question": question}
+        if options and len(options) >= 2:
+            body["options"] = options
+        approval = self._request("POST", f"/runs/{_q(run_id)}/approvals", body)
+        deadline = time.monotonic() + timeout_s
+        while True:
+            if approval.get("status") == "answered" and approval.get("answer"):
+                return {"answer": approval["answer"], "approval": approval}
+            remaining = deadline - time.monotonic()
+            if approval.get("status") == "expired" or remaining <= 0 or (stop is not None and stop.is_set()):
+                return {"timed_out": True, "approval": approval}
+            wait_ms = int(min(remaining, 30) * 1000)
+            approval = self._request("GET", f"/approvals/{_q(approval['id'])}?wait={wait_ms}")
+
+
+def _q(part: str) -> str:
+    return urllib.request.quote(part, safe="")
+
+
+def end_run(client: Client, run_id: str, end: RunEnd, log: Log = _default_log, attempts: int = 5) -> None:
+    """Calls finish with a fixed key, so retries are safe. A run that already ended is left as it is."""
+    for attempt in range(1, attempts + 1):
+        try:
+            result = client.call_tool(run_id, "finish", {"outcome": end.outcome, "summary": end.summary}, f"{run_id}:harness-finish")
+            if result.get("status") == "executed" or (result.get("status") == "error" and result.get("code") == "run_ended"):
+                return
+            problem = result.get("text") or result.get("status")
+        except Exception as err:  # noqa: BLE001 - retried, then reported
+            problem = str(err)
+        if attempt == attempts:
+            raise RuntimeError(f"Could not end run {run_id}: {problem}")
+        delay = 0.5 * 2 ** (attempt - 1)
+        log(f"could not end run {run_id} ({problem}); retrying in {delay} s")
+        time.sleep(delay)
+
+
+Handler = Callable[[dict, threading.Event], Optional[RunEnd]]
+
+
+def work_loop(client: Client, handler: Handler, stop: Optional[threading.Event] = None, log: Log = _default_log) -> None:
+    """Claims runs and hands each to `handler` until `stop` is set.
+
+    Always ends the run: with the RunEnd the handler returned, `failed` when it
+    raised or the loop was stopped, and not at all when the run already ended
+    (the agent called finish, or the run was cancelled).
+    """
+    stop = stop or threading.Event()
+    failures = 0
+    while not stop.is_set():
+        try:
+            pkg = client.claim()
+            failures = 0
+        except Exception as err:  # noqa: BLE001 - the engine may be restarting
+            if stop.is_set():
+                break
+            delay = min(30, 2**failures)
+            failures += 1
+            log(f"error: {err} Retrying in {delay} s.")
+            stop.wait(delay)
+            continue
+        if not pkg:
+            continue
+        run_id = pkg["run"]["id"]
+        log(f"claimed {run_id} ({pkg['run']['interaction']})")
+        try:
+            end = handler(pkg, stop) or RunEnd(
+                "failed",
+                "The harness returned without ending the run. Return a RunEnd from the work loop handler, or have the agent call finish.",
+            )
+        except Exception as err:  # noqa: BLE001 - any harness error ends the run failed
+            log(f"error in {run_id}: {err}")
+            end = RunEnd("failed", STOPPED_SUMMARY if stop.is_set() else f"Harness error: {err}")
+        try:
+            end_run(client, run_id, end, log, 1 if stop.is_set() else 5)
+            log(f"finished {run_id}")
+        except Exception as err:  # noqa: BLE001
+            log(f"error: {err}")
