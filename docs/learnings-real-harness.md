@@ -304,3 +304,30 @@ scenarios passed on it on the first try. What it showed:
     the whole environment, keys included. It now gets an allowlist: path,
     locale, proxy and CA settings, uv's settings and `AGENTOS_URL`, and the
     harness's own four variables.
+
+## Mid-run input
+
+31. **Deliver at finish, not in the middle.** Each harness has a way to take a
+    message mid-run (Pi's follow-up queue, the Claude Agent SDK's streaming
+    input, Hermes's out-of-band messages in tool results), and they differ in
+    when the message lands.
+    The one moment every harness shares is the agent trying to stop. So the
+    engine refuses a `done` finish once, with the new input as the result's
+    text, and the agent carries on with everything it already knows. A model
+    that calls finish sees it as that call's result; a harness that ends the
+    run for its model passes the same text as the next user message, which
+    each of the three can do in the same conversation. Nothing interrupts
+    the agent, so no harness-specific steering is needed.
+32. **The context, not just the event.** An event line ("Sam created
+    comment:c_9") says nothing about what Sam wrote. The engine runs the
+    resolvers again with every input and sends the sections that changed,
+    which carries the new comment's text the same way the first prompt did.
+33. **One session object, four adapters.** Every adapter tracked the same three
+    facts (finished, ended, asked), numbered keys the same way and ended runs
+    with the same three-way rule. `runSession` / `RunSession` hold that once;
+    the adapters keep only what is specific to their harness, which is where
+    the mid-run loop went.
+34. **The NeMo Agent Toolkit stays on next-run.** Its `finish` is a
+    `return_direct` tool, so the loop ends on the call even when the engine
+    refuses it. It does not claim with `midRun`, and the follow-up starts the
+    next run, which the e2e checks.

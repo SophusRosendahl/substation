@@ -83,6 +83,25 @@ export function describeInput(e: LogEvent): string {
   return `- ${e.ts} · ${who} (${e.actor.kind}) · ${type} · ${e.artifact}${meta ? ` · ${meta}` : ""}`;
 }
 
+/**
+ * The text of a finish refused because new input arrived: the new events, and
+ * the context sections that changed since the run's prompt was compiled.
+ */
+export function compileNewInput(input: { inputs: LogEvent[]; sections: { resolver: ResolverDefinition; value: unknown }[]; unchanged?: (text: string) => boolean }): string {
+  const n = input.inputs.length;
+  const changed = input.sections
+    .map(({ resolver, value }) => ({ name: resolver.name, text: renderSection(resolver, value).text }))
+    .filter((s) => !input.unchanged?.(s.text));
+  return [
+    `Not finished: ${n > 1 ? `${n} new events` : "a new event"} arrived while you worked. Handle ${n > 1 ? "them" : "it"} in this run too, then call finish again.`,
+    "",
+    "## New input",
+    ...input.inputs.map(describeInput),
+    "",
+    ...(changed.length ? ["## Context, updated", ...changed.map((s) => `### ${s.name}\n${s.text}`)] : ["The context has not changed otherwise."]),
+  ].join("\n");
+}
+
 export function compilePrompt(input: PromptInput): CompiledPrompt {
   const name = oneLine(input.onBehalfOf.name ?? input.onBehalfOf.id);
   const cuts: PromptCut[] = [];

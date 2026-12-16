@@ -15,6 +15,7 @@ tool result carries `text`, what the model sees.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import threading
@@ -73,9 +74,13 @@ class Client:
     ask: the harness's own "ask the user" tool (Hermes: "clarify"), if it has
     one: the engine then leaves request_approval out and tells the agent to ask
     with it, and the adapter maps it to request_approval().
+    mid_run: the adapter can give the agent a new user message in the same run
+    (Hermes): new input of the run's group then reaches the running agent
+    instead of waiting for the next run. Set it only for an adapter that handles
+    RunSession.end() returning `next`.
     """
 
-    def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None):
+    def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None, mid_run: bool = False):
         url = (url or os.environ.get("AGENTOS_URL") or "").rstrip("/")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise ValueError(f'{url and f"{url!r} is not an engine URL" or "No engine URL"}. Pass url= or set AGENTOS_URL, e.g. http://localhost:5173/agentos.')
@@ -83,6 +88,7 @@ class Client:
         self.harness = harness
         self.interactions = interactions
         self.ask = ask
+        self.mid_run = mid_run
 
     # --- HTTP -------------------------------------------------------------
     def _request(self, method: str, path: str, body: Any = None, timeout: float = 90) -> Any:
@@ -118,6 +124,8 @@ class Client:
             body["interactions"] = self.interactions
         if self.ask:
             body["ask"] = self.ask
+        if self.mid_run:
+            body["midRun"] = True
         return self._request("POST", "/runs/claim", body)
 
     def call_tool(self, run_id: str, tool: str, input: Any, idempotency_key: str) -> dict:
@@ -178,13 +186,14 @@ def _q(part: str) -> str:
     return urllib.request.quote(part, safe="")
 
 
-def end_run(client: Client, run_id: str, end: RunEnd, log: Log = _default_log, attempts: int = 5) -> None:
-    """Calls finish with a fixed key, so retries are safe. A run that already ended is left as it is."""
+def end_run(client: Client, run_id: str, end: RunEnd, log: Log = _default_log, attempts: int = 5, key: Optional[str] = None) -> dict:
+    """Calls finish with a fixed key, so retries are safe, and returns its result: executed,
+    run_ended (the run already ended; left as it is) or new_input. Raises after `attempts` tries."""
     for attempt in range(1, attempts + 1):
         try:
-            result = client.call_tool(run_id, "finish", {"outcome": end.outcome, "summary": end.summary}, f"{run_id}:harness-finish")
-            if result.get("status") == "executed" or (result.get("status") == "error" and result.get("code") == "run_ended"):
-                return
+            result = client.call_tool(run_id, "finish", {"outcome": end.outcome, "summary": end.summary}, key or f"{run_id}:harness-finish")
+            if result.get("status") == "executed" or (result.get("status") == "error" and result.get("code") in ("run_ended", "new_input")):
+                return result
             problem = result.get("text") or result.get("status")
         except Exception as err:  # noqa: BLE001 - retried, then reported
             problem = str(err)
@@ -193,6 +202,76 @@ def end_run(client: Client, run_id: str, end: RunEnd, log: Log = _default_log, a
         delay = 0.5 * 2 ** (attempt - 1)
         log(f"could not end run {run_id} ({problem}); retrying in {delay} s")
         time.sleep(delay)
+    raise AssertionError("unreachable")
+
+
+class RunSession:
+    """One run, from the adapter's side: tool calls through the engine, what they
+    showed (finished, ended, asked), and how to end a run the agent left without
+    finish. The same for every adapter; only talking to the harness differs."""
+
+    def __init__(self, pkg: dict, client: Client, log: Log = _default_log):
+        self.run_id: str = pkg["run"]["id"]
+        self.client = client
+        self.log = log
+        self.finished = False
+        self.ended = False
+        self.asked = False
+        self._unnamed = itertools.count(1)
+        self._rounds = itertools.count(1)
+
+    @property
+    def over(self) -> bool:
+        """finished or ended: stop the agent."""
+        return self.finished or self.ended
+
+    def call(self, tool: str, input: Any, call_id: Optional[str] = None) -> dict:
+        """Calls a tool through the engine. `call_id` is the model's tool call id (the
+        idempotency key); without one, a per-tool counter stands in (thread-safe)."""
+        result = self.client.call_tool(self.run_id, tool, input, call_id or f"{tool}#{next(self._unnamed)}")
+        status = result.get("status")
+        if status == "error" and result.get("code") == "run_ended":
+            self.ended = True
+        if status == "executed" and tool == "finish":
+            self.finished = True
+        if status == "executed" and tool == "request_approval":
+            self.asked = True
+        return result
+
+    def mark_asked(self) -> None:
+        """A native ask hook timed out: the run ends needs_input; the answer starts a continuation run."""
+        self.asked = True
+
+    def end(self, text: str = "", problem: Optional[str] = None, attempts: int = 5) -> dict:
+        """Ends a run the agent stopped without finishing: needs_input if it asked, failed with
+        `problem`, else done with its last `text`. Returns {"next": text} when new input arrived
+        (give it to the agent as the next user message, then call end again), {"ended": True}, or
+        {"unreachable": RunEnd} when the engine could not be reached (return it from the handler)."""
+        if self.over:
+            return {"ended": True}
+        text = (text or "").strip()
+        if self.asked:
+            end = RunEnd("needs_input", "Waiting for an answer to the approval request." + (f" (Then: {problem})" if problem else ""))
+        elif problem:
+            end = RunEnd("failed", problem)
+        else:
+            end = RunEnd("done", _truncate(text, 200) if text else "Ended without calling finish.")
+        try:
+            result = end_run(self.client, self.run_id, end, self.log, attempts, f"{self.run_id}:harness-finish:{next(self._rounds)}")
+        except Exception as err:  # noqa: BLE001 - handed back to the work loop
+            self.log(str(err))
+            return {"unreachable": end}
+        if result.get("code") == "new_input":
+            return {"next": result.get("text", "")}
+        if result.get("code") == "run_ended":
+            self.ended = True
+        else:
+            self.finished = True
+        return {"ended": True}
+
+
+def _truncate(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 Handler = Callable[[dict, threading.Event], Optional[RunEnd]]
@@ -251,7 +330,12 @@ def work_loop(
         finally:
             handled.set()
         try:
-            end_run(client, run_id, end, log, 1 if stop.is_set() else 5)
+            result = end_run(client, run_id, end, log, 1 if stop.is_set() else 5)
+            if result.get("code") == "new_input":
+                # The agent is gone, so nobody can handle it: say so where people see the run.
+                log(f"new input for {run_id} arrived after its agent stopped")
+                summary = f"New input arrived after the agent had stopped, so it was not handled. Mention the agent again. ({end.summary})"
+                end_run(client, run_id, RunEnd("failed", summary[:500]), log, 1 if stop.is_set() else 5, f"{run_id}:harness-finish:late")
             log(f"finished {run_id}")
         except Exception as err:  # noqa: BLE001
             log(f"error: {err}")

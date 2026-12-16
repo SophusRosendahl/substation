@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   StaleError,
+  compileNewInput,
   compilePrompt,
   finishInput,
   formatZodError,
@@ -269,6 +270,11 @@ export function createEngine(options: EngineOptions): Engine {
       meta: { target: run.about, status: updated.status },
     });
     if (ENDED.has(updated.status)) await expireOpenApprovals(updated);
+    // Input the agent never saw goes to the next run of the group, as it would without mid-run input.
+    if (!ACTIVE.includes(updated.status) && updated.status !== "queued" && updated.pending?.length) {
+      const left = await storage.takePending(updated.id, false);
+      if (left.length) await queueRun(updated.interaction, updated.group, await eventsOf(left));
+    }
     // A run that stopped being active frees its group: a queued run of that group may now be claimed.
     if (!ACTIVE.includes(updated.status)) wakeClaimers();
     return updated;
@@ -372,26 +378,19 @@ export function createEngine(options: EngineOptions): Engine {
           });
           continue;
         }
-        const { onBehalfOf: _ignored, ...human } = event.actor;
-        const run: Run = {
-          id: id("r"),
-          interaction: interaction.name,
-          status: "queued",
-          about: event.artifact,
-          trigger: event.seq,
-          inputs: [event.seq],
-          group,
-          actor: { ...agent, onBehalfOf: human },
-          createdAt: new Date().toISOString(),
-        };
-        await storage.insertRun(run);
-        await emit({
-          artifact: `run:${run.id}`,
-          change: "created",
-          actor: run.actor,
-          cause: { event: event.seq },
-          meta: { target: run.about, status: "queued", interaction: interaction.name },
-        });
+        // A running run of the group whose harness takes new input mid-run: the agent gets it when it calls finish.
+        const active = await storage.joinActiveRun(interaction.name, group, event.seq, MAX_INPUTS);
+        if (active) {
+          await emit({
+            artifact: `run:${active.id}`,
+            change: "updated",
+            actor: SYSTEM,
+            cause: { event: event.seq },
+            meta: { target: active.about, status: active.status, pending: active.pending?.length ?? 0 },
+          });
+          continue;
+        }
+        await queueRun(interaction.name, group, [event]);
       }
     } finally {
       wakeClaimers();
@@ -399,29 +398,97 @@ export function createEngine(options: EngineOptions): Engine {
     return event;
   }
 
+  /** A new queued run for `events` (oldest first), on behalf of the first event's actor. */
+  async function queueRun(interaction: string, group: ArtifactRef, events: LogEvent[]): Promise<Run> {
+    const first = events[0]!;
+    const { onBehalfOf: _ignored, ...human } = first.actor;
+    const run: Run = {
+      id: id("r"),
+      interaction,
+      status: "queued",
+      about: first.artifact,
+      trigger: first.seq,
+      inputs: events.map((e) => e.seq),
+      group,
+      actor: { ...agent, onBehalfOf: human },
+      createdAt: new Date().toISOString(),
+    };
+    await storage.insertRun(run);
+    await emit({
+      artifact: `run:${run.id}`,
+      change: "created",
+      actor: run.actor,
+      cause: { event: first.seq },
+      meta: { target: run.about, status: "queued", interaction, ...(events.length > 1 ? { inputs: events.length } : {}) },
+    });
+    return run;
+  }
+
+  async function eventsOf(seqs: number[]): Promise<LogEvent[]> {
+    const events: LogEvent[] = [];
+    for (const seq of seqs) {
+      const event = await storage.event(seq);
+      if (!event) throw new Error(`Its input event ${seq} is missing from the log.`);
+      events.push(event);
+    }
+    return events;
+  }
+
+  /** Runs the interaction's resolvers for these inputs. */
+  async function resolve(interaction: InteractionDefinition, inputs: LogEvent[], onBehalfOf: Principal) {
+    const context: Record<string, unknown> = {};
+    const sections: { resolver: (typeof interaction.context)[number]; value: unknown }[] = [];
+    for (const resolver of interaction.context) {
+      try {
+        context[resolver.name] = await resolver.resolve({ trigger: inputs[0]!, inputs, onBehalfOf });
+      } catch (err) {
+        throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts.`);
+      }
+      sections.push({ resolver, value: context[resolver.name] });
+    }
+    return { context, sections };
+  }
+
+  /**
+   * Hands a mid-run run's pending inputs to the agent: a refused finish whose
+   * text carries the new events and the context sections that changed since
+   * the run's prompt. Undefined when nothing is pending.
+   */
+  async function deliverPending(run: Run): Promise<ToolOutcome | undefined> {
+    const seqs = await storage.takePending(run.id, true);
+    if (!seqs.length) return undefined;
+    const interaction = interactionOf(run);
+    const updated = (await storage.run(run.id)) ?? run;
+    const inputs = await eventsOf(updated.inputs);
+    const fresh = inputs.slice(-seqs.length);
+    let sections: Awaited<ReturnType<typeof resolve>>["sections"] = [];
+    try {
+      sections = (await resolve(interaction, inputs, run.actor.onBehalfOf ?? run.actor)).sections;
+    } catch (err) {
+      log(`Run ${run.id}: could not refresh the context for its new input: ${(err as Error).message}`);
+    }
+    const prompt = (await storage.detail(run.id)).find((d) => d.kind === "prompt");
+    const text = compileNewInput({ inputs: fresh, sections, ...(prompt?.kind === "prompt" ? { unchanged: (t: string) => prompt.system.includes(t) } : {}) });
+    await emit({
+      artifact: `run:${run.id}`,
+      change: "updated",
+      actor: SYSTEM,
+      cause: { run: run.id },
+      meta: { target: run.about, status: updated.status, inputs: updated.inputs.length },
+    });
+    return { status: "error", code: "new_input", message: `New input arrived (${fresh.length}); finish refused so the agent can handle it.`, text } as ToolOutcome & { text: string };
+  }
+
   // --- claim ----------------------------------------------------------------
   /** Builds the package for a claimed run; on any failure the run is marked failed and null is returned. */
   async function buildPackage(run: Run, ask: string | undefined): Promise<ContextPackage | null> {
     try {
       const interaction = interactionOf(run);
-      const inputs: LogEvent[] = [];
-      for (const seq of run.inputs) {
-        const event = await storage.event(seq);
-        if (!event) throw new Error(`Its input event ${seq} is missing from the log.`);
-        inputs.push(event);
-      }
-      const trigger = inputs[0]!;
+      // A run put back in the queue may hold input that arrived while it was claimed.
+      const pending = await storage.takePending(run.id, true);
+      const inputs = await eventsOf([...run.inputs, ...pending]);
       const onBehalfOf = run.actor.onBehalfOf ?? run.actor;
-      const context: Record<string, unknown> = {};
-      const sections: { resolver: (typeof interaction.context)[number]; value: unknown }[] = [];
-      for (const resolver of interaction.context) {
-        try {
-          context[resolver.name] = await resolver.resolve({ trigger, inputs, onBehalfOf });
-        } catch (err) {
-          throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts.`);
-        }
-        sections.push({ resolver, value: context[resolver.name] });
-      }
+      const { context, sections } = await resolve(interaction, inputs, onBehalfOf);
       let continuation: ContextPackage["continuation"];
       if (run.continues) {
         const previous = await storage.run(run.continues.run);
@@ -468,6 +535,9 @@ export function createEngine(options: EngineOptions): Engine {
     if (body.ask !== undefined && (typeof body.ask !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(body.ask))) {
       throw new EngineError(400, `ask must be the name of the harness's own "ask the user" tool, e.g. "AskUserQuestion", or left out when it has none.`);
     }
+    if (body.midRun !== undefined && typeof body.midRun !== "boolean") {
+      throw new EngineError(400, `midRun must be true (the harness can give the agent a new message in the same run) or left out.`);
+    }
     if (body.interactions !== undefined) {
       if (!Array.isArray(body.interactions) || body.interactions.some((n) => typeof n !== "string")) {
         throw new EngineError(400, `interactions must be an array of interaction names, e.g. ["${[...byName.keys()][0] ?? "comment.mention"}"].`);
@@ -479,7 +549,7 @@ export function createEngine(options: EngineOptions): Engine {
     }
     const deadline = Date.now() + claimWaitMs;
     while (!signal?.aborted && !closed) {
-      const run = await storage.claimRun(body.harness, body.interactions);
+      const run = await storage.claimRun(body.harness, body.interactions, { midRun: body.midRun === true });
       if (run) {
         await emit({
           artifact: `run:${run.id}`,
@@ -693,6 +763,12 @@ export function createEngine(options: EngineOptions): Engine {
       if (!parsed.success) {
         result = { status: "error", message: `Invalid input for finish: ${zodMessage(parsed.error)}. Send { outcome: "done" | "needs_input" | "failed", summary }.` };
       } else {
+        const delivered = parsed.data.outcome === "done" && run.midRun ? await deliverPending(run) : undefined;
+        if (delivered) {
+          await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(delivered, tool) });
+          await remember(delivered);
+          return delivered;
+        }
         const finished = await setRunStatus(run, { status: parsed.data.outcome, summary: parsed.data.summary }, run.actor, ACTIVE);
         if (!finished) return runEnded((await storage.run(runId)) ?? run);
         result = { status: "executed", output: { status: parsed.data.outcome } };

@@ -79,7 +79,7 @@ The details are in [`docs/BRIEF-approvals.md`](docs/BRIEF-approvals.md).
 
 ## What the agent sees
 
-The engine, not the harness, writes everything the model reads: the system prompt (instructions, how to ask, one section per resolver), the user message (the events that started the run), each tool's description with its policy note, and each tool result's text. Every harness gets the same words, and the prompt is stored in the run's **Steps**. Events about the same thing are grouped: comments in one thread join a queued run, and runs of one group go one at a time. The contract is [`docs/BRIEF-agent-interface.md`](docs/BRIEF-agent-interface.md).
+The engine, not the harness, writes everything the model reads: the system prompt (instructions, how to ask, one section per resolver), the user message (the events that started the run), each tool's description with its policy note, and each tool result's text. Every harness gets the same words, and the prompt is stored in the run's **Steps**. Events about the same thing are grouped: comments in one thread join a queued run, and runs of one group go one at a time. A follow-up comment while the agent works reaches the running agent when it tries to finish, on harnesses that can take another message mid-run (Pi, the Claude Agent SDK, Hermes); on the others it starts the next run. The contract is [`docs/BRIEF-agent-interface.md`](docs/BRIEF-agent-interface.md).
 
 <br clear="right">
 
@@ -111,7 +111,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, React and example tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket and assign-work scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |

@@ -75,7 +75,8 @@ if (harness === "claude-agent") {
     });
 }
 // A harness with its own "ask the user" tool names it, so the engine leaves request_approval out.
-const client = createClient({ harness, ...(harness === "claude-agent" ? { ask: "AskUserQuestion" } : {}) });
+// Pi and the Claude Agent SDK take new input mid-run: a follow-up comment reaches the running agent.
+const client = createClient({ harness, midRun: true, ...(harness === "claude-agent" ? { ask: "AskUserQuestion" } : {}) });
 log(`${harness} harness waiting for runs at ${process.env.AGENTOS_URL}`);
 
 // SIGTERM/SIGINT: stop the agent and end the run in progress; a second signal exits at once.

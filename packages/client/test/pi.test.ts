@@ -240,3 +240,37 @@ test("the model sees the engine's prompt, tool descriptions and result text verb
   assert.equal(seen.description, "Does edit. Engine note.");
   assert.match(seen.result ?? "", /ENGINE RESULT TEXT/);
 });
+
+test("new input mid-run: the model's own finish is refused with it, and the model handles it in the same run", async (t) => {
+  const { engine, client, pkg, trigger } = await claimedRun(t, { midRun: true });
+  const { model } = scripted(t, [
+    async () => (await trigger("c2"), calls(fauxToolCall("finish", { outcome: "done", summary: "Answered c1." }, { id: "call_1" }))),
+    (context) => {
+      assert.match(lastToolText(context), /^Not finished: a new event arrived[\s\S]*comment:c2/);
+      return calls(fauxToolCall("finish", { outcome: "done", summary: "Answered both." }, { id: "call_2" }));
+    },
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.equal(run.summary, "Answered both.");
+  assert.equal(run.inputs.length, 2);
+});
+
+test("new input mid-run: a model that stops without finish gets it as the next prompt", async (t) => {
+  const { engine, client, pkg, trigger } = await claimedRun(t, { midRun: true });
+  const { model } = scripted(t, [
+    async () => (await trigger("c2"), fauxAssistantMessage("Answered c1.")),
+    (context) => {
+      const last = context.messages.at(-1);
+      assert.equal(last?.role, "user");
+      assert.match(JSON.stringify(last?.content), /Not finished: a new event arrived.*comment:c2/);
+      return fauxAssistantMessage("Answered c2 too.");
+    },
+  ]);
+  await runWithPi(pkg, client, { model, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.equal(run.summary, "Answered c2 too.");
+  assert.equal(run.inputs.length, 2);
+});

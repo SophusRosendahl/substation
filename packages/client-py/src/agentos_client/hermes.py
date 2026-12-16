@@ -24,6 +24,9 @@ Every tool call goes through the engine; the harness never applies policy.
   directory with a one-line identity (SOUL.md) and its coding guidance off,
   and TERMINAL_CWD at an empty directory, so a run never picks up ~/.hermes
   and never sends the server's repository to the model.
+- New input mid-run (create the client with mid_run=True): when the agent
+  stops and new input arrived, it is the next user message of the same
+  conversation (another run_conversation turn with the history so far).
 - Steering: Hermes tells the model that a marked "out-of-band user message" in
   a tool result has the user's authority. Tool results and context carry text
   people wrote, so the adapter defuses that marker wherever it appears in them.
@@ -31,7 +34,6 @@ Every tool call goes through the engine; the harness never applies policy.
 
 from __future__ import annotations
 
-import itertools
 import json
 import os
 import re
@@ -39,7 +41,7 @@ import tempfile
 import threading
 from typing import Any, Optional
 
-from . import STOPPED_SUMMARY, Client, Log, RunEnd, _default_log
+from . import STOPPED_SUMMARY, Client, Log, RunEnd, RunSession, _default_log
 
 # Hermes's own "ask the user" tool. Create the client with Client(..., ask=HERMES_ASK).
 HERMES_ASK = "clarify"
@@ -95,11 +97,10 @@ def _tool_call_id() -> Optional[str]:
         return None
 
 
-def _register_tools(pkg: dict, client: Client, state: dict) -> None:
+def _register_tools(pkg: dict, session: RunSession, state: dict) -> None:
     """Replaces the "agentos" toolset in Hermes's registry with this run's tools."""
     from tools.registry import registry
 
-    run_id = pkg["run"]["id"]
     for name in _registered:
         registry.deregister(name)
     _registered.clear()
@@ -107,15 +108,10 @@ def _register_tools(pkg: dict, client: Client, state: dict) -> None:
         name = spec["name"]
 
         def handler(args: dict, _name: str = name, **_kw: Any) -> str:
-            # The model's tool call id; a counter (atomic: Hermes may run tools in parallel) only if there is none.
-            key = _tool_call_id() or f"{_name}#{next(state['counter'])}"
-            result = client.call_tool(run_id, _name, args or {}, key)
+            # The model's tool call id is the idempotency key.
+            result = session.call(_name, args or {}, _tool_call_id())
             status = result.get("status")
-            if status == "error" and result.get("code") == "run_ended":
-                state["ended"] = True
-            if _name == "finish" and status == "executed":
-                state["finished"] = True
-            if state["finished"] or state["ended"]:
+            if session.over:
                 # The run is over: stop Hermes once this result is delivered.
                 agent = state.get("agent")
                 if agent is not None:
@@ -156,7 +152,8 @@ def run_with_hermes(
     from run_agent import AIAgent
 
     stop = stop or threading.Event()
-    state: dict[str, Any] = {"counter": itertools.count(1), "finished": False, "ended": False, "asked": False, "agent": None}
+    session = RunSession(pkg, client, log)
+    state: dict[str, Any] = {"agent": None}
     run_id = pkg["run"]["id"]
 
     def clarify(question: str, choices: Optional[list[str]]) -> str:
@@ -166,14 +163,14 @@ def run_with_hermes(
             kwargs["timeout_s"] = approval_timeout_s
         outcome = client.request_approval(run_id, question, **kwargs)
         if outcome.get("timed_out"):
-            state["asked"] = True
+            session.mark_asked()
             state["agent"].interrupt()
             return "No answer yet. The run ends here and the answer starts a new run."
         answer = outcome["answer"]
         return " — ".join(part for part in (answer.get("choice"), answer.get("text")) if part)
 
     with _lock:  # one run at a time per process: the registry is global
-        _register_tools(pkg, client, state)
+        _register_tools(pkg, session, state)
         agent = AIAgent(
             base_url=base_url,
             api_key=api_key,
@@ -199,27 +196,40 @@ def run_with_hermes(
                     return
 
         threading.Thread(target=watch, daemon=True).start()
-        result: dict[str, Any] = {}
         error: Optional[BaseException] = None
+        prompt = pkg["prompt"]
+        message: Optional[str] = prompt["user"]
+        history: Optional[list] = None
         try:
-            if not stop.is_set():
-                prompt = pkg["prompt"]
-                result = agent.run_conversation(user_message=defuse(prompt["user"]), system_message=defuse(prompt["system"])) or {}
+            # New input that arrives while the agent works comes back from finish: the next user message.
+            while message is not None and not stop.is_set():
+                result = agent.run_conversation(user_message=defuse(message), system_message=defuse(prompt["system"]), conversation_history=history) or {}
+                history = result.get("messages") or history
+                message = None
+                if session.over or session.asked or stop.is_set():
+                    break
+                failed = result.get("error") or result.get("failed")
+                end = session.end(
+                    text=result.get("final_response") or "",
+                    problem=f"Hermes failed: {result.get('error') or result.get('final_response')}" if failed else None,
+                )
+                if "next" in end:
+                    message = end["next"]
+                elif "unreachable" in end:
+                    return end["unreachable"]
         except BaseException as err:  # noqa: BLE001 - reported as the run's end
             error = err
         finally:
             done.set()
             state["agent"] = None
 
-    if state["finished"] or state["ended"]:
+    if session.over:
         return None
-    if state["asked"]:
-        return RunEnd("needs_input", "Asked the user; the answer starts a new run.")
-    if stop.is_set():
-        return RunEnd("failed", STOPPED_SUMMARY)
-    if error is not None:
-        return RunEnd("failed", f"Hermes failed: {error}")
-    if result.get("error") or result.get("failed"):
-        return RunEnd("failed", f"Hermes failed: {result.get('error') or result.get('final_response')}")
-    final = (result.get("final_response") or "").strip()
-    return RunEnd("done", final[:500] or "The agent stopped without calling finish.")
+    problem = STOPPED_SUMMARY if stop.is_set() else f"Hermes failed: {error}" if error is not None else None
+    end = session.end(problem=problem, attempts=1 if stop.is_set() else 5)
+    if "unreachable" in end:
+        return end["unreachable"]
+    if "next" in end:
+        # The agent is gone: input that arrived meanwhile cannot reach it.
+        return RunEnd("failed", "New input arrived after the agent had stopped, so it was not handled. Mention the agent again.")
+    return None

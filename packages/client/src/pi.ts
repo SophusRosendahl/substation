@@ -7,39 +7,20 @@
 import { Agent, type AgentEvent, type AgentTool } from "@mariozechner/pi-agent-core";
 import type { AssistantMessage, Model } from "@mariozechner/pi-ai";
 import type { ContextPackage, ToolSpec } from "@agentos/core";
-import { endRun, STOPPED_SUMMARY } from "./end-run.js";
 import type { AgentosClient, RunEnd } from "./index.js";
-
-/** What the tools saw while the agent worked; runWithPi reads it to decide how to end the run. */
-export interface PiRunState {
-  /** finish succeeded. */
-  finished: boolean;
-  /** The engine said the run is no longer active (e.g. cancelled). */
-  ended: boolean;
-  /** request_approval succeeded: the question is pending. */
-  asked: boolean;
-  /** Tool calls the provider sent without an id so far; numbers their idempotency keys. */
-  unnamed: number;
-}
-
-/** Pi's tool call id, or `<tool>#<n>` (numbered within the run) when the provider sent none. */
-const idempotencyKey = (state: PiRunState, toolCallId: string, tool: string) => toolCallId || `${tool}#${++state.unnamed}`;
+import { runSession, STOPPED_SUMMARY, type RunSession } from "./session.js";
 
 /**
- * Converts engine tool specs to Pi tools that call back into the engine and
- * record what happened in `state`. runWithPi uses this; call it yourself only
- * to build your own Pi agent.
+ * Converts engine tool specs to Pi tools that call back into the engine through
+ * `session`, which records what happened. runWithPi uses this; call it
+ * yourself only to build your own Pi agent.
  *
  * Approvals: Pi has no native "ask the user" hook (its beforeToolCall can only
  * block a call), so the engine's built-in `request_approval` tool is exposed as
  * the fallback. We never set beforeToolCall: engine policy already governs
  * every agentos tool, without blocking, so there is no second approval prompt.
  */
-export function toPiTools(
-  pkg: ContextPackage,
-  client: AgentosClient,
-  state: PiRunState = { finished: false, ended: false, asked: false, unnamed: 0 },
-): AgentTool[] {
+export function toPiTools(pkg: ContextPackage, session: RunSession): AgentTool[] {
   return pkg.tools.map((spec: ToolSpec): AgentTool => ({
     name: spec.name,
     label: spec.name,
@@ -48,11 +29,9 @@ export function toPiTools(
     parameters: spec.inputSchema as unknown as AgentTool["parameters"],
     executionMode: "sequential",
     async execute(toolCallId, params) {
-      const result = await client.callTool(pkg.run.id, spec.name, params, idempotencyKey(state, toolCallId, spec.name));
-      if (result.status === "error" && result.code === "run_ended") state.ended = true;
+      // Pi's tool call id is the idempotency key.
+      const result = await session.call(spec.name, params, toolCallId);
       if (result.status === "error" || result.status === "denied") throw new Error(result.text);
-      if (spec.name === "finish") state.finished = true;
-      if (spec.name === "request_approval") state.asked = true;
       return { content: [{ type: "text", text: result.text }], details: result, terminate: spec.name === "finish" };
     },
   }));
@@ -85,17 +64,17 @@ export interface RunWithPiOptions {
 export async function runWithPi(pkg: ContextPackage, client: AgentosClient, options: RunWithPiOptions): Promise<RunEnd | void> {
   const maxTurns = options.maxTurns ?? 25;
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
-  const state: PiRunState = { finished: false, ended: false, asked: false, unnamed: 0 };
+  const session = runSession(pkg, client, log);
   const tools = new Set(pkg.tools.map((t) => t.name));
   const unknownArgs = new Map<string, unknown>();
   let turns = 0;
   const agent = new Agent({
-    initialState: { systemPrompt: pkg.prompt.system, model: options.model, tools: toPiTools(pkg, client, state) },
+    initialState: { systemPrompt: pkg.prompt.system, model: options.model, tools: toPiTools(pkg, session) },
     toolExecution: "sequential",
     ...(options.getApiKey ? { getApiKey: options.getApiKey } : {}),
   });
   agent.subscribe(async (e) => {
-    if (e.type === "turn_end" && (state.finished || state.ended || ++turns >= maxTurns)) agent.abort();
+    if (e.type === "turn_end" && (session.over || ++turns >= maxTurns)) agent.abort();
     // Pi answers a tool name it doesn't know with "Tool x not found", before any
     // hook runs. Send the call to the engine instead, so the run's detail records
     // it and the model gets the engine's answer (which tools it can use). Pi
@@ -103,8 +82,7 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
     if (e.type === "tool_execution_start" && !tools.has(e.toolName)) unknownArgs.set(e.toolCallId, e.args);
     if (e.type === "tool_execution_end" && unknownArgs.has(e.toolCallId)) {
       try {
-        const result = await client.callTool(pkg.run.id, e.toolName, unknownArgs.get(e.toolCallId) ?? {}, idempotencyKey(state, e.toolCallId, e.toolName));
-        if (result.status === "error" && result.code === "run_ended") state.ended = true;
+        const result = await session.call(e.toolName, unknownArgs.get(e.toolCallId) ?? {}, e.toolCallId);
         e.result.content = [{ type: "text", text: result.text }];
       } catch (err) {
         log(`could not report the unknown tool call ${e.toolName} to the engine: ${(err as Error).message}`);
@@ -116,40 +94,40 @@ export async function runWithPi(pkg: ContextPackage, client: AgentosClient, opti
   const stop = () => agent.abort();
   options.signal?.addEventListener("abort", stop, { once: true });
   let thrown: unknown;
+  // New input that arrives while the agent works comes back from finish; it is the next prompt.
+  let prompt: string | undefined = pkg.prompt.user;
   try {
-    if (!options.signal?.aborted) await agent.prompt(pkg.prompt.user);
-  } catch (err) {
-    thrown = err;
-  } finally {
-    options.signal?.removeEventListener("abort", stop);
-  }
-  if (!state.finished && !state.ended) {
-    const last = [...agent.state.messages].reverse().find((m): m is AssistantMessage => m.role === "assistant");
-    const end = fallbackEnd(state, last, {
-      stopped: !!options.signal?.aborted,
-      outOfTurns: turns >= maxTurns && last?.stopReason === "aborted",
-      maxTurns,
-      error: thrown ? `Harness error: ${(thrown as Error).message}` : undefined,
-    });
-    try {
-      await endRun(client, pkg.run.id, end, log, options.signal?.aborted ? 1 : 5);
-    } catch (err) {
+    while (prompt !== undefined) {
+      try {
+        if (!options.signal?.aborted) await agent.prompt(prompt);
+      } catch (err) {
+        thrown = err;
+      }
+      prompt = undefined;
+      if (session.over) break;
+      const last = [...agent.state.messages].reverse().find((m): m is AssistantMessage => m.role === "assistant");
+      const end = await session.end(stopOf(last, {
+        stopped: !!options.signal?.aborted,
+        outOfTurns: turns >= maxTurns && last?.stopReason === "aborted",
+        maxTurns,
+        error: thrown ? `Harness error: ${(thrown as Error).message}` : undefined,
+      }), { attempts: options.signal?.aborted ? 1 : 5 });
+      if ("next" in end) prompt = end.next;
       // Hand the intended end back (workLoop retries it with the same key), so an
       // unreachable engine can't turn a pending question into a failed run.
-      log((err as Error).message);
-      if (thrown) log(`harness error: ${(thrown as Error).message}`);
-      return end;
+      if ("unreachable" in end) {
+        if (thrown) log(`harness error: ${(thrown as Error).message}`);
+        return end.unreachable;
+      }
     }
+  } finally {
+    options.signal?.removeEventListener("abort", stop);
   }
   if (thrown) throw thrown;
 }
 
-/** How to end a run the model did not finish. A pending question always wins: its answer starts a continuation. */
-function fallbackEnd(
-  state: PiRunState,
-  last: AssistantMessage | undefined,
-  why: { stopped: boolean; outOfTurns: boolean; maxTurns: number; error?: string },
-): RunEnd {
+/** Why the model stopped without finish, from its last message. */
+function stopOf(last: AssistantMessage | undefined, why: { stopped: boolean; outOfTurns: boolean; maxTurns: number; error?: string }): { text?: string; problem?: string } {
   const text = last?.content
     .map((c) => (c.type === "text" ? c.text : ""))
     .join("")
@@ -165,11 +143,5 @@ function fallbackEnd(
           : last?.stopReason === "length"
             ? "The model's output was cut off (max tokens) before it called finish. Raise the model's maxTokens."
             : undefined;
-  if (state.asked) {
-    return { outcome: "needs_input", summary: `Waiting for an answer to the approval request.${problem ? ` (Then: ${problem})` : ""}` };
-  }
-  if (problem) return { outcome: "failed", summary: problem };
-  return { outcome: "done", summary: text ? truncate(text, 200) : "Ended without calling finish." };
+  return { ...(text ? { text } : {}), ...(problem ? { problem } : {}) };
 }
-
-const truncate = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);

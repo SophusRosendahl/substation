@@ -28,12 +28,11 @@ builds a workflow in code for each run, on the toolkit's `tool_calling_agent`
 from __future__ import annotations
 
 import asyncio
-import itertools
 import os
 import threading
 from typing import Any, Literal, Optional, Union
 
-from . import STOPPED_SUMMARY, Client, Log, RunEnd, _default_log
+from . import STOPPED_SUMMARY, Client, Log, RunEnd, RunSession, _default_log
 
 _lock = threading.Lock()
 # The run the registered `agentos_tool` functions call into (one run at a time per process).
@@ -157,23 +156,16 @@ def run_with_nat(
     log: Log = _default_log,
 ) -> Optional[RunEnd]:
     """Runs one claimed package on the NeMo Agent Toolkit. Returns how the run ended when the agent did not call finish."""
+    if getattr(client, "mid_run", False):
+        raise RuntimeError("The NeMo Agent Toolkit's loop always stops at finish, so it cannot take new input mid-run. Create the client without mid_run.")
     stop = stop or threading.Event()
-    run_id = pkg["run"]["id"]
-    state: dict[str, Any] = {"finished": False, "ended": False, "asked": False}
-
-    counter = itertools.count(1)
+    session = RunSession(pkg, client, log)
+    state: dict[str, Any] = {"cancel": lambda: None}
 
     def call(name: str, args: dict, call_id: Optional[str] = None) -> str:
-        # The model's tool call id; a counter (atomic: tools run in parallel threads) only if there is none.
-        result = client.call_tool(run_id, name, args, call_id or f"{name}#{next(counter)}")
-        status = result.get("status")
-        if status == "error" and result.get("code") == "run_ended":
-            state["ended"] = True
-        if status == "executed" and name == "finish":
-            state["finished"] = True
-        if status == "executed" and name == "request_approval":
-            state["asked"] = True
-        if state["ended"]:
+        # The model's tool call id is the idempotency key.
+        result = session.call(name, args, call_id)
+        if session.ended:
             state["cancel"]()
         # Denied and error results go back as the engine's text alone: the toolkit's functions return strings and
         # the OpenAI Chat API has no error flag on a tool message, so there is nowhere to flag them.
@@ -184,7 +176,7 @@ def run_with_nat(
         _register()
         _current["call"] = call
         try:
-            return asyncio.run(_run(pkg, state, stop, model=model, base_url=base_url, api_key=api_key, max_iterations=max_iterations))
+            return asyncio.run(_run(pkg, session, state, stop, model=model, base_url=base_url, api_key=api_key, max_iterations=max_iterations))
         finally:
             _current.clear()
 
@@ -196,7 +188,7 @@ def _keep_proxy() -> None:
         os.environ.setdefault("LANGCHAIN_OPENAI_TCP_KEEPALIVE", "0")
 
 
-async def _run(pkg: dict, state: dict, stop: threading.Event, *, model: str, base_url: str, api_key: str, max_iterations: int) -> Optional[RunEnd]:
+async def _run(pkg: dict, session: RunSession, state: dict, stop: threading.Event, *, model: str, base_url: str, api_key: str, max_iterations: int) -> Optional[RunEnd]:
     from nat.builder.workflow_builder import WorkflowBuilder
     from nat.llm.openai_llm import OpenAIModelConfig
     from nat.plugins.langchain.agent.tool_calling_agent.register import ToolCallAgentWorkflowConfig
@@ -250,12 +242,6 @@ async def _run(pkg: dict, state: dict, stop: threading.Event, *, model: str, bas
             done.set()
             state["cancel"] = lambda: None
 
-    if state["finished"] or state["ended"]:
-        return None
-    if state["asked"]:
-        return RunEnd("needs_input", "Asked the user; the answer starts a new run.")
-    if stop.is_set():
-        return RunEnd("failed", STOPPED_SUMMARY)
-    if error is not None:
-        return RunEnd("failed", f"The NeMo Agent Toolkit failed: {error}")
-    return RunEnd("done", (final or "").strip()[:500] or "The agent stopped without calling finish.")
+    problem = STOPPED_SUMMARY if stop.is_set() else f"The NeMo Agent Toolkit failed: {error}" if error is not None else None
+    end = await asyncio.to_thread(session.end, text=final or "", problem=problem, attempts=1 if stop.is_set() else 5)
+    return end.get("unreachable")

@@ -15,7 +15,7 @@ type Block = Record<string, unknown> & { type: string };
 type Req = { tools?: { name: string; input_schema?: Record<string, unknown> }[]; messages: { role: string; content: string | Block[] }[] };
 
 /** A fake model. `steps[i]` answers the i-th request that offers the agentos tools. */
-async function fakeModel(t: TestContext, steps: ((req: Req) => Block[])[]) {
+async function fakeModel(t: TestContext, steps: ((req: Req) => Block[] | Promise<Block[]>)[]) {
   const seen: { headers: IncomingHttpHeaders; body: Req }[] = [];
   const server = createServer(async (req, res) => {
     let raw = "";
@@ -23,7 +23,7 @@ async function fakeModel(t: TestContext, steps: ((req: Req) => Block[])[]) {
     const body = JSON.parse(raw || "{}") as Req;
     const main = body.tools?.some((x) => x.name.startsWith("mcp__agentos__"));
     if (main) seen.push({ headers: req.headers, body });
-    const content = main ? (steps[seen.length - 1] ?? (() => [{ type: "text", text: "Nothing more." }]))(body) : [{ type: "text", text: "OK" }];
+    const content = main ? await (steps[seen.length - 1] ?? (() => [{ type: "text", text: "Nothing more." }]))(body) : [{ type: "text", text: "OK" }];
     const stop = content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn";
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -147,4 +147,38 @@ test("a model that stops without finish ends the run done with its last text", a
   const { run } = await engine.run(pkg.run.id);
   assert.equal(run.status, "done");
   assert.equal(run.summary, "All good, nothing to change.");
+});
+
+test("new input mid-run: the model's own finish is refused with it, and the model handles it in the same run", async (t) => {
+  const { engine, client, pkg, trigger } = await claimedRun(t, { ask: CLAUDE_ASK, midRun: true });
+  const model = await fakeModel(t, [
+    async () => (await trigger("c2"), [use("finish", { outcome: "done", summary: "Answered c1." })]),
+    (req) => {
+      assert.match(lastResult(req), /^Not finished: a new event arrived[\s\S]*comment:c2/);
+      return [use("finish", { outcome: "done", summary: "Answered both." })];
+    },
+  ]);
+  await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.equal(run.summary, "Answered both.");
+  assert.equal(run.inputs.length, 2);
+});
+
+test("new input mid-run: a model that stops without finish gets it as the next user message, in the same session", async (t) => {
+  const { engine, client, pkg, trigger } = await claimedRun(t, { ask: CLAUDE_ASK, midRun: true });
+  const model = await fakeModel(t, [
+    async () => (await trigger("c2"), [{ type: "text", text: "Answered c1." }]),
+    (req) => {
+      const texts = req.messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((b) => String(b.text ?? "")).join("")));
+      assert.match(texts.at(-1) ?? "", /Not finished: a new event arrived[\s\S]*comment:c2/);
+      assert.ok(req.messages.some((m) => m.role === "assistant"), "the earlier turn is still in the conversation");
+      return [{ type: "text", text: "Answered c2 too." }];
+    },
+  ]);
+  await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
+  const { run } = await engine.run(pkg.run.id);
+  assert.equal(run.status, "done");
+  assert.equal(run.summary, "Answered c2 too.");
+  assert.equal(run.inputs.length, 2);
 });

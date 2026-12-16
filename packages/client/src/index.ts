@@ -15,7 +15,9 @@ import {
   type RunStatus,
   type ToolResult,
 } from "@agentos/core";
-import { endRun, STOPPED_SUMMARY } from "./end-run.js";
+import { endRun, STOPPED_SUMMARY } from "./session.js";
+
+export { runSession, STOPPED_SUMMARY, type RunSession, type SessionEnd } from "./session.js";
 
 /** Default time a harness waits for a human's answer before ending the run `needs_input`. */
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -48,6 +50,13 @@ export interface ClientOptions {
    * the adapter maps it to `requestApproval`. Omit when the harness has none.
    */
   ask?: string;
+  /**
+   * The adapter can give the agent a new user message in the same run (Pi, the
+   * Claude Agent SDK): new input of the run's group then reaches the running
+   * agent instead of waiting for the next run. Set it only for an adapter that
+   * handles `SessionEnd.next`.
+   */
+  midRun?: boolean;
 }
 
 export interface AgentosClient {
@@ -159,6 +168,7 @@ export function createClient(options: ClientOptions): AgentosClient {
       const body: HttpContract["POST /runs/claim"]["body"] = { harness: options.harness };
       if (options.interactions) body.interactions = options.interactions;
       if (options.ask) body.ask = options.ask;
+      if (options.midRun) body.midRun = true;
       return post<ContextPackage | null>("/runs/claim", body, signal);
     },
     callTool,
@@ -252,7 +262,13 @@ export async function workLoop(client: AgentosClient, handler: RunHandler, optio
     }
     try {
       // Stopping: one try, the engine may already be gone.
-      await endRun(client, pkg.run.id, end, log, signal.aborted ? 1 : 5);
+      const result = await endRun(client, pkg.run.id, end, log, signal.aborted ? 1 : 5);
+      if (result.status === "error" && result.code === "new_input") {
+        // The agent is gone, so nobody can handle it: say so where people see the run.
+        log(`new input for ${pkg.run.id} arrived after its agent stopped`);
+        const summary = `New input arrived after the agent had stopped, so it was not handled. Mention the agent again. (${end.summary})`;
+        await endRun(client, pkg.run.id, { outcome: "failed", summary: summary.slice(0, 500) }, log, signal.aborted ? 1 : 5, `${pkg.run.id}:harness-finish:late`);
+      }
       log(`finished ${pkg.run.id}`);
     } catch (err) {
       log(`error: ${(err as Error).message}`);

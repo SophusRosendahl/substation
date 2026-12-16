@@ -8,10 +8,19 @@ import { createClient } from "../src/index.js";
 
 export const human = { kind: "human", id: "u1", name: "Sam" } as const;
 
-export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: { ask?: string; runTimeoutMs?: number } = {}) {
+/** With `midRun`, the client claims with midRun and every comment belongs to one thread (one group). */
+export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: { ask?: string; runTimeoutMs?: number; midRun?: boolean } = {}) {
   const engine = createEngine({
     ...(runTimeoutMs ? { runTimeoutMs, log: () => {} } : {}),
-    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "Help the user.", actions: [] })],
+    interactions: [
+      defineInteraction({
+        name: "mention",
+        trigger: { on: "comment.created", ...(options.midRun ? { group: () => "thread:t1" as const } : {}) },
+        context: [],
+        instructions: "Help the user.",
+        actions: [],
+      }),
+    ],
     storage: sqliteStorage(":memory:"),
     claimWaitMs: 50,
   });
@@ -30,7 +39,7 @@ export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: 
 }
 
 /** Starts an engine and claims one run. */
-export async function claimedRun(t: TestContext, options: { ask?: string } = {}) {
+export async function claimedRun(t: TestContext, options: { ask?: string; midRun?: boolean } = {}) {
   const setup = await startEngine(t, options);
   await setup.trigger();
   const pkg = (await setup.client.claim())!;

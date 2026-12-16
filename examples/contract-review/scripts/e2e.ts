@@ -34,7 +34,8 @@ const base = `http://localhost:${port}`;
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
 const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
 const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort", "--bypass-lock"], {
-  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "0", AGENTOS_DATA_DIR: dataDir },
+  // A short pause per model step, so the follow-up scenario can comment while a run works.
+  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
 });
@@ -260,6 +261,35 @@ async function scenarios() {
     const mine = followUps.filter((t) => t.assignee === "u_demo").length;
     if (mine !== 2 || !followUps.some((t) => t.assignee === "u_alex")) fail(`expected two follow-ups for Sam and one for Alex, got: ${JSON.stringify(followUps)}`);
     console.log("E2E: assign-work scenario passed (@agent -> three follow-ups: two for Sam, one for Alex; ticket Ready for review)");
+  }
+
+  // --- Scenario 5: a follow-up comment while the agent works. Put the contract back first. ---
+  {
+    const app = new DatabaseSync(path.join(dataDir, "app.db"));
+    for (const b of seed.find((d) => d.id === "contract")!.blocks) app.prepare("UPDATE blocks SET text = ? WHERE doc_id = 'contract' AND id = ?").run(b.text, b.id);
+    app.close();
+    const c = await hero();
+    for (let i = 0; i < 400 && (await runsAbout(c.id))[0]?.status !== "running"; i++) await new Promise((r) => setTimeout(r, 25));
+    if ((await runsAbout(c.id))[0]?.status !== "running") fail("the run never showed as running, so the follow-up could not arrive mid-run");
+    const f = await post("/api/comments", { docId: "contract", threadId: c.threadId, body: "@agent also keep the wording short" });
+    const ack = await until("the agent's answer to the follow-up", async () => {
+      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
+      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent" && x.body.includes("keep the wording short"));
+    });
+    const runs = await until("the runs of the thread to end", async () => {
+      // A run is about the comment that started it: the first one, and the follow-up if it got a run of its own.
+      const thread = [...(await runsAbout(c.id)), ...(await runsAbout(f.id))] as (Run & { inputs: number[] })[];
+      return thread.length && thread.every((r) => ["done", "failed"].includes(r.status)) ? thread : undefined;
+    });
+    // Pi, the Claude Agent SDK and Hermes take new input mid-run; the NeMo Agent Toolkit gets it in the next run.
+    const midRun = process.env.AGENTOS_HARNESS !== "nat";
+    if (midRun && (runs.length !== 1 || runs[0]!.inputs.length !== 2 || runs[0]!.status !== "done")) {
+      fail(`expected one run that handled both comments, got: ${JSON.stringify(runs.map((r) => ({ status: r.status, inputs: r.inputs })))}`);
+    }
+    if (!midRun && runs.length !== 2) fail(`expected the follow-up in a second run, got ${runs.length} runs`);
+    const pending = ((await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string }[]).filter((p) => p.status === "pending");
+    for (const p of pending) await post(`/agentos/proposals/${p.id}/reject`, { by: { kind: "human", id: "ci" } });
+    console.log(`E2E: follow-up scenario passed (a comment while the agent works -> ${midRun ? "the same run answers it" : "the next run answers it"}: "${ack.body.slice(0, 40)}…")`);
   }
 }
 

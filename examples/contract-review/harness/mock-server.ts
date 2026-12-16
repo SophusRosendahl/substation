@@ -53,11 +53,13 @@ function step(req: MessagesRequest): Block[] {
   if (!tools.some((t) => t.startsWith(PREFIX))) return [{ type: "text", text: "OK" }];
   const names = new Map<string, string>();
   const results: ToolOutcome[] = [];
+  let turns = 0;
   for (const m of req.messages) {
+    if (m.role === "assistant") turns++;
     if (typeof m.content === "string") continue;
     for (const b of m.content) {
       if (b.type === "tool_use") names.set(String(b.id), toAgentos(String(b.name)));
-      if (b.type === "tool_result") results.push({ name: names.get(String(b.tool_use_id)) ?? "unknown", text: textOf(b.content), isError: b.is_error === true });
+      if (b.type === "tool_result") results.push({ name: names.get(String(b.tool_use_id)) ?? "unknown", text: textOf(b.content), isError: b.is_error === true, turn: turns });
     }
   }
   // A real model stops after finish succeeds; the script would repeat it.
@@ -105,9 +107,11 @@ function chatStep(req: ChatRequest): { text?: string; calls: ChatToolCall[] } {
   if (!tools.includes("finish")) return { text: "OK", calls: [] };
   const names = new Map<string, string>();
   const results: ToolOutcome[] = [];
+  let turns = 0;
   for (const m of req.messages) {
+    if (m.role === "assistant") turns++;
     for (const c of m.tool_calls ?? []) names.set(c.id, c.function.name === CLARIFY ? "request_approval" : c.function.name);
-    if (m.role === "tool") results.push({ name: names.get(String(m.tool_call_id)) ?? "unknown", ...chatResult(m.content) });
+    if (m.role === "tool") results.push({ name: names.get(String(m.tool_call_id)) ?? "unknown", ...chatResult(m.content), turn: turns });
   }
   const last = results.at(-1);
   if (last?.name === "finish" && !last.isError) return { text: "Done.", calls: [] };

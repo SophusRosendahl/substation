@@ -16,6 +16,9 @@
  *   the requester, comment with the findings;
  * - "@agent create the follow-ups and assign them" on the same ticket: create
  *   three follow-ups (two for Sam, one for Alex) and say so.
+ * - a follow-up in a document thread ("@agent also …"): acknowledge it.
+ * New input that comes back from finish ("Not finished: …", a harness that
+ * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
  * without an API key, add a scenario here (and an e2e case to guard it).
  */
@@ -31,6 +34,8 @@ export interface ToolOutcome {
   text: string;
   isError: boolean;
   status?: string;
+  /** Model turns taken when the call was made (assistant messages up to and including it). */
+  turn?: number;
 }
 
 export interface ScriptInput {
@@ -51,6 +56,8 @@ const S12_NEW = "are subject to the limitation of liability in Section 7";
 
 const REWRITE = "Rewrite both clauses";
 const FLAG = "Just flag it";
+/** A follow-up comment in a thread the agent is already working on. */
+const FOLLOW_UP = /^\s*@agent\s+also\b/i;
 /** A question asks for an answer, not edits: the scripted scenarios only edit, so these get the honest reply. */
 const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
 
@@ -97,6 +104,19 @@ const summaries: Record<string, [outcome: "done" | "failed", summary: string]> =
 
 /** The tool calls for the next model turn. */
 export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: ScriptInput): ToolCall[] {
+  // New input came back from finish: handle its newest request as a run of its own, from the step reached since.
+  const newAt = results.map((r) => r.name === "finish" && r.text.startsWith("Not finished:")).lastIndexOf(true);
+  if (newAt >= 0) {
+    const update = results[newAt]!;
+    const latest = (field(update.text, "request") ?? "").split("\n\n").at(-1) ?? "";
+    return scriptedStep({
+      // The newest request first, then the run's own context, then the updated sections.
+      systemPrompt: `## Context\n"request": ${JSON.stringify(latest)}\n${prompt}\n${update.text}`,
+      tools,
+      turn: turn - (update.turn ?? turn),
+      results: results.slice(newAt + 1),
+    });
+  }
   const threadId = field(prompt, "threadId");
   const request = field(prompt, "request") ?? "";
   const continuation = prompt.split("## Continuation")[1];
@@ -192,6 +212,15 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
           ? work
           : unknownTask;
     return taskScript[Math.min(turn, taskScript.length - 1)]!;
+  }
+
+  // A follow-up comment in a thread: acknowledge it.
+  if (threadId && tools.includes("reply_to_thread") && FOLLOW_UP.test(request)) {
+    const acknowledge = [
+      [call("reply_to_thread", { threadId, body: `Got your follow-up: "${request.replace(/^\s*@agent\s+/i, "")}". I'm the mocked model, so I can only acknowledge it.` })],
+      [call("finish", { outcome: "done", summary: "Acknowledged the follow-up comment." })],
+    ];
+    return acknowledge[Math.min(turn, acknowledge.length - 1)]!;
   }
 
   const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId

@@ -196,6 +196,14 @@ export interface Run extends RunRef {
   summary?: string;
   /** Set on a continuation run: the run it continues and the answered approval that started it. */
   continues?: { run: string; approval: string };
+  /** Claimed by a harness that takes new input mid-run (`ClaimBody.midRun`). */
+  midRun?: boolean;
+  /**
+   * Events of this run's group that arrived while it was running and that the
+   * agent has not seen yet. Delivered when the agent calls finish (outcome
+   * done); then they join `inputs` (BRIEF-agent-interface.md §4).
+   */
+  pending?: number[];
 }
 
 /**
@@ -312,8 +320,13 @@ export type ToolResult =
   | { status: "executed"; output: unknown; reason?: string; text: string }
   | { status: "proposed"; proposalId: string; reason?: string; text: string }
   | { status: "denied"; reason: string; text: string }
-  /** `code: "run_ended"`: the run is no longer active; the harness should stop the agent. */
-  | { status: "error"; message: string; code?: "run_ended"; text: string };
+  /**
+   * `code: "run_ended"`: the run is no longer active; the harness should stop the agent.
+   * `code: "new_input"`: finish was refused because new input arrived; `text` carries it.
+   * The agent handles it and calls finish again; when the harness itself called finish,
+   * it gives `text` to the agent as the next user message.
+   */
+  | { status: "error"; message: string; code?: "run_ended" | "new_input"; text: string };
 
 /** A tool result before the engine words it for the model. */
 export type ToolOutcome = ToolResult extends infer R ? (R extends unknown ? Omit<R, "text"> : never) : never;
@@ -383,6 +396,13 @@ export interface ClaimBody {
   interactions?: string[];
   /** The harness's own "ask the user" tool, e.g. `AskUserQuestion` or `clarify`. Omit when it has none. */
   ask?: string;
+  /**
+   * The harness can give the agent a new user message in the same run. Events
+   * that arrive while its run works then join that run instead of the next one,
+   * and reach the agent when it calls finish (a `new_input` result). Omit when
+   * the harness's loop always stops at finish.
+   */
+  midRun?: boolean;
 }
 
 /** Every non-2xx response: a message that states the fix. */

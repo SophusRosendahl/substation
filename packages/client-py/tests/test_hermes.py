@@ -81,12 +81,32 @@ class HermesAdapterTest(unittest.TestCase):
     def test_no_answer_in_time_ends_the_run_needs_input(self):
         steps = [[(HERMES_ASK, {"question": "Rewrite or flag?"})], [("finish", {"outcome": "done", "summary": "should not run"})]]
         end, client, _ = run(steps, client=FakeClient(answers=[{"timed_out": True}]))
-        self.assertEqual(end.outcome, "needs_input")
-        self.assertNotIn("finish", [c[0] for c in client.calls])
+        self.assertIsNone(end, "the adapter ends the run itself")
+        self.assertEqual([(t, i["outcome"]) for t, i in client.calls], [("finish", "needs_input")], "the model's finish never ran")
 
     def test_stopping_without_finish_ends_done_with_the_last_text(self):
-        end, _, _ = run(["Nothing to change."])
-        self.assertEqual(end, RunEnd("done", "Nothing to change."))
+        end, client, _ = run(["Nothing to change."])
+        self.assertIsNone(end)
+        self.assertEqual(client.calls, [("finish", {"outcome": "done", "summary": "Nothing to change."})])
+
+    def test_new_input_mid_run_is_the_next_user_message_of_the_same_conversation(self):
+        client = FakeClient(new_input=["Not finished: a new event arrived. NEW COMMENT c2."])
+        end, client, model = run(["Answered c1.", "Answered c2 too."], client=client)
+        self.assertIsNone(end)
+        self.assertEqual([i["outcome"] for t, i in client.calls if t == "finish"], ["done", "done"])
+        self.assertEqual(client.calls[-1][1]["summary"], "Answered c2 too.")
+        second = model.requests[1]["messages"]
+        self.assertIn("NEW COMMENT c2", second[-1]["content"])
+        self.assertTrue(any(m["role"] == "assistant" and m.get("content") == "Answered c1." for m in second), "the earlier turn is kept")
+
+    def test_new_input_refuses_the_models_own_finish_and_the_model_carries_on(self):
+        client = FakeClient(new_input=["Not finished: a new event arrived. NEW COMMENT c2."])
+        steps = [[("finish", {"outcome": "done", "summary": "c1"})], [("finish", {"outcome": "done", "summary": "both"})]]
+        end, client, model = run(steps, client=client)
+        self.assertIsNone(end)
+        tool_message = [m for m in model.requests[1]["messages"] if m["role"] == "tool"][-1]
+        self.assertIn("NEW COMMENT c2", tool_message["content"])
+        self.assertEqual(client.calls[-1], ("finish", {"outcome": "done", "summary": "both"}))
 
     def test_a_package_claimed_without_ask_is_refused_with_the_fix(self):
         pkg = package(tools=("request_approval",))

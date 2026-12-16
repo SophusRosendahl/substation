@@ -28,7 +28,7 @@ def main() -> None:
         from agentos_client.hermes import HERMES_ASK, run_with_hermes
 
         # Hermes names its own "ask the user" tool, so the engine leaves request_approval out.
-        client = Client(harness="hermes", ask=HERMES_ASK)
+        client = Client(harness="hermes", ask=HERMES_ASK, mid_run=True)
         run = lambda pkg, s: run_with_hermes(pkg, client, stop=s, log=log, **model)
     else:
         from agentos_client.nat import run_with_nat

@@ -87,12 +87,14 @@ class NatAdapterTest(unittest.TestCase):
     def test_asking_ends_needs_input_like_pi(self):
         ask = {"name": "request_approval", "description": "Asks.", "policy": "auto", "inputSchema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}
         end, client, _ = run([[("request_approval", {"question": "Which cap?"})], "I asked."], pkg=package(extra=[ask]))
-        self.assertEqual(client.calls, [("request_approval", {"question": "Which cap?"})])
-        self.assertEqual(end, RunEnd("needs_input", "Asked the user; the answer starts a new run."))
+        self.assertIsNone(end, "the adapter ends the run itself")
+        self.assertEqual(client.calls[0], ("request_approval", {"question": "Which cap?"}))
+        self.assertEqual([(t, i["outcome"]) for t, i in client.calls[1:]], [("finish", "needs_input")])
 
     def test_stopping_without_finish_ends_done_with_the_last_text(self):
-        end, _, _ = run(["All done here."])
-        self.assertEqual(end, RunEnd("done", "All done here."))
+        end, client, _ = run(["All done here."])
+        self.assertIsNone(end)
+        self.assertEqual(client.calls, [("finish", {"outcome": "done", "summary": "All done here."})])
 
     def test_a_run_ended_elsewhere_stops_the_agent(self):
         class Ended(FakeClient):
@@ -108,7 +110,8 @@ class NatAdapterTest(unittest.TestCase):
         stop = threading.Event()
         stop.set()
         end, client, _ = run([[("reply_to_thread", {"body": "Hi"})], "x"], stop=stop)
-        self.assertEqual(end, RunEnd("failed", STOPPED_SUMMARY))
+        self.assertIsNone(end)
+        self.assertEqual(client.calls[-1], ("finish", {"outcome": "failed", "summary": STOPPED_SUMMARY}))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,9 @@
  *   answer and carries on in the same run. The engine's `request_approval`
  *   tool is not offered. If nobody answers in time, the run ends `needs_input`
  *   and the answer starts a continuation run, as with Pi.
+ * - New input mid-run: the prompt is a stream of user messages, so input that
+ *   arrives while the agent works (create the client with `midRun: true`) goes
+ *   into the same Claude Code session as the next user message.
  * - Environment: the Claude Code process gets only what `env` names, plus
  *   PATH and proxy settings, and a throwaway home and config directory. It
  *   never inherits this process's environment or the user's ~/.claude, so it
@@ -21,11 +24,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSdkMcpServer, query, type CanUseTool, type Query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ContextPackage, ToolSpec } from "@agentos/core";
 import { z } from "zod";
-import { endRun, STOPPED_SUMMARY } from "./end-run.js";
 import type { AgentosClient, RunEnd } from "./index.js";
+import { runSession, STOPPED_SUMMARY, type SessionEnd } from "./session.js";
 
 const SERVER = "agentos";
 const mcpName = (tool: string) => `mcp__${SERVER}__${tool}`;
@@ -59,16 +62,6 @@ export interface RunWithClaudeAgentOptions {
   pathToClaudeCodeExecutable?: string;
 }
 
-/** What happened while the agent worked; decides how to end a run the model did not finish. */
-interface ClaudeRunState {
-  finished: boolean;
-  ended: boolean;
-  /** A question is pending: nobody answered in time. */
-  asked: boolean;
-  /** Calls without a tool-use id so far; numbers their idempotency keys. */
-  calls: number;
-}
-
 /** The model's id for this tool call, which Claude Code passes to SDK MCP tools: the idempotency key. */
 function toolUseId(extra: unknown): string | undefined {
   const id = (extra as { _meta?: Record<string, unknown> } | undefined)?._meta?.["claudecode/toolUseId"];
@@ -93,7 +86,7 @@ function inputSchema(schema: object): z.ZodRawShape {
 export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosClient, options: RunWithClaudeAgentOptions): Promise<RunEnd | void> {
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
   const maxTurns = options.maxTurns ?? 25;
-  const state: ClaudeRunState = { finished: false, ended: false, asked: false, calls: 0 };
+  const session = runSession(pkg, client, log);
   const abort = new AbortController();
   const stop = () => abort.abort();
   options.signal?.addEventListener("abort", stop, { once: true });
@@ -111,12 +104,10 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
       description: spec.description,
       inputSchema: inputSchema(spec.inputSchema),
       handler: async (args: Record<string, unknown>, extra: unknown) => {
-        const result = await client.callTool(pkg.run.id, spec.name, args, toolUseId(extra) ?? `${spec.name}#${++state.calls}`);
-        if (result.status === "error" && result.code === "run_ended") state.ended = true;
-        if (spec.name === "finish" && result.status === "executed") state.finished = true;
+        const result = await session.call(spec.name, args, toolUseId(extra));
         // The run is over: stop the agent once this result is delivered. (Pi's
         // tools can end the loop themselves; here the harness interrupts.)
-        if (state.finished || state.ended) setImmediate(() => void running?.interrupt().catch(() => {}));
+        if (session.over) setImmediate(() => void running?.interrupt().catch(() => {}));
         return { content: [{ type: "text" as const, text: result.text }], isError: result.status === "error" || result.status === "denied" };
       },
     })),
@@ -137,7 +128,7 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
         signal,
       });
       if ("timedOut" in outcome) {
-        state.asked = true;
+        session.markAsked();
         return { behavior: "deny", message: "No answer yet. The run ends here and the answer starts a new run.", interrupt: true };
       }
       const { choice, text } = outcome.answer;
@@ -162,10 +153,12 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
   let result: Extract<SDKMessage, { type: "result" }> | undefined;
   let running: Query | undefined;
   let thrown: unknown;
+  let decided: SessionEnd | undefined;
+  const inbox = userMessages(pkg.prompt.user);
   try {
     if (!options.signal?.aborted) {
       running = query({
-        prompt: pkg.prompt.user,
+        prompt: inbox.messages,
         options: {
           model: options.model,
           systemPrompt: pkg.prompt.system,
@@ -184,42 +177,79 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
         },
       });
       for await (const message of running) {
-        if (message.type === "result") result = message;
         options.onMessage?.(message);
+        if (message.type !== "result") continue;
+        // The agent stopped. Unless the run is over, end it; new input comes back as its next message.
+        result = message;
+        const end = session.over ? undefined : await session.end(stopOf(result, maxTurns));
+        if (end && "next" in end) inbox.push(end.next);
+        else {
+          decided = end;
+          inbox.close();
+        }
       }
     }
   } catch (err) {
     // Stopping the agent after finish (or a cancelled run) is not an error.
-    if (!state.finished && !state.ended && !abort.signal.aborted) thrown = err;
+    if (!session.over && !abort.signal.aborted) thrown = err;
   } finally {
+    inbox.close();
     options.signal?.removeEventListener("abort", stop);
     rmSync(home, { recursive: true, force: true });
   }
 
-  if (state.finished || state.ended) return;
-  const problem = options.signal?.aborted
-    ? STOPPED_SUMMARY
-    : thrown
-      ? `Harness error: ${(thrown as Error).message}`
-      : result?.subtype === "error_max_turns"
-        ? `Stopped after ${maxTurns} model turns without calling finish. Raise maxTurns in runWithClaudeAgent's options or simplify the instructions.`
-        : result && result.subtype !== "success"
-          ? `Claude Agent SDK: ${result.subtype}${"errors" in result && result.errors.length ? ` (${result.errors.join("; ")})` : ""}.`
-          : result?.is_error
-            ? `Model error: ${result.result}${/api key|unauthori[sz]ed|401/i.test(result.result) ? " Check the model endpoint's key in the harness environment." : ""}`
-            : undefined;
-  const text = result?.subtype === "success" ? result.result.trim() : "";
-  const end: RunEnd = state.asked
-    ? { outcome: "needs_input", summary: `Waiting for an answer to the approval request.${problem ? ` (Then: ${problem})` : ""}` }
-    : problem
-      ? { outcome: "failed", summary: problem }
-      : { outcome: "done", summary: text ? truncate(text, 200) : "Ended without calling finish." };
-  try {
-    await endRun(client, pkg.run.id, end, log, options.signal?.aborted ? 1 : 5);
-  } catch (err) {
-    log((err as Error).message);
-    return end;
+  if (!decided && !session.over) {
+    const problem = options.signal?.aborted ? STOPPED_SUMMARY : thrown ? `Harness error: ${(thrown as Error).message}` : stopOf(result, maxTurns).problem;
+    decided = await session.end({ ...(problem ? { problem } : { text: "" }) }, { attempts: options.signal?.aborted ? 1 : 5 });
+    // The agent is gone: input that arrived meanwhile cannot reach it. The work loop says so on the run.
+    if ("next" in decided) return { outcome: "failed", summary: "New input arrived after the agent had stopped, so it was not handled. Mention the agent again." };
   }
+  if (decided && "unreachable" in decided) return decided.unreachable;
 }
 
-const truncate = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+/** Why Claude Code stopped without finish, from its result message. */
+function stopOf(result: Extract<SDKMessage, { type: "result" }> | undefined, maxTurns: number): { text?: string; problem?: string } {
+  const problem =
+    result?.subtype === "error_max_turns"
+      ? `Stopped after ${maxTurns} model turns without calling finish. Raise maxTurns in runWithClaudeAgent's options or simplify the instructions.`
+      : result && result.subtype !== "success"
+        ? `Claude Agent SDK: ${result.subtype}${"errors" in result && result.errors.length ? ` (${result.errors.join("; ")})` : ""}.`
+        : result?.is_error
+          ? `Model error: ${result.result}${/api key|unauthori[sz]ed|401/i.test(result.result) ? " Check the model endpoint's key in the harness environment." : ""}`
+          : undefined;
+  if (problem) return { problem };
+  return { text: result?.subtype === "success" ? result.result : "" };
+}
+
+/** The prompt as a stream of user messages: the first one now, more with push, and the stream ends with close. */
+function userMessages(first: string) {
+  const queue: string[] = [first];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  async function* messages(): AsyncGenerator<SDKUserMessage> {
+    for (;;) {
+      const text = queue.shift();
+      if (text !== undefined) {
+        yield { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+        continue;
+      }
+      if (closed) return;
+      await new Promise<void>((resolve) => (wake = resolve));
+    }
+  }
+  const poke = () => {
+    wake?.();
+    wake = undefined;
+  };
+  return {
+    messages: messages(),
+    push(text: string) {
+      queue.push(text);
+      poke();
+    },
+    close() {
+      closed = true;
+      poke();
+    },
+  };
+}

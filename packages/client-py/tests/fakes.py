@@ -65,16 +65,21 @@ class FakeModel:
 class FakeClient:
     """Stands in for the engine: records tool calls and questions."""
 
-    def __init__(self, answers=None, result_text="ok"):
+    def __init__(self, answers=None, result_text="ok", new_input=None):
         self.calls: list[tuple[str, dict]] = []
         self.keys: list[str] = []
         self.questions: list[tuple[str, list]] = []
         self.answers = list(answers or [])
         self.result_text = result_text
+        # Texts of new input that refuses the next finish(done) calls, one each (a mid-run engine).
+        self.new_input = list(new_input or [])
 
     def call_tool(self, run_id, tool, input, key):
         self.calls.append((tool, input))
         self.keys.append(key)
+        if tool == "finish" and input["outcome"] == "done" and self.new_input:
+            text = self.new_input.pop(0)
+            return {"status": "error", "code": "new_input", "message": "New input arrived.", "text": text}
         if tool == "finish":
             return {"status": "executed", "output": {"status": input["outcome"]}, "text": "done"}
         return {"status": "executed", "output": None, "text": self.result_text}

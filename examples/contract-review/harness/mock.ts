@@ -26,16 +26,19 @@ export function mockModel(): Model<any> {
         options?.signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
       });
     }
-    const results: ToolOutcome[] = context.messages.flatMap((m) =>
-      m.role === "toolResult"
+    let turns = 0;
+    const results: ToolOutcome[] = context.messages.flatMap((m) => {
+      if (m.role === "assistant") turns++;
+      return m.role === "toolResult"
         ? [{
             name: m.toolName,
             text: m.content.map((c) => (c.type === "text" ? c.text : "")).join(""),
             isError: m.isError,
+            turn: turns,
             ...((m.details as { status?: string } | undefined)?.status ? { status: (m.details as { status: string }).status } : {}),
           }]
-        : [],
-    );
+        : [];
+    });
     const calls = scriptedStep({
       systemPrompt: context.systemPrompt ?? "",
       tools: (context.tools ?? []).map((t) => t.name),
