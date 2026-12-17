@@ -115,3 +115,28 @@ test("every tool result carries the text the model sees", async () => {
   const done = await finish(engine, pkg.run.id);
   assert.equal(done.text, JSON.stringify({ status: "done" }));
 });
+
+test("a claim that looks for work while a run is queued does not sleep through its wake-up", async () => {
+  const base = sqliteStorage(":memory:");
+  let engine: ReturnType<typeof createEngine> | undefined;
+  let raced = false;
+  // The first look finds nothing; the event lands (and wakes claimers) before the claim starts waiting.
+  const storage: typeof base = {
+    ...base,
+    claimRun: async (...args: Parameters<typeof base.claimRun>) => {
+      const run = await base.claimRun(...args);
+      if (!raced) {
+        raced = true;
+        await engine!.record({ artifact: "comment:c1", change: "created", actor: human });
+      }
+      return run;
+    },
+  };
+  const mention = defineInteraction({ name: "comment.mention", trigger: { on: "comment.created" }, context: [], instructions: "Answer.", actions: [] });
+  engine = createEngine({ interactions: [mention], storage, claimWaitMs: 5_000 });
+  const started = Date.now();
+  const pkg = await engine.claim({ harness: "test" });
+  assert.ok(pkg, "the claim should get the run queued while it looked");
+  assert.ok(Date.now() - started < 1_000, `the claim slept through the wake-up (${Date.now() - started} ms)`);
+  await engine.close();
+});

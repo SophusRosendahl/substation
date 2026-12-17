@@ -213,7 +213,10 @@ export function createEngine(options: EngineOptions): Engine {
   // --- live fan-out ---------------------------------------------------------
   const listeners = new Set<{ targets: Set<string>; fn: EventListener; onClose?: (() => void) | undefined }>();
   const waiters = new Set<() => void>();
+  // Counts wake-ups, so a claim that looked for work while one happened looks again instead of sleeping.
+  let wakes = 0;
   const wakeClaimers = () => {
+    wakes++;
     for (const w of [...waiters]) w();
   };
 
@@ -549,6 +552,7 @@ export function createEngine(options: EngineOptions): Engine {
     }
     const deadline = Date.now() + claimWaitMs;
     while (!signal?.aborted && !closed) {
+      const seen = wakes;
       const run = await storage.claimRun(body.harness, body.interactions, { midRun: body.midRun === true });
       if (run) {
         await emit({
@@ -567,6 +571,7 @@ export function createEngine(options: EngineOptions): Engine {
         }
         return pkg;
       }
+      if (wakes !== seen) continue;
       const remaining = deadline - Date.now();
       if (remaining <= 0) return null;
       await new Promise<void>((resolve) => {
