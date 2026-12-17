@@ -1,24 +1,47 @@
-# agentos (working name)
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="agentos: agents that work inside your app's documents, comments and tasks. A comment tags the agent, which proposes a tracked change that a person accepts. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit." width="100%">
+</p>
 
-**Agents that work inside your app's objects (documents, comments, tasks), with proposals, an audit log and live updates. Bring your own harness.**
+<p align="center">
+  <a href="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/status-v0%20preview-orange" alt="Status: v0 preview">
+  <img src="https://img.shields.io/badge/node-%E2%89%A522.13-339933" alt="Node 22.13 or newer">
+  <img src="https://img.shields.io/badge/TypeScript%20%2B%20Python-clients-3178c6" alt="TypeScript and Python clients">
+</p>
+
+<p align="center">
+  <a href="#try-it-in-a-minute">Try it</a> ·
+  <a href="#you-write-the-interactions">Write an interaction</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="AGENTS.md">For coding agents</a>
+</p>
+
+**agentos connects an app's objects (documents, comments, tasks) to the agent harness that does the work.** People tag the agent where they already are. The agent gets the right context and tools that the engine checks against policy. Its changes arrive as proposals people accept, every change lands in one event log, and the UI shows the agent working live.
 
 ![The contract-review demo: someone selects §7 and tags the agent in a comment. The thread shows the agent's steps live, its edits to §7 and §12 appear as tracked changes, and Accept applies both.](docs/assets/demo.gif)
 
-Someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
+In the demo, someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
-agentos is not an agent loop. A harness (Pi, the Claude Agent SDK, Hermes or the NVIDIA NeMo Agent Toolkit today) runs the agent. agentos:
-- turns app events into runs with the right context;
-- gives the harness tools that are checked against policy;
-- records every change in one append-only log;
-- streams the agent's activity to the UI where it acts.
+agentos is not an agent loop. A harness runs the agent; agentos is the plumbing around it:
+
+| | |
+| --- | --- |
+| **Triggers and context** | App events become runs, with the artifact, its thread and its neighbours compiled into one prompt that every harness gets word for word. |
+| **Policy in the engine** | Every tool call is checked: `auto`, `propose`, `deny`, or your users' own approval rules. Never left to the harness. |
+| **Proposals, not surprises** | Changes that need approval wait for a person; the agent moves on. Stale proposals are marked with the reason. |
+| **One event log** | Human and agent changes in one append-only log, with every run's prompt and calls kept for replay. |
+| **Live UI** | React hooks and components for the agent's activity: status, steps, tracked changes, questions. |
+| **Your harness** | Pi and the Claude Agent SDK (TypeScript), Hermes and the NVIDIA NeMo Agent Toolkit (Python). |
 
 ## Try it in a minute
 
-Needs Node 22.13 or newer (the engine uses `node:sqlite`).
+Needs Node 22.13 or newer (the engine uses `node:sqlite`). No API key and no cloud service: a mocked model plays the scripted requests, and everything runs on your machine.
 
 ```bash
+git clone https://github.com/SophusRosendahl/Dialogue.git agentos && cd agentos
 npm install
-npm run dev          # no API key needed: a mocked model plays the scripted requests
+npm run dev
 ```
 
 Open http://localhost:5173, select text in §7, and try these:
@@ -138,11 +161,8 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 ## Status
 
-v0. All five steps of [`docs/BRIEF.md`](docs/BRIEF.md) are done:
-1. contract and developer API;
-2. engine;
-3. Pi harness;
-4. example app;
-5. guards: `check`, replay, CI against a mocked model, and the agent-DX eval.
+**v0 preview.** The packages are not on npm or PyPI yet: to build on agentos today, clone the repo and add your app under `examples/` (the npm workspace links the packages), or copy `examples/contract-review` as a start. The HTTP contract is versioned (`x-agentos` header); expect it to change before 1.0.
 
-Since then: a task tracker, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), and the agent-interface contract. Next come adapters for LangGraph and QM, and runs on real models.
+Done: all five steps of [`docs/BRIEF.md`](docs/BRIEF.md) (contract and developer API, engine, Pi harness, example app, and the guards: `check`, replay, CI against a mocked model, the agent-DX eval), then the task tracker, the kits, the React connector, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), the agent-interface contract, and engine authentication (`createHandler({ identify })`).
+
+Next: published packages, runs on real models in CI, adapters for LangGraph and QM, and connectors for more web frameworks.
