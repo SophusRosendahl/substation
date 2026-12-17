@@ -72,7 +72,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           severity: "error",
           code: "not_a_resolver",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in context that is not a resolver. Import it from agent/resolvers.ts, created with defineResolver().`,
+          message: `Interaction "${interaction.name}" lists something in context that is not a resolver. Create it with defineResolver() (agent/resolvers.ts) or take it from a kit (@agentos/kits).`,
         });
         continue;
       }
@@ -93,7 +93,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           severity: "error",
           code: "not_an_action",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Import it from agent/actions.ts, created with defineAction().`,
+          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/actions.ts) or take it from a kit (@agentos/kits).`,
         });
         continue;
       }
@@ -115,8 +115,8 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           interaction: interaction.name,
           action: action.name,
           message: sameShape
-            ? `Two different actions are named "${action.name}". Give each a unique name, or reuse the same object from agent/actions.ts.`
-            : `Action "${action.name}" is defined twice with different policies, which would let one interaction override another's policy. Define it once in agent/actions.ts; use a policy function if the decision depends on input.`,
+            ? `Two different actions are named "${action.name}". Give each a unique name, or reuse the same object (create a kit once and share it).`
+            : `Action "${action.name}" is defined twice with different policies, which would let one interaction override another's policy. Define it once (create a kit once) and share the object; use a policy function if the decision depends on input.`,
         });
       }
       actionsByName.set(action.name, action);

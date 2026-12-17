@@ -3,7 +3,7 @@
  * Connect/Express/Vite middleware and from `http.createServer`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ENGINE_HEADER, type ArtifactRef, type HttpContract, type StreamReady } from "@agentos/core";
+import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@agentos/core";
 import { EngineError, type Engine } from "./engine.js";
 
 export type NodeHandler = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => Promise<void>;
@@ -11,6 +11,18 @@ export type NodeHandler = (req: IncomingMessage, res: ServerResponse, next?: (er
 export interface HandlerOptions {
   /** Mount path. Default `/agentos`. */
   basePath?: string;
+  /**
+   * Who is calling. Set it whenever anyone but you can reach the engine:
+   * return the person behind a UI request (from your app's session cookie;
+   * the browser sends it with every request) and a principal of kind "agent"
+   * for your harness (`AGENTOS_TOKEN`, sent as `Authorization: Bearer …`),
+   * or undefined. Then a request without a caller gets 401; harness routes
+   * need an agent or system caller, approving, rejecting and answering a
+   * human one; and the `by` (and a human's event `actor`) in a body is
+   * replaced by the caller, so no one can act as someone else. Without it,
+   * the engine trusts every request: fine on localhost only.
+   */
+  identify?: (req: IncomingMessage) => Principal | undefined | Promise<Principal | undefined>;
 }
 
 type Body<R extends keyof HttpContract> = HttpContract[R]["body"];
@@ -62,7 +74,7 @@ async function readJson(req: IncomingMessage): Promise<any> {
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", [ENGINE_HEADER]: "1" });
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", [ENGINE_HEADER]: CONTRACT_VERSION });
   res.end(JSON.stringify(body));
 }
 
@@ -91,6 +103,17 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
     const method = req.method ?? "GET";
 
     try {
+      const caller = options.identify ? await options.identify(req) : undefined;
+      if (options.identify && !caller) {
+        throw new EngineError(401, "Not signed in. A harness sends Authorization: Bearer <its token> (AGENTOS_TOKEN); a browser needs the app's session.");
+      }
+      /** Only these kinds of caller may use the route (when `identify` is set). */
+      const need = (kinds: PrincipalKind[], what: string) => {
+        if (caller && !kinds.includes(caller.kind)) throw new EngineError(403, `${what} is only for ${kinds.join(" or ")} callers; this request is from ${caller.kind} ${caller.id}.`);
+      };
+      const harness = () => need(["agent", "system"], "This harness route");
+      /** The caller acts as itself, whatever the body says. */
+      const as = <B extends { by: Principal }>(body: B): B => (caller ? { ...body, by: caller } : body);
       let parts: string[];
       try {
         parts = path.split("/").filter(Boolean).map(decodeURIComponent);
@@ -99,6 +122,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /runs/claim
       if (method === "POST" && path === "/runs/claim") {
+        harness();
         const body: Body<"POST /runs/claim"> = await readJson(req);
         const abort = new AbortController();
         res.on("close", () => abort.abort());
@@ -106,11 +130,13 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /runs/:runId/tools/:tool
       if (method === "POST" && parts[0] === "runs" && parts[2] === "tools" && parts.length === 4) {
+        harness();
         const body: Body<"POST /runs/:runId/tools/:tool"> = await readJson(req);
         return send(res, 200, await engine.callTool(parts[1]!, parts[3]!, body));
       }
       // POST /runs/:runId/approvals
       if (method === "POST" && parts[0] === "runs" && parts[2] === "approvals" && parts.length === 3) {
+        harness();
         const body: Body<"POST /runs/:runId/approvals"> = await readJson(req);
         return send(res, 200, await engine.requestApproval(parts[1]!, body));
       }
@@ -129,18 +155,21 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /approvals/:id/answer
       if (method === "POST" && parts[0] === "approvals" && parts[2] === "answer" && parts.length === 3) {
+        need(["human"], "Answering the agent");
         const body: Body<"POST /approvals/:approvalId/answer"> = await readJson(req);
-        return send(res, 200, await engine.answer(parts[1]!, body));
+        return send(res, 200, await engine.answer(parts[1]!, as(body)));
       }
       // POST /runs/:runId/heartbeat
       if (method === "POST" && parts[0] === "runs" && parts[2] === "heartbeat" && parts.length === 3) {
+        harness();
         await readJson(req);
         return send(res, 200, await engine.heartbeat(parts[1]!));
       }
       // POST /runs/:runId/cancel
       if (method === "POST" && parts[0] === "runs" && parts[2] === "cancel" && parts.length === 3) {
+        need(["human", "system"], "Cancelling a run");
         const body: Body<"POST /runs/:runId/cancel"> = await readJson(req);
-        return send(res, 200, await engine.cancel(parts[1]!, body.by));
+        return send(res, 200, await engine.cancel(parts[1]!, as(body).by));
       }
       // GET /runs?target=
       if (method === "GET" && path === "/runs") {
@@ -153,8 +182,9 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /events
       if (method === "POST" && path === "/events") {
+        need(["human", "system"], "Recording a change");
         const body: Body<"POST /events"> = await readJson(req);
-        return send(res, 200, await engine.record(body));
+        return send(res, 200, await engine.record(caller?.kind === "human" ? { ...body, actor: caller } : body));
       }
       // GET /events/stream?target=
       if (method === "GET" && path === "/events/stream") {
@@ -167,9 +197,10 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
       }
       // POST /proposals/:id/approve | reject
       if (method === "POST" && parts[0] === "proposals" && parts.length === 3) {
-        const body: Body<"POST /proposals/:proposalId/approve"> = await readJson(req);
-        if (parts[2] === "approve") return send(res, 200, await engine.approve(parts[1]!, body.by));
-        if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, body.by));
+        need(["human"], "Deciding a proposal");
+        const { by } = as(await readJson(req) as Body<"POST /proposals/:proposalId/approve">);
+        if (parts[2] === "approve") return send(res, 200, await engine.approve(parts[1]!, by));
+        if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, by));
       }
       return send(res, 404, {
         error: `No route ${method} ${path}. See HttpContract in @agentos/core for the routes under ${base}.`,
@@ -227,7 +258,7 @@ async function stream(engine: Engine, url: URL, req: IncomingMessage, res: Serve
     "cache-control": "no-store",
     connection: "keep-alive",
     "x-accel-buffering": "no",
-    [ENGINE_HEADER]: "1",
+    [ENGINE_HEADER]: CONTRACT_VERSION,
   });
   res.write(": connected\n\n");
 

@@ -5,6 +5,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  CONTRACT_VERSION,
   ENGINE_HEADER,
   type ApprovalAnswer,
   type ApprovalRequest,
@@ -40,6 +41,8 @@ export type ApprovalOutcome =
 export interface ClientOptions {
   /** Engine URL including the mount path, e.g. `http://localhost:5173/agentos`. Default: $AGENTOS_URL. */
   url?: string;
+  /** Sent as `Authorization: Bearer <token>`, for an engine whose `identify` checks it. Default: $AGENTOS_TOKEN. */
+  token?: string;
   /** Name of this harness, recorded on claimed runs. */
   harness: string;
   /** Only claim runs of these interactions. */
@@ -108,14 +111,17 @@ export function createClient(options: ClientOptions): AgentosClient {
     throw new Error(`${url ? `"${url}" is not an engine URL` : "No engine URL"}. Pass { url } or set AGENTOS_URL, e.g. http://localhost:5173/agentos.`);
   }
 
+  const token = options.token ?? process.env.AGENTOS_TOKEN;
+  const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+
   async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-    return request<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, signal);
+    return request<T>(path, { method: "POST", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify(body) }, signal);
   }
 
   async function request<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(`${url}${path}`, { ...init, ...(signal ? { signal } : {}) });
+      res = await fetch(`${url}${path}`, { ...init, headers: { ...auth, ...(init.headers as Record<string, string>) }, ...(signal ? { signal } : {}) });
     } catch (err) {
       if (signal?.aborted) throw err;
       const cause = (err as { cause?: { code?: string; message?: string } }).cause;
@@ -128,6 +134,10 @@ export function createClient(options: ClientOptions): AgentosClient {
     if (!res.headers.has(ENGINE_HEADER)) {
       await res.body?.cancel();
       throw new Error(notEngine(`${url}${path}`, res.status, `AGENTOS_URL must include the mount path (e.g. ${new URL(url).origin}/agentos).`));
+    }
+    if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
+      await res.body?.cancel();
+      throw new Error(`The engine at ${url} speaks contract version ${res.headers.get(ENGINE_HEADER)}; this client speaks ${CONTRACT_VERSION}. Use the same agentos version for the engine and @agentos/client.`);
     }
     const text = await res.text();
     let data: T & { error?: string };

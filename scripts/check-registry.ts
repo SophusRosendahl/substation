@@ -1,6 +1,6 @@
 /**
  * Registry validation for every app under examples/: loads agent/interactions.ts,
- * agent/actions.ts and agent/engine.ts, validates them and prints JSON, then a
+ * agent/actions.ts (its actions, and those of the kits it exports) and agent/engine.ts, validates them and prints JSON, then a
  * one-line summary on stderr. Exit code 1 on errors.
  * Runs against a throwaway data dir so it never touches app data.
  */
@@ -24,15 +24,19 @@ for (const app of apps) {
   const interactions = Object.values(await load("interactions.ts")).filter(
     (v): v is InteractionDefinition => (v as InteractionDefinition)?.kind === "interaction",
   );
-  const actions = Object.values(await load("actions.ts")).filter((v): v is ActionDefinition => (v as ActionDefinition)?.kind === "action");
+  // Actions exported from actions.ts, and those of the kits it exports (e.g. `docs.proposeEdit`), with where they come from.
+  const isAction = (v: unknown): v is ActionDefinition => (v as ActionDefinition)?.kind === "action";
+  const actions = Object.entries(await load("actions.ts")).flatMap(([name, v]) =>
+    isAction(v) ? [{ action: v, from: name }] : v && typeof v === "object" ? Object.entries(v).filter(([, a]) => isAction(a)).map(([key, a]) => ({ action: a as ActionDefinition, from: `${name}.${key}` })) : [],
+  );
   const registryIssues = validateRegistry(interactions);
   issues.push(...registryIssues);
   // toolsFor throws for an interaction the registry rejects; those errors are already in issues.
   const rejected = new Set(registryIssues.filter((i) => i.severity === "error").map((i) => i.interaction));
   const used = new Set(interactions.flatMap((i) => i.actions));
-  for (const action of actions) {
+  for (const { action, from } of actions) {
     if (!used.has(action)) {
-      issues.push({ severity: "warning", code: "unused_action", action: action.name, message: `Action "${action.name}" is defined in agent/actions.ts but no interaction lists it. Add it to an interaction's actions or delete it.` });
+      issues.push({ severity: "warning", code: "unused_action", action: action.name, message: `Action "${action.name}" (${from} in agent/actions.ts) is not listed by any interaction. Add ${from} to an interaction's actions, or delete it.` });
     }
   }
   if (!interactions.length) {

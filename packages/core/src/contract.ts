@@ -50,6 +50,12 @@ export function parseArtifact(ref: ArtifactRef): { type: string; id: string } {
  * mount path, e.g. `/agentos`).
  */
 export const ENGINE_HEADER = "x-agentos";
+/**
+ * The version of this contract, sent as the ENGINE_HEADER's value. A client
+ * built for another version refuses to talk to the engine, with the fix.
+ * Bump it on any breaking change to a route, a body or a response.
+ */
+export const CONTRACT_VERSION = "1";
 
 export type PrincipalKind = "human" | "agent" | "system";
 

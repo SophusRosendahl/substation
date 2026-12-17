@@ -301,7 +301,7 @@ export function createEngine(options: EngineOptions): Engine {
       if (!isArtifactRef(group)) throw new Error(`it returned ${JSON.stringify(group)}, not an artifact reference "type:id"`);
       return group;
     } catch (err) {
-      log(`Interaction "${interaction.name}" trigger.group failed on event ${event.seq}: ${(err as Error).message}. Fix it in agent/interactions.ts; the event got its own run.`);
+      log(`Interaction "${interaction.name}" trigger.group failed on event ${event.seq}: ${(err as Error).message}. Fix the trigger in agent/interactions.ts (a kit's trigger: the store you gave the kit); the event got its own run.`);
       return event.artifact;
     }
   }
@@ -362,7 +362,7 @@ export function createEngine(options: EngineOptions): Engine {
         try {
           if (interaction.trigger.when && !interaction.trigger.when(event)) continue;
         } catch (err) {
-          log(`Interaction "${interaction.name}" trigger.when threw on event ${event.seq}: ${(err as Error).message}. Fix it in agent/interactions.ts; this event did not start it.`);
+          log(`Interaction "${interaction.name}" trigger.when threw on event ${event.seq}: ${(err as Error).message}. Fix the trigger in agent/interactions.ts (a kit's trigger: the store you gave the kit); this event did not start it.`);
           continue;
         }
         const group = groupOf(interaction, event);
@@ -442,7 +442,7 @@ export function createEngine(options: EngineOptions): Engine {
       try {
         context[resolver.name] = await resolver.resolve({ trigger: inputs[0]!, inputs, onBehalfOf });
       } catch (err) {
-        throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts.`);
+        throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts, or, for a kit's resolver, the store you gave the kit.`);
       }
       sections.push({ resolver, value: context[resolver.name] });
     }
@@ -587,7 +587,7 @@ export function createEngine(options: EngineOptions): Engine {
   // --- tool calls -----------------------------------------------------------
   /** Evaluates an action's policy. Fails closed: a policy that throws or returns no decision denies. */
   function decide(action: ActionDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
-    const fix = `Fix the policy of ${action.name} in agent/actions.ts.`;
+    const fix = `Fix the policy of ${action.name} in agent/actions.ts, or, for a kit's action, the rules and fallback you gave the kit.`;
     if (typeof action.policy !== "function") {
       if (DECISIONS.has(action.policy)) return { decision: action.policy };
       return { decision: "deny", reason: `The policy for ${action.name} is ${JSON.stringify(action.policy)}, not "auto", "propose", "deny" or a function, so the call was denied. ${fix}` };

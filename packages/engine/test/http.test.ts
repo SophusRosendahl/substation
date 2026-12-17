@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { defineInteraction, ENGINE_HEADER, type LogEvent, type StreamReady } from "@agentos/core";
+import { defineInteraction, ENGINE_HEADER, type LogEvent, type Principal, type StreamReady } from "@agentos/core";
 import { createEngine, createHandler, sqliteStorage } from "../src/index.js";
 
 const human = { kind: "human", id: "u1" } as const;
@@ -208,4 +208,27 @@ test("mounted after a JSON body parser (express.json()): the parsed body is used
   const dropped = await fetch(`${base}/events`, { method: "POST", headers: { "content-type": "application/json", "x-drop": "1" }, body });
   assert.equal(dropped.status, 500);
   assert.match((await dropped.json()).error, /already read by another middleware.*Mount createHandler before your body parser/);
+});
+
+test("identify: no caller is 401; callers act as themselves; harness and human routes are kept apart", async (t) => {
+  const engine = createEngine({
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [] })],
+    storage: sqliteStorage(":memory:"),
+    claimWaitMs: 20,
+  });
+  const callers: Record<string, Principal> = { "Bearer harness": { kind: "agent", id: "pi" }, "Bearer sam": { kind: "human", id: "u_sam" } };
+  const server = createServer(createHandler(engine, { identify: (req) => callers[req.headers.authorization ?? ""] })).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => (server.closeAllConnections(), server.close(), engine.close()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/agentos`;
+  const call = (path: string, as: string | undefined, body?: object) =>
+    fetch(`${base}${path}`, body ? { method: "POST", headers: { "content-type": "application/json", ...(as ? { authorization: as } : {}) }, body: JSON.stringify(body) } : { headers: as ? { authorization: as } : {} });
+
+  await error(await call("/runs?target=doc:a", undefined), 401, /Not signed in/);
+  await error(await call("/runs/claim", "Bearer sam", { harness: "pi" }), 403, /harness route is only for agent or system callers/);
+  assert.equal((await call("/runs/claim", "Bearer harness", { harness: "pi" })).status, 200);
+  await error(await call("/proposals/p_1/approve", "Bearer harness", { by: human }), 403, /Deciding a proposal is only for human callers/);
+  // A person records a change as someone else: the engine records it as them.
+  const event = (await (await call("/events", "Bearer sam", { artifact: "comment:c1", change: "created", actor: { kind: "human", id: "u_boss" } })).json()) as LogEvent;
+  assert.equal(event.actor.id, "u_sam");
 });

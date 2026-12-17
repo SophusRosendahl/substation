@@ -152,7 +152,19 @@ await engine.record({
 
 and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `examples/contract-review/server.ts` is a complete production server (engine, app API and web build).
 
-The handler has no authentication, and it trusts the `by` in approve, reject, answer and cancel requests. Serve the mount only where your app's own auth or a private network protects it.
+Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost. Anywhere else, pass `identify`, which says who is calling:
+
+```ts
+createHandler(engine, {
+  identify: (req) =>
+    req.headers.authorization === `Bearer ${process.env.AGENTOS_TOKEN}` ? { kind: "agent", id: "worker" } // your harness
+    : sessionUser(req),                                                                                    // the person, from your app's session cookie
+});
+```
+
+Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. Harness clients send `AGENTOS_TOKEN` as `Authorization: Bearer …` (TypeScript and Python alike); the browser sends its cookies.
+
+Every response carries `x-agentos: <contract version>` (`CONTRACT_VERSION` in `@agentos/core`). The TypeScript, Python and React clients refuse an engine of another version, with the fix.
 
 ## Kits: ready-made agent modules
 

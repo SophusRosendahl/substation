@@ -39,7 +39,7 @@ export function renderSection(resolver: ResolverDefinition, value: unknown): { t
     try {
       text = resolver.render(value);
     } catch (err) {
-      throw new Error(`Resolver "${resolver.name}": render threw (${(err as Error).message}). Fix render in agent/resolvers.ts.`);
+      throw new Error(`Resolver "${resolver.name}": render threw (${(err as Error).message}). Fix render where the resolver is defined (agent/resolvers.ts, or the kit that made it).`);
     }
   } else {
     text = JSON.stringify(value ?? null, null, 2);

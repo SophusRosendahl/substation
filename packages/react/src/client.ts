@@ -4,6 +4,7 @@
  * calls per artifact. React hooks in `./index` are thin wrappers over this.
  */
 import {
+  CONTRACT_VERSION,
   ENGINE_HEADER,
   isArtifactRef,
   type ApprovalRequest,
@@ -412,6 +413,9 @@ export class AgentosBrowserClient {
             ? `${url} answered HTTP ${res.status}: an auth layer in front of the agentos engine refused the request.`
             : `${url} answered HTTP ${res.status} but is not the agentos engine. Set baseUrl to the path the app serves agentos at (default "/agentos").`,
       );
+    }
+    if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
+      throw new Error(`The agentos engine speaks contract version ${res.headers.get(ENGINE_HEADER)}; @agentos/react speaks ${CONTRACT_VERSION}. Use the same agentos version for the engine and the UI.`);
     }
     const data = (await res.json().catch(() => undefined)) as unknown;
     if (!res.ok) {

@@ -35,6 +35,8 @@ __all__ = [
 ]
 
 ENGINE_HEADER = "x-agentos"
+#: The contract version this client speaks; the engine sends its own as the ENGINE_HEADER value.
+CONTRACT_VERSION = "1"
 # Default time a harness waits for a human's answer before ending the run `needs_input`.
 DEFAULT_APPROVAL_TIMEOUT_S = 10 * 60
 # How often work_loop renews the lease of the run it is handling; keep it well under the engine's runTimeoutMs.
@@ -80,7 +82,7 @@ class Client:
     RunSession.end() returning `next`.
     """
 
-    def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None, mid_run: bool = False):
+    def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None, mid_run: bool = False, token: Optional[str] = None):
         url = (url or os.environ.get("AGENTOS_URL") or "").rstrip("/")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise ValueError(f'{url and f"{url!r} is not an engine URL" or "No engine URL"}. Pass url= or set AGENTOS_URL, e.g. http://localhost:5173/agentos.')
@@ -89,11 +91,13 @@ class Client:
         self.interactions = interactions
         self.ask = ask
         self.mid_run = mid_run
+        # Sent as Authorization: Bearer, for an engine whose identify checks it.
+        self.token = token or os.environ.get("AGENTOS_TOKEN")
 
     # --- HTTP -------------------------------------------------------------
     def _request(self, method: str, path: str, body: Any = None, timeout: float = 90) -> Any:
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(f"{self.url}{path}", data=data, method=method, headers={"content-type": "application/json"} if data else {})
+        req = urllib.request.Request(f"{self.url}{path}", data=data, method=method, headers={**({"content-type": "application/json"} if data else {}), **({"authorization": f"Bearer {self.token}"} if self.token else {})})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as res:
                 status, headers, raw = res.status, res.headers, res.read()
@@ -105,6 +109,8 @@ class Client:
             ) from err
         if ENGINE_HEADER not in headers:
             raise RuntimeError(f"{self.url}{path} answered HTTP {status} but is not an agentos engine. AGENTOS_URL must include the mount path (e.g. /agentos).")
+        if headers[ENGINE_HEADER] != CONTRACT_VERSION:
+            raise RuntimeError(f"The engine at {self.url} speaks contract version {headers[ENGINE_HEADER]}; this client speaks {CONTRACT_VERSION}. Use the same agentos version for the engine and agentos-client.")
         try:
             parsed = json.loads(raw or b"null")
         except json.JSONDecodeError as err:

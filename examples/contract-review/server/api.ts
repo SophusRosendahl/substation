@@ -12,7 +12,7 @@ import { z } from "zod";
 import { comments, tasks } from "../agent/actions.js";
 import { documents, rules, setRule, taskStore, threads } from "../agent/db.js";
 import { engine } from "../agent/engine.js";
-import { people } from "../agent/seed.js";
+import { people, seed } from "../agent/seed.js";
 
 /** v0 has no auth: one demo user. */
 export const user: Principal = { kind: "human", id: "u_demo", name: "Sam (Legal)" };
@@ -50,6 +50,13 @@ const routes: Route[] = [
   ["GET", /^docs$/, () => documents.list()],
   ["GET", /^docs\/([^/]+)$/, (_, id) => docOr404(id)],
   ["GET", /^docs\/([^/]+)\/comments$/, (_, id) => threads.ofDoc(id)],
+  // Puts a document back to its seed text: for replaying the demo (and the e2e scenarios) on the same data.
+  ["POST", /^docs\/([^/]+)\/reset$/, async (_, id) => {
+    const seeded = seed.find((d) => d.id === id) ?? fail(`No seeded document ${id}. List documents with GET /api/docs.`, 404);
+    documents.saveBlocks(id, seeded.blocks);
+    await engine.record({ artifact: `doc:${id}`, change: "updated", actor: user });
+    return documents.get(id);
+  }],
   ["POST", /^comments$/, async (req) => comments.post(engine, await json(req, commentInput, commentShape), user)],
   ["GET", /^rules$/, () => rules.all().map((r) => ({ ...r, section: r.blockId ? sectionName(documents.get(r.docId)?.blocks.find((b) => b.id === r.blockId), r.blockId) : null }))],
   ["POST", /^rules$/, async (req) => {

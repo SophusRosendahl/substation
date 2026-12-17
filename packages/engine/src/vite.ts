@@ -17,7 +17,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { ENGINE_HEADER } from "@agentos/core";
+import { CONTRACT_VERSION, ENGINE_HEADER } from "@agentos/core";
 import type { Plugin, ViteDevServer } from "vite";
 import type { Engine } from "./engine.js";
 import { createHandler, type NodeHandler } from "./http.js";
@@ -101,7 +101,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
           .catch((err: Error) => {
             // Answer as the engine, so clients show this error instead of blaming AGENTOS_URL.
             if (res.headersSent) return next(err);
-            res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: "1" });
+            res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: CONTRACT_VERSION });
             res.end(JSON.stringify({ error: `${options.engine} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
           });
       });

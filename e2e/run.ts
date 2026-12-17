@@ -17,11 +17,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
-import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { seed } from "../examples/contract-review/agent/seed.js";
 
 const port =
   Number(process.env.PORT) ||
@@ -220,9 +218,7 @@ async function scenarios() {
 
   // --- Scenario 3: edit directly. Put the contract back first: the hero scenario changed it. ---
   {
-    const app = new DatabaseSync(path.join(dataDir, "app.db"));
-    app.prepare("UPDATE records SET data = ? WHERE kind = 'doc' AND id = 'contract'").run(JSON.stringify(seed.find((d) => d.id === "contract")));
-    app.close();
+    await post("/api/docs/contract/reset", {});
     const c = await post("/api/comments", {
       docId: "contract", body: "@agent align this with our liability cap in the playbook", mode: "edit",
       anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer",
@@ -269,9 +265,7 @@ async function scenarios() {
 
   // --- Scenario 5: a follow-up comment while the agent works. Put the contract back first. ---
   {
-    const app = new DatabaseSync(path.join(dataDir, "app.db"));
-    app.prepare("UPDATE records SET data = ? WHERE kind = 'doc' AND id = 'contract'").run(JSON.stringify(seed.find((d) => d.id === "contract")));
-    app.close();
+    await post("/api/docs/contract/reset", {});
     const c = await hero();
     for (let i = 0; i < 400 && (await runsAbout(c.id))[0]?.status !== "running"; i++) await new Promise((r) => setTimeout(r, 25));
     if ((await runsAbout(c.id))[0]?.status !== "running") fail("the run never showed as running, so the follow-up could not arrive mid-run");
