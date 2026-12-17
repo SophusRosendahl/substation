@@ -122,7 +122,25 @@ An interaction's instructions stop routing by intent. They state what every run 
 - **Questions back** go to the origin: `request_approval` with `target: chat:<userId>` or `thread:<id>`. The chat panel shows questions with answer buttons, as threads do.
 - This settles `BRIEF-agent-interface.md` §2's "a future surface without a triggering event (chat …) starts a run first": a chat message is an event, so chat needs no special path.
 
-## 9. Demo scenarios (mocked model, e2e on all four harnesses)
+## 9. UI connectors: React first
+
+An agent's work should show where it acts (`BRIEF.md`), but today each app wires that up by hand: the demo has about 300 lines of agent UI (suggestion cards, run timeline, agent status, question buttons). A connector does it once.
+
+- **Layers.** `AgentosBrowserClient` (`@agentos/react/client`) is plain TypeScript: the event stream, runs, proposals, approvals, approve, reject, answer, cancel. A connector is a thin binding over it for one UI framework, plus components. React is the first; Vue, Svelte and others later reuse the same client and add only their bindings and components.
+- **What every connector covers:**
+  1. **Location both ways:** a click on a link calls the app's `onNavigate(location)`, so the app scrolls to the spot. The connector never needs the app's router or editor.
+  2. **Proposals in place**, with accept and reject wired to the engine. The app renders the change itself (a text diff, a cell), because only it knows its format.
+  3. **Live activity:** whether the agent is working on an artifact, its progress line and where.
+  4. **Questions in place**, with option buttons or a free-text answer.
+  5. **The run's effects** (§6), each with its outcome and a link to its place.
+- **React v1 (`@agentos/react`).** The hooks it has stay (`useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents`) and it gains:
+  - components: `<AgentStatus about>`, `<RunSteps runId>`, `<Proposals target render>`, `<Questions target>`, `<RunEffects runId>`;
+  - hooks: `useRunEffects(runId)`, `useAgentActivity(target)`;
+  - `onNavigate(location)` on `AgentosProvider`.
+- **Headless by default.** Components ship a plain default look styled through `data-*` attributes and CSS variables, so an app with Tailwind or shadcn restyles them; an app that wants full control keeps using the hooks.
+- **Later: connectors for standard libraries** of an artifact kind (TipTap for text, a spreadsheet grid), built on the React layer: they map the library's selection to a `Location` and back, and draw proposals as the library's own suggestions.
+
+## 10. Demo scenarios (mocked model, e2e on all four harnesses)
 
 1. **Rest of the document.** Comment on §7: "Make the cap 2× fees here and keep the rest of the document consistent." One call with edits to §7 and §12; one report in the thread listing both with outcomes; the ledger shows both.
 2. **Another document, in scope.** Comment on §7: "… and make sure the Order Form is consistent." Two calls, two documents, possibly different outcomes; the Order Form suggestion shows where it came from.
@@ -134,13 +152,13 @@ An interaction's instructions stop routing by intent. They state what every run 
 
 Demo data this needs: a folder path per document, an Order Form that repeats the cap, document access per person, and chat.
 
-## 10. What changes when this is agreed
+## 11. What changes when this is agreed
 
 - `packages/core`: `Location` and `describeLocation`; `Run.scope`; interaction `access` and `where`; `## Scope` and `## Where` in `compilePrompt`.
 - `packages/engine`: compute and store the scope at run creation; refuse targets outside it before policy; the effects route.
-- `packages/react`: `useRunEffects`.
+- `packages/react`: the components, hooks and `onNavigate` in §9.
 - `BRIEF-agent-interface.md` §2 (scope) and §3 (`## Where`, thread history, surroundings); AGENTS.md "Adding an interaction" step 5 (obligations); `docs/guide.md`.
-- The demo: anchors stored as `Location`, the resolvers in §4, the new instructions, the chat panel, the effects under each report, and the scenarios in §9.
+- The demo: anchors stored as `Location`, the resolvers in §4, the new instructions, the chat panel, its agent UI rebuilt on the React connector (removing its hand-written agent components), and the scenarios in §10.
 
 ## Open questions
 
