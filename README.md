@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/status-v0%20preview-orange" alt="Status: v0 preview">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522.13-339933" alt="Node 22.13 or newer">
   <img src="https://img.shields.io/badge/TypeScript%20%2B%20Python-clients-3178c6" alt="TypeScript and Python clients">
 </p>
@@ -166,3 +167,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 Done: all five steps of [`docs/BRIEF.md`](docs/BRIEF.md) (contract and developer API, engine, Pi harness, example app, and the guards: `check`, replay, CI against a mocked model, the agent-DX eval), then the task tracker, the kits, the React connector, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), the agent-interface contract, and engine authentication (`createHandler({ identify })`).
 
 Next: published packages, runs on real models in CI, adapters for LangGraph and QM, and connectors for more web frameworks.
+
+## License
+
+[MIT](LICENSE).
