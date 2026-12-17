@@ -28,29 +28,22 @@ body { @apply bg-background text-foreground antialiased; }
 .doc .tc-ins { @apply ml-1; }
 .comment-anchor { @apply bg-amber-100 rounded-sm; }
 
-/* The agent at work: a shimmer over the label, three bouncing dots. */
-.thinking-shimmer {
-  background: linear-gradient(90deg, var(--color-blue-900) 0%, var(--color-blue-400) 50%, var(--color-blue-900) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer 1.8s linear infinite;
+/* @agentos/react components (agent status, questions, suggestions, steps) in this app's theme. */
+[data-agentos] {
+  --agentos-border: var(--color-border);
+  --agentos-muted: var(--color-muted-foreground);
+  --agentos-surface: var(--color-card);
+  --agentos-radius: var(--radius-md);
+  --agentos-accent: var(--color-primary);
+  --agentos-info: var(--color-blue-700);
+  --agentos-success: var(--color-emerald-700);
+  --agentos-warning: var(--color-amber-700);
+  --agentos-danger: var(--color-red-700);
 }
-.thinking-dots { display: inline-flex; gap: 3px; margin-left: 1px; }
-.thinking-dots i { width: 4px; height: 4px; border-radius: 9999px; background: var(--color-blue-500); animation: bounce-dot 1.2s ease-in-out infinite; }
-.thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
-.thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
-.thinking-pulse { animation: pulse-icon 1.6s ease-in-out infinite; }
-.agent-thinking { animation: fade-in 0.25s ease-out; }
-/* A suggestion card the thread pointed to. */
+[data-agentos="proposal"] { @apply m-0 bg-card shadow-sm; }
+[data-agentos="proposals"] { @apply m-0 flex flex-col gap-3; }
+
+/* A suggestion or thread an agent's link pointed to. */
 .flash { animation: flash-ring 1.4s ease-out; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@keyframes bounce-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
-@keyframes pulse-icon { 0%, 100% { opacity: 0.6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
-@keyframes fade-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 @keyframes flash-ring { 0% { box-shadow: 0 0 0 0 var(--color-blue-400); } 30% { box-shadow: 0 0 0 4px var(--color-blue-300); } 100% { box-shadow: 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) {
-  .thinking-shimmer, .thinking-dots i, .thinking-pulse, .agent-thinking, .flash { animation: none; }
-  .thinking-shimmer { color: var(--color-blue-900); }
-}
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }

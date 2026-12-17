@@ -137,6 +137,7 @@ An agent's work should show where it acts (`BRIEF.md`), but today each app wires
   - components: `<AgentStatus about>`, `<RunSteps runId>`, `<Proposals target render>`, `<Questions target>`, `<RunEffects runId>`;
   - hooks: `useRunEffects(runId)`, `useToolCalls(name, target)`; `useAgentActivity(target)` waits for a way to list runs by where they act, not only by what they are about;
   - `onNavigate({ artifact, proposal })` on `AgentosProvider`, which becomes `onNavigate(location)` with §3.
+  - `describeEffect(effect)` on `AgentosProvider`: the app words effects in its own terms ("2 edits to the contract").
 - **Headless by default.** Components ship a plain default look styled through `data-*` attributes and CSS variables, so an app with Tailwind or shadcn restyles them; an app that wants full control keeps using the hooks.
 - **Later: connectors for standard libraries** of an artifact kind (TipTap for text, a spreadsheet grid), built on the React layer: they map the library's selection to a `Location` and back, and draw proposals as the library's own suggestions.
 

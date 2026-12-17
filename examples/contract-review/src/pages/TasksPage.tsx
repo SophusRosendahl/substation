@@ -4,12 +4,12 @@
  * Tag @agent in a ticket's comment to hand work over (it updates the ticket as
  * it goes) or to have it create sub-tasks assigned to people.
  */
-import { useAgentosEvents } from "@agentos/react";
+import { AgentStatus, Questions, useAgentosEvents } from "@agentos/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDot, FileText, ListTodo, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AgentQuestions, AgentStatus, submitOnModEnter } from "@/components/Comments";
+import { submitOnModEnter } from "@/components/Comments";
 import { MentionText, MentionTextarea } from "@/components/Mention";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
@@ -187,7 +187,7 @@ function ActivityItem({ item, people }: { item: Activity; people: Person[] }) {
       <MentionText text={item.body} className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere" />
       {!isAgent && MENTION.test(item.body) && (
         <div className="mt-2">
-          <AgentQuestions target={`task_comment:${item.id}`} />
+          <Questions target={`task_comment:${item.id}`} />
           <AgentStatus about={`task_comment:${item.id}`} />
         </div>
       )}

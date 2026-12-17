@@ -18,6 +18,7 @@ export {
   useRunStatus,
   useToolCall,
   useToolCalls,
+  type DescribeEffect,
   type NavigateTo,
 } from "./hooks.js";
 export { AgentStatus, Proposals, Questions, RunEffects, RunSteps, summarizeInput } from "./components.js";

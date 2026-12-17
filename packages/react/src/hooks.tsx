@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ApprovalRequest, ArtifactRef, LogEvent, Proposal, RunDetailEntry, RunView } from "@agentos/core";
 import { AgentosBrowserClient, type ToolCallView } from "./client.js";
-import { runEffects } from "./effects.js";
+import { runEffects, type RunEffect } from "./effects.js";
 
 
 /** Where a link in a component points: an artifact, and the proposal there when it is about one. */
@@ -18,15 +18,27 @@ export interface NavigateTo {
   proposal?: string;
 }
 
-const Ctx = createContext<{ client: AgentosBrowserClient; onNavigate?: (to: NavigateTo) => void } | null>(null);
+/** Words one of a run's effects in the app's terms, e.g. "2 edits to the contract". */
+export type DescribeEffect = (effect: RunEffect) => ReactNode;
+
+interface Options {
+  client: AgentosBrowserClient;
+  onNavigate?: (to: NavigateTo) => void;
+  describeEffect?: DescribeEffect;
+}
+
+const Ctx = createContext<Options | null>(null);
 
 /**
  * `onNavigate` makes the components' links work: it is called with where a
  * link points (a proposal, the artifact a change acted on), and the app scrolls
  * or routes there. Without it, the components show those places as plain text.
+ * `describeEffect` words a run's effects wherever the components list them
+ * (default: the tool and its target).
  */
-export function AgentosProvider({ client, onNavigate, children }: { client: AgentosBrowserClient; onNavigate?: (to: NavigateTo) => void; children: ReactNode }) {
-  const value = useMemo(() => (onNavigate ? { client, onNavigate } : { client }), [client, onNavigate]);
+export function AgentosProvider({ children, ...options }: Options & { children: ReactNode }) {
+  const { client, onNavigate, describeEffect } = options;
+  const value = useMemo(() => ({ client, onNavigate, describeEffect }), [client, onNavigate, describeEffect]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -43,6 +55,11 @@ export function useAgentos(): AgentosBrowserClient {
 /** The provider's `onNavigate`, or undefined when the app gave none. */
 export function useNavigate(): ((to: NavigateTo) => void) | undefined {
   return useCtx().onNavigate;
+}
+
+/** The provider's `describeEffect`, or undefined when the app gave none. */
+export function useDescribeEffect(): DescribeEffect | undefined {
+  return useCtx().describeEffect;
 }
 
 const EMPTY: never[] = [];

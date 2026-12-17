@@ -8,7 +8,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@agentos/core";
 import type { ToolCallView } from "./client.js";
 import type { RunEffect } from "./effects.js";
-import { useAgentos, useApprovals, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls } from "./hooks.js";
+import { useAgentos, useApprovals, useDescribeEffect, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls, type DescribeEffect } from "./hooks.js";
 
 type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
@@ -108,7 +108,7 @@ const PROPOSAL: Record<Proposal["status"], { label: string; tone: Tone }> = {
   stale: { label: "not applied: out of date", tone: "neutral" },
 };
 
-type Describe = (effect: RunEffect) => ReactNode;
+type Describe = DescribeEffect;
 const defaultDescribe: Describe = (e) => `${e.tool}${e.target ? ` on ${e.target}` : ""}`;
 
 /** A proposed effect, with its proposal's current status. */
@@ -127,11 +127,13 @@ function ProposedEffect({ effect, describe }: { effect: RunEffect & { target: Ar
 /**
  * What a run changed, from the engine's record: each change applied, proposed
  * (with its live status) or refused, linking to where it acted. Renders
- * nothing for a run with no changes. `describe` words an effect (default:
- * the tool and its target).
+ * nothing for a run with no changes. `describe` words an effect (default: the
+ * provider's `describeEffect`, else the tool and its target).
  */
-export function RunEffects({ runId, describe = defaultDescribe, className }: { runId: string; describe?: Describe; className?: string }) {
+export function RunEffects({ runId, describe, className }: { runId: string; describe?: Describe; className?: string }) {
   const { effects, error } = useRunEffects(runId);
+  const fromProvider = useDescribeEffect();
+  describe ??= fromProvider ?? defaultDescribe;
   if (error) return <Problem what="The run's changes" error={error} />;
   if (!effects.length) return null;
   return (

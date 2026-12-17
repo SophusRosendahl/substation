@@ -187,13 +187,19 @@ export const setNoteTitle = defineAction({
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
 
-**In the UI**, `@agentos/react` is the React connector. Wrap the app once; `onNavigate` is how a link in an agent component takes the reader to a place in your app (the connector never needs your router or editor):
+**In the UI**, `@agentos/react` is the React connector. Wrap the app once; `onNavigate` is how a link in an agent component takes the reader to a place in your app (the connector never needs your router or editor), and `describeEffect` words a run's changes in your app's terms ("2 edits to the contract" rather than "propose_edit on doc:contract"):
 
 ```tsx
 import "@agentos/react/styles.css";
 
-<AgentosProvider client={new AgentosBrowserClient({ user })} onNavigate={({ artifact, proposal }) => goTo(artifact, proposal)}>
+<AgentosProvider
+  client={new AgentosBrowserClient({ user })}
+  onNavigate={({ artifact, proposal }) => goTo(artifact, proposal)}
+  describeEffect={(e) => LABELS[e.tool] ?? e.tool} // e.g. { propose_edit: "Suggested edits" }
+>
 ```
+
+The demo's `src/main.tsx` has both.
 
 Components cover the agent's side of a page. The app still renders its own content, e.g. what an edit changes, because only it knows its format:
 

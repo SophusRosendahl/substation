@@ -78,6 +78,10 @@ test("AgentStatus shows the outcome and the run's effects, with the proposal's l
   // Without onNavigate the places are plain text; with it they are links.
   assert.doesNotMatch(out, /data-agentos="link"/);
   assert.match(html(client, h(RunEffects, { runId: "r_1" }), () => {}), /<button type="button" data-agentos="link">propose_edit on doc:contract<\/button>/);
+  // The provider's describeEffect words effects in the app's terms; a describe prop overrides it.
+  const worded = (node: ReactNode) => renderToStaticMarkup(h(AgentosProvider, { client, describeEffect: (e) => `app: ${e.tool}`, children: node }));
+  assert.match(worded(h(AgentStatus, { about: "comment:c_1" })), /app: propose_edit/);
+  assert.match(worded(h(RunEffects, { runId: "r_1", describe: () => "mine" })), /mine/);
 });
 
 test("AgentStatus says why a run stopped, and waits visibly for an answer", () => {
