@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/status-v0%20preview-orange" alt="Status: v0 preview">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522.13-339933" alt="Node 22.13 or newer">
   <img src="https://img.shields.io/badge/TypeScript%20%2B%20Python-clients-3178c6" alt="TypeScript and Python clients">
 </p>
@@ -170,4 +170,4 @@ Next: published packages, runs on real models in CI, adapters for LangGraph and 
 
 ## License
 
-[MIT](LICENSE).
+[Apache License 2.0](LICENSE). Contributions are accepted under the same license.
