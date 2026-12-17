@@ -12,7 +12,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 - `packages/engine` — `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), Vite plugin (`src/vite.ts`).
 - `packages/client` — harness client: `createClient`, `workLoop` (`src/index.ts`), `runSession`, which every adapter uses to call tools and end runs (`src/session.ts`); the Pi adapter `runWithPi` (`src/pi.ts`); the Claude Agent SDK adapter `runWithClaudeAgent` (`src/claude-agent.ts`).
 - `packages/client-py` — the Python client `agentos_client` (`Client`, `work_loop`, `RunSession`; standard library only), the Hermes adapter `run_with_hermes` (`agentos_client/hermes.py`) and the NeMo Agent Toolkit adapter `run_with_nat` (`agentos_client/nat.py`). A uv project; `--extra hermes` or `--extra nat` installs one harness (not both: their dependencies conflict).
-- `packages/react` — browser client (`src/client.ts`) and hooks (`src/index.tsx`).
+- `packages/react` — the React connector: browser client (`src/client.ts`, no React), hooks (`src/hooks.tsx`), components (`src/components.tsx`), a run's effects (`src/effects.ts`) and their default look (`styles.css`). Use its components for agent UI before writing your own.
 - `examples/contract-review` — the demo app.
   - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do. Every export is registered, so export only interactions from it.
   - `agent/resolvers.ts` — functions that fetch context from app data

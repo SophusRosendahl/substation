@@ -104,7 +104,7 @@ An interaction's instructions stop routing by intent. They state what every run 
 
 ## 6. The effects ledger
 
-- The engine already records every tool call and its outcome in the run's detail. It exposes the run's **effects**: each change applied or proposed, with its target, location where known, outcome and proposal id (`GET /runs/:id/effects`, `useRunEffects` in `@agentos/react`).
+- The engine already records every tool call and its outcome in the run's detail. It exposes the run's **effects**: each change applied or proposed, with its target, location where known, outcome and proposal id. React v1 derives them from the run's detail in the browser (`runEffects`, `useRunEffects` in `@agentos/react`); an engine route (`GET /runs/:id/effects`) waits until another consumer needs it.
 - The UI shows them under the agent's report: "§7 applied · §12 proposed · Order Form §3 proposed". The report is the agent's explanation; the ledger is the engine's record. A person sees the truth even when the report leaves something out.
 - **Provenance:** every proposal has `run`, and every run has `about` (the comment or chat message that started it). The UI shows "requested by Sam from a comment on Master Services Agreement §7" on a suggestion in another document.
 
@@ -135,8 +135,8 @@ An agent's work should show where it acts (`BRIEF.md`), but today each app wires
   5. **The run's effects** (§6), each with its outcome and a link to its place.
 - **React v1 (`@agentos/react`).** The hooks it has stay (`useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents`) and it gains:
   - components: `<AgentStatus about>`, `<RunSteps runId>`, `<Proposals target render>`, `<Questions target>`, `<RunEffects runId>`;
-  - hooks: `useRunEffects(runId)`, `useAgentActivity(target)`;
-  - `onNavigate(location)` on `AgentosProvider`.
+  - hooks: `useRunEffects(runId)`, `useToolCalls(name, target)`; `useAgentActivity(target)` waits for a way to list runs by where they act, not only by what they are about;
+  - `onNavigate({ artifact, proposal })` on `AgentosProvider`, which becomes `onNavigate(location)` with §3.
 - **Headless by default.** Components ship a plain default look styled through `data-*` attributes and CSS variables, so an app with Tailwind or shadcn restyles them; an app that wants full control keeps using the hooks.
 - **Later: connectors for standard libraries** of an artifact kind (TipTap for text, a spreadsheet grid), built on the React layer: they map the library's selection to a `Location` and back, and draw proposals as the library's own suggestions.
 

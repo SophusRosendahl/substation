@@ -101,7 +101,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
 | `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`) |
 | `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), `agentos_client.hermes.run_with_hermes` (Hermes Agent) and `agentos_client.nat.run_with_nat` (the NVIDIA NeMo Agent Toolkit) |
-| `@agentos/react` | `AgentosBrowserClient` (works without React), `AgentosProvider` and hooks: `useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useToolCall`, `useAgentosEvents` |
+| `@agentos/react` | `AgentosBrowserClient` (works without React); `AgentosProvider` (with `onNavigate`), components (`AgentStatus`, `Proposals`, `Questions`, `RunEffects`, `RunSteps`; default look in `@agentos/react/styles.css`) and hooks (`useProposals`, `useApprovals`, `useRunStatus`, `useRun`, `useRunEffects`, `useToolCalls`, `useToolCall`, `useAgentosEvents`) |
 
 <details>
 <summary><b>Commands and environment variables</b></summary>

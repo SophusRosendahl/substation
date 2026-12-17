@@ -187,11 +187,30 @@ export const setNoteTitle = defineAction({
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
 
-**In the UI**, `@agentos/react` gives you the data; rendering is the app's. Wrap the app once in `<AgentosProvider client={new AgentosBrowserClient({ user })}>`; the hooks read the client from it:
+**In the UI**, `@agentos/react` is the React connector. Wrap the app once; `onNavigate` is how a link in an agent component takes the reader to a place in your app (the connector never needs your router or editor):
+
+```tsx
+import "@agentos/react/styles.css";
+
+<AgentosProvider client={new AgentosBrowserClient({ user })} onNavigate={({ artifact, proposal }) => goTo(artifact, proposal)}>
+```
+
+Components cover the agent's side of a page. The app still renders its own content, e.g. what an edit changes, because only it knows its format:
+
+```tsx
+<AgentStatus about={`thread:${threadId}`} />        {/* working, waiting for an answer, or the outcome, with steps and effects */}
+<Questions target={`thread:${threadId}`} />         {/* the agent's open questions, with option buttons or a text box */}
+<Proposals target={`doc:${docId}`} tool="propose_edit" render={(input) => <Diff edits={input.edits} />} />
+<RunEffects runId={runId} />                        {/* what a run changed: applied, proposed or refused, each linking to its place */}
+<RunSteps runId={runId} />                          {/* the run's prompt and tool calls */}
+```
+
+They are unstyled apart from `styles.css`: restyle them through their `data-agentos` attributes and the `--agentos-*` CSS variables, or use the hooks and render everything yourself:
 
 ```tsx
 const { proposals, approve, reject } = useProposals(`doc:${docId}`);
 const { pending, answer } = useApprovals(`comment:${commentId}`);
+const { effects } = useRunEffects(runId);
 // approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
 ```
 
