@@ -4,11 +4,12 @@
  * (CSS variables) or by the app's own CSS. Each takes `className` on its root.
  * The change itself (a text diff, a cell) is the app's to render.
  */
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@agentos/core";
 import type { ToolCallView } from "./client.js";
 import type { RunEffect } from "./effects.js";
-import { useAgentos, useApprovals, useDescribeEffect, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls, type DescribeEffect } from "./hooks.js";
+import { useAgentos, useApprovals, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls } from "./hooks.js";
+import { submitOnModEnter } from "./mention.js";
 
 type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
@@ -51,9 +52,9 @@ const ENDED: Partial<Record<RunStatus, { label: string; tone: Tone }>> = {
 };
 
 /**
- * The latest run about `about` (e.g. the comment that tagged the agent): its
- * progress while it works, then its outcome and effects, with its steps one
- * click away.
+ * The agent's work on `about` (e.g. the comment that tagged it): its questions
+ * there, then its latest run's progress while it works, then the outcome and
+ * effects, with its steps one click away. Nothing before the agent is tagged.
  */
 export function AgentStatus({ about, className }: { about: ArtifactRef; className?: string }) {
   const { run, active, error } = useRunStatus(about);
@@ -65,6 +66,7 @@ export function AgentStatus({ about, className }: { about: ArtifactRef; classNam
   const ended = ENDED[run.status] ?? { label: run.status.replace("_", " "), tone: "neutral" as Tone };
   return (
     <div data-agentos="agent-status" data-status={run.status} role={working ? "status" : undefined} className={className}>
+      <Questions target={about} />
       <div data-agentos="status-row">
         {working ? (
           <span data-agentos="working">
@@ -108,17 +110,14 @@ const PROPOSAL: Record<Proposal["status"], { label: string; tone: Tone }> = {
   stale: { label: "not applied: out of date", tone: "neutral" },
 };
 
-type Describe = DescribeEffect;
-const defaultDescribe: Describe = (e) => `${e.tool}${e.target ? ` on ${e.target}` : ""}`;
-
 /** A proposed effect, with its proposal's current status. */
-function ProposedEffect({ effect, describe }: { effect: RunEffect & { target: ArtifactRef; proposal: string }; describe: Describe }) {
+function ProposedEffect({ effect }: { effect: RunEffect & { target: ArtifactRef; proposal: string } }) {
   const { proposals } = useProposals(effect.target);
   const proposal = proposals.find((p) => p.id === effect.proposal);
   const state = proposal ? PROPOSAL[proposal.status] : OUTCOME.proposed;
   return (
     <li data-agentos="effect" data-outcome="proposed" data-status={proposal?.status}>
-      <Place artifact={effect.target} proposal={effect.proposal}>{describe(effect)}</Place>
+      <Place artifact={effect.target} proposal={effect.proposal}>{effect.label}</Place>
       <Badge tone={state.tone}>{state.label}</Badge>
     </li>
   );
@@ -127,23 +126,20 @@ function ProposedEffect({ effect, describe }: { effect: RunEffect & { target: Ar
 /**
  * What a run changed, from the engine's record: each change applied, proposed
  * (with its live status) or refused, linking to where it acted. Renders
- * nothing for a run with no changes. `describe` words an effect (default: the
- * provider's `describeEffect`, else the tool and its target).
+ * nothing for a run with no changes. Each reads as its action's `label`.
  */
-export function RunEffects({ runId, describe, className }: { runId: string; describe?: Describe; className?: string }) {
+export function RunEffects({ runId, className }: { runId: string; className?: string }) {
   const { effects, error } = useRunEffects(runId);
-  const fromProvider = useDescribeEffect();
-  describe ??= fromProvider ?? defaultDescribe;
   if (error) return <Problem what="The run's changes" error={error} />;
   if (!effects.length) return null;
   return (
     <ul data-agentos="effects" className={className}>
       {effects.map((e) =>
         e.outcome === "proposed" && e.target && e.proposal ? (
-          <ProposedEffect key={e.id} effect={e as RunEffect & { target: ArtifactRef; proposal: string }} describe={describe} />
+          <ProposedEffect key={e.id} effect={e as RunEffect & { target: ArtifactRef; proposal: string }} />
         ) : (
           <li key={e.id} data-agentos="effect" data-outcome={e.outcome}>
-            {e.target ? <Place artifact={e.target}>{describe(e)}</Place> : <span data-agentos="place">{describe(e)}</span>}
+            {e.target ? <Place artifact={e.target}>{e.label}</Place> : <span data-agentos="place">{e.label}</span>}
             <Badge tone={OUTCOME[e.outcome].tone}>{OUTCOME[e.outcome].label}</Badge>
             {e.outcome === "refused" && e.reason && <span data-agentos="reason">{e.reason}</span>}
           </li>
@@ -247,14 +243,6 @@ export function RunSteps({ runId, className }: { runId: string; className?: stri
 // ---------------------------------------------------------------------------
 
 type Answer = { choice: string } | { text: string };
-
-/** Ctrl+Enter (Cmd+Enter on a Mac) sends the form; Enter alone adds a line. */
-function submitOnModEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-    e.preventDefault();
-    e.currentTarget.form?.requestSubmit();
-  }
-}
 
 function OpenQuestion({ request: q, answer }: { request: ApprovalRequest; answer: (id: string, value: Answer) => Promise<unknown> }) {
   const [text, setText] = useState("");

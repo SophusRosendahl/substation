@@ -19,15 +19,6 @@
 
 body { @apply bg-background text-foreground antialiased; }
 
-/* Tracked changes (<del>/<ins>) and comment anchors (Tiptap decorations). */
-.doc .ProseMirror p { @apply my-3 leading-7; }
-.doc .ProseMirror { @apply -mx-3 rounded-md px-3 outline-none; }
-.doc .ProseMirror:focus-visible { @apply ring-2 ring-ring/40; }
-.tc-del { @apply bg-red-50 text-red-700 line-through decoration-red-500; }
-.tc-ins { @apply bg-emerald-50 text-emerald-800 underline decoration-emerald-500 underline-offset-2; }
-.doc .tc-ins { @apply ml-1; }
-.comment-anchor { @apply bg-amber-100 rounded-sm; }
-
 /* @agentos/react components (agent status, questions, suggestions, steps) in this app's theme. */
 [data-agentos] {
   --agentos-border: var(--color-border);
@@ -42,8 +33,3 @@ body { @apply bg-background text-foreground antialiased; }
 }
 [data-agentos="proposal"] { @apply m-0 bg-card shadow-sm; }
 [data-agentos="proposals"] { @apply m-0 flex flex-col gap-3; }
-
-/* A suggestion or thread an agent's link pointed to. */
-.flash { animation: flash-ring 1.4s ease-out; }
-@keyframes flash-ring { 0% { box-shadow: 0 0 0 0 var(--color-blue-400); } 30% { box-shadow: 0 0 0 4px var(--color-blue-300); } 100% { box-shadow: 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }

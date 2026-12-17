@@ -9,16 +9,13 @@
  * `meta.target = task:<taskId>`).
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { formatZodError, type Principal } from "@agentos/core";
+import { formatZodError, mentionsAgent, type Principal } from "@agentos/core";
 import { z } from "zod";
 import { db, newRowId, taskChange } from "../agent/db.js";
 import { engine } from "../agent/engine.js";
 
 /** v0 has no auth: one demo user. */
 export const user: Principal = { kind: "human", id: "u_demo", name: "Sam (Legal)" };
-
-/** `@agent` as a word of its own: "ops@agent.example.com" is not a mention. The UI uses the same pattern. */
-export const MENTION = /(^|\s)@agent\b/i;
 
 const newComment = z.object({
   docId: z.string().min(1),
@@ -137,7 +134,7 @@ async function route(req: IncomingMessage, res: ServerResponse, method: string, 
       change: "created",
       actor: user,
       ref: `comment:${id}`,
-      meta: { mentionsAgent: MENTION.test(input.body), target: `doc:${doc.id}`, thread: `thread:${threadId}` },
+      meta: { mentionsAgent: mentionsAgent(input.body), target: `doc:${doc.id}`, thread: `thread:${threadId}` },
     });
     return send(res, 200, comment);
   }
@@ -191,7 +188,7 @@ async function route(req: IncomingMessage, res: ServerResponse, method: string, 
       artifact: `task_comment:${comment.id}`,
       change: "created",
       actor: user,
-      meta: { mentionsAgent: MENTION.test(body), target: `task:${task.id}` },
+      meta: { mentionsAgent: mentionsAgent(body), target: `task:${task.id}` },
     });
     return send(res, 200, comment);
   }

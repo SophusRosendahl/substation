@@ -1,6 +1,6 @@
 import { defineAction, parseArtifact, type ArtifactRef, type PolicyVerdict } from "@agentos/core";
 import { z } from "zod";
-import { db, newRowId, taskChange, type CommentMode, type Rule, type RuleDecision } from "./db.js";
+import { db, newRowId, personName, STATUS_NAMES, taskChange, type CommentMode, type Rule, type RuleDecision } from "./db.js";
 
 const strictness: Record<RuleDecision, number> = { auto: 0, propose: 1, deny: 2 };
 const strictest = <T extends { decision: RuleDecision }>(list: T[]): T | undefined =>
@@ -85,6 +85,7 @@ export const proposeEdit = defineAction({
       .min(1),
   }),
   target: ({ docId }) => `doc:${docId}`,
+  label: ({ docId, edits }) => `${edits.length === 1 ? "1 edit" : `${edits.length} edits`} to the ${docId}`,
   policy: ({ docId, edits }, { approvedBy, run }) => editPolicy(docId, edits.map((e) => e.find), Boolean(approvedBy), requestedMode(run.about)),
   check: ({ docId, edits }) => db.checkQuotes(docId, edits),
   execute: ({ docId, edits }) => {
@@ -102,6 +103,7 @@ export const replyToThread = defineAction({
     body: z.string().min(1),
   }),
   target: ({ threadId }) => `thread:${threadId}`,
+  label: () => "Reply in the thread",
   policy: "auto",
   execute: ({ threadId, body }, { actor, run }) => {
     // Keep the agent to the thread it was asked in.
@@ -143,6 +145,8 @@ export const updateTask = defineAction({
     assignee: taskChange.shape.assignee.describe('A person\'s id from people, or "agent" for yourself.'),
   }),
   target: ({ taskId }) => `task:${taskId}`,
+  label: ({ status, assignee }) =>
+    [status && `Moved to ${STATUS_NAMES[status]}`, assignee && `assigned to ${personName(assignee)}`].filter(Boolean).join(", ") || "No change",
   // Closing is the person's call, whatever else the call changes.
   policy: ({ status }) =>
     status === "done"
@@ -171,6 +175,7 @@ export const commentOnTask = defineAction({
     body: z.string().min(1),
   }),
   target: ({ taskId }) => `task:${taskId}`,
+  label: () => "Comment on the task",
   policy: "auto",
   execute: ({ taskId, body }, { actor, run }) => {
     requireOwnTask(taskId, run.about);
@@ -191,6 +196,7 @@ export const createTask = defineAction({
     assignee: z.string().describe("A person's id from people."),
   }),
   target: () => "board:tasks",
+  label: ({ title, assignee }) => `New task for ${personName(assignee)}: ${title}`,
   policy: "auto",
   execute: ({ parentId, title, body, assignee }, { actor, run }) => {
     requireOwnTask(parentId, run.about);

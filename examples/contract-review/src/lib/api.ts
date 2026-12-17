@@ -58,9 +58,6 @@ export const ProposeEditInput = z.object({
   edits: z.array(z.object({ find: z.string(), replace: z.string(), rationale: z.string() })),
 });
 
-/** `@agent` as a word of its own (the server's MENTION in server/api.ts): "ops@agent.example.com" is not a mention. */
-export const MENTION = /(^|\s)@agent\b/i;
-
 /** Calls the app's API. Errors carry the server's message, which states the fix. */
 async function call<T>(method: string, url: string, schema: z.ZodType<T>, body?: object): Promise<T> {
   let res: Response;
@@ -86,7 +83,6 @@ export const api = {
   deleteRule: (id: string) => call("DELETE", `/api/rules/${encodeURIComponent(id)}`, z.unknown()),
   people: () => call("GET", "/api/people", z.array(Person)),
   tasks: () => call("GET", "/api/tasks", z.array(Task)),
-  addTask: (input: { title: string; body?: string; assignee?: string; docId?: string }) => call("POST", "/api/tasks", Task, input),
   updateTask: (id: string, change: { status?: TaskStatus; assignee?: string }) => call("PATCH", `/api/tasks/${encodeURIComponent(id)}`, Task, change),
   activity: (taskId: string) => call("GET", `/api/tasks/${encodeURIComponent(taskId)}/activity`, z.array(Activity)),
   commentOnTask: (taskId: string, body: string) => call("POST", `/api/tasks/${encodeURIComponent(taskId)}/comments`, Activity, { body }),

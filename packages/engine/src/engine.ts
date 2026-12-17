@@ -714,6 +714,7 @@ export function createEngine(options: EngineOptions): Engine {
     const scope = `run:${runId}`;
     let target: ArtifactRef | undefined;
     let readOnly: true | undefined;
+    let label: string | undefined;
     const input = fingerprint(body.input);
     const seen = (await storage.idempotent(scope, body.idempotencyKey)) as { tool?: string; input?: string; result?: ToolOutcome } | ToolOutcome | undefined;
     if (seen) {
@@ -799,17 +800,26 @@ export function createEngine(options: EngineOptions): Engine {
       } else {
         result = await runAction(run, action, body.input);
         if (action.readOnly) readOnly = true;
-        if (result.status === "executed" || result.status === "proposed") {
+        // How the call reads to people, for any call with valid input (a refused change is listed too).
+        const parsed = action.input.safeParse(body.input);
+        if (parsed.success && action.label) {
+          try {
+            label = action.label(parsed.data);
+          } catch {
+            // A label is only for display; the call stands without one.
+          }
+        }
+        if (parsed.success && (result.status === "executed" || result.status === "proposed")) {
           // Which artifact it acted on, so a page can list the calls for its own target.
           try {
-            target = action.target(action.input.parse(body.input));
+            target = action.target(parsed.data);
           } catch {
             // runAction already validated both; nothing to add.
           }
         }
       }
     }
-    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(result, tool), ...(target ? { target } : {}), ...(readOnly ? { readOnly } : {}) });
+    await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(result, tool), ...(target ? { target } : {}), ...(readOnly ? { readOnly } : {}), ...(label ? { label } : {}) });
     await remember(result);
     return result;
   }

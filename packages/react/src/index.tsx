@@ -1,7 +1,8 @@
 /**
  * The React connector for agentos: hooks over AgentosBrowserClient, and
  * components built on them for the agent's status, steps, proposals,
- * questions and effects. Use the components for a ready UI (style them with
+ * questions and effects, plus mentions and a text document with tracked
+ * changes. Use the components for a ready UI (style them with
  * `@agentos/react/styles.css` or your own CSS), or the hooks to render your own.
  */
 export { AgentosBrowserClient, type AgentosBrowserClientOptions, type Loadable, type RunWithDetail, type ToolCallView } from "./client.js";
@@ -18,7 +19,8 @@ export {
   useRunStatus,
   useToolCall,
   useToolCalls,
-  type DescribeEffect,
   type NavigateTo,
 } from "./hooks.js";
 export { AgentStatus, Proposals, Questions, RunEffects, RunSteps, summarizeInput } from "./components.js";
+export { MentionText, MentionTextarea, submitOnModEnter } from "./mention.js";
+export { TextChange, TextDocument, type TextBlock, type TextQuote, type TextSelection, type TextSuggestion } from "./text.js";

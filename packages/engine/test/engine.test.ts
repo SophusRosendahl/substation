@@ -11,6 +11,7 @@ function setup() {
     description: "edit",
     input: z.object({ find: z.string(), replace: z.string(), rationale: z.string() }),
     target: () => "doc:d1",
+    label: ({ find, replace }) => `${find} → ${replace}`,
     policy: "propose",
     execute: ({ find, replace }) => {
       if (!text.includes(find)) throw new StaleError("quote gone");
@@ -60,6 +61,9 @@ test("comment -> run -> proposal -> approve applies", async () => {
   assert.equal(r1.status, "proposed");
   assert.deepEqual(r1, r2, "tool idempotency");
   assert.equal((await engine.proposals("doc:d1")).length, 1);
+  // The action's label is stored with the call, for the UI; a call with invalid input has none.
+  const calls = (await engine.run(pkg.run.id)).detail.filter((d) => d.kind === "tool_call" && d.tool === "propose_edit");
+  assert.deepEqual(calls.map((d) => (d.kind === "tool_call" ? d.label : null)), [undefined, "2x → 1x"]);
 
   await engine.callTool(pkg.run.id, "report_progress", { input: { message: "Reading playbook…" }, idempotencyKey: "d" });
   const [view] = await engine.runs("comment:c2");

@@ -12,6 +12,8 @@ export interface RunEffect {
   id: string;
   tool: string;
   input: unknown;
+  /** How it reads to people: the action's `label`, else the tool and its target. */
+  label: string;
   /** The artifact the call acted on. */
   target?: ArtifactRef;
   /** `applied`: the policy let it through. `proposed`: a person decides (see `proposal`). `refused`: the policy denied it. */
@@ -33,6 +35,7 @@ export function runEffects(runId: string, detail: readonly RunDetailEntry[]): Ru
       id: `${runId}#${n}`,
       tool: entry.tool,
       input: entry.input,
+      label: entry.label ?? `${entry.tool}${entry.target ? ` on ${entry.target}` : ""}`,
       outcome: result.status === "executed" ? "applied" : result.status === "proposed" ? "proposed" : "refused",
     };
     if (entry.target) effect.target = entry.target;

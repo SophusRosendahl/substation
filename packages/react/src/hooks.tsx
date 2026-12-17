@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ApprovalRequest, ArtifactRef, LogEvent, Proposal, RunDetailEntry, RunView } from "@agentos/core";
 import { AgentosBrowserClient, type ToolCallView } from "./client.js";
-import { runEffects, type RunEffect } from "./effects.js";
+import { runEffects } from "./effects.js";
 
 
 /** Where a link in a component points: an artifact, and the proposal there when it is about one. */
@@ -18,27 +18,48 @@ export interface NavigateTo {
   proposal?: string;
 }
 
-/** Words one of a run's effects in the app's terms, e.g. "2 edits to the contract". */
-export type DescribeEffect = (effect: RunEffect) => ReactNode;
-
 interface Options {
   client: AgentosBrowserClient;
   onNavigate?: (to: NavigateTo) => void;
-  describeEffect?: DescribeEffect;
 }
 
 const Ctx = createContext<Options | null>(null);
 
 /**
- * `onNavigate` makes the components' links work: it is called with where a
- * link points (a proposal, the artifact a change acted on), and the app scrolls
- * or routes there. Without it, the components show those places as plain text.
- * `describeEffect` words a run's effects wherever the components list them
- * (default: the tool and its target).
+ * Brings what a link points to into view once it is on the page (a route
+ * change renders it a moment later): the proposal (`data-agentos-proposal`),
+ * else the artifact (`data-agentos-artifact`, which the app puts on its own
+ * elements, e.g. a comment thread). It scrolls there, focuses it and sets
+ * `data-agentos-flash` for a moment.
  */
-export function AgentosProvider({ children, ...options }: Options & { children: ReactNode }) {
-  const { client, onNavigate, describeEffect } = options;
-  const value = useMemo(() => ({ client, onNavigate, describeEffect }), [client, onNavigate, describeEffect]);
+function reveal({ artifact, proposal }: NavigateTo, tries = 20) {
+  if (typeof document === "undefined") return;
+  const el = document.querySelector<HTMLElement>(
+    proposal ? `[data-agentos-proposal="${CSS.escape(proposal)}"]` : `[data-agentos-artifact="${CSS.escape(artifact)}"]`,
+  );
+  if (!el) {
+    if (tries) setTimeout(() => reveal({ artifact, ...(proposal ? { proposal } : {}) }, tries - 1), 100);
+    return;
+  }
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.focus({ preventScroll: true });
+  el.removeAttribute("data-agentos-flash");
+  void el.offsetWidth; // restart the animation
+  el.setAttribute("data-agentos-flash", "");
+  setTimeout(() => el.removeAttribute("data-agentos-flash"), 1500);
+}
+
+/**
+ * `onNavigate` makes the components' links work: it is called with where a
+ * link points (a proposal, the artifact a change acted on), so the app can
+ * route there; the connector then scrolls to it (see `reveal`). Without it,
+ * the components show those places as plain text.
+ */
+export function AgentosProvider({ client, onNavigate, children }: Options & { children: ReactNode }) {
+  const value = useMemo(
+    () => ({ client, ...(onNavigate ? { onNavigate: (to: NavigateTo) => (onNavigate(to), reveal(to)) } : {}) }),
+    [client, onNavigate],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -55,11 +76,6 @@ export function useAgentos(): AgentosBrowserClient {
 /** The provider's `onNavigate`, or undefined when the app gave none. */
 export function useNavigate(): ((to: NavigateTo) => void) | undefined {
   return useCtx().onNavigate;
-}
-
-/** The provider's `describeEffect`, or undefined when the app gave none. */
-export function useDescribeEffect(): DescribeEffect | undefined {
-  return useCtx().describeEffect;
 }
 
 const EMPTY: never[] = [];

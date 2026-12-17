@@ -187,29 +187,29 @@ export const setNoteTitle = defineAction({
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
 
-**In the UI**, `@agentos/react` is the React connector. Wrap the app once; `onNavigate` is how a link in an agent component takes the reader to a place in your app (the connector never needs your router or editor), and `describeEffect` words a run's changes in your app's terms ("2 edits to the contract" rather than "propose_edit on doc:contract"):
+**In the UI**, `@agentos/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-agentos-proposal`, set by `<Proposals>`) or to the element you marked `data-agentos-artifact="thread:…"`. The connector never needs your router or editor:
 
 ```tsx
 import "@agentos/react/styles.css";
 
-<AgentosProvider
-  client={new AgentosBrowserClient({ user })}
-  onNavigate={({ artifact, proposal }) => goTo(artifact, proposal)}
-  describeEffect={(e) => LABELS[e.tool] ?? e.tool} // e.g. { propose_edit: "Suggested edits" }
->
+<AgentosProvider client={new AgentosBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
 ```
 
-The demo's `src/main.tsx` has both.
+A run's changes read as their action's `label`, which the engine stores with each call: `defineAction({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
 
 Components cover the agent's side of a page. The app still renders its own content, e.g. what an edit changes, because only it knows its format:
 
 ```tsx
 <AgentStatus about={`thread:${threadId}`} />        {/* working, waiting for an answer, or the outcome, with steps and effects */}
 <Questions target={`thread:${threadId}`} />         {/* the agent's open questions, with option buttons or a text box */}
-<Proposals target={`doc:${docId}`} tool="propose_edit" render={(input) => <Diff edits={input.edits} />} />
+<Proposals target={`doc:${docId}`} tool="propose_edit" render={(call) => <Diff input={call.input} />} />
 <RunEffects runId={runId} />                        {/* what a run changed: applied, proposed or refused, each linking to its place */}
 <RunSteps runId={runId} />                          {/* the run's prompt and tool calls */}
+<TextDocument blocks={doc.blocks} suggestions={pendingEdits} highlights={anchors} onSelect={setSelection} />  {/* text with tracked changes; a selection becomes { block, quote } */}
+<MentionTextarea value={body} onChange={…} />       {/* @agent marked as you type; Ctrl+Enter sends the form. MentionText for posted text */}
 ```
+
+`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. Decide where to show it with `mentionsAgent(text)` from `@agentos/core`, the rule your server uses for `meta.mentionsAgent`.
 
 They are unstyled apart from `styles.css`: restyle them through their `data-agentos` attributes and the `--agentos-*` CSS variables, or use the hooks and render everything yourself:
 

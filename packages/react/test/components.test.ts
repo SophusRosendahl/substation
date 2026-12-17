@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@agentos/core";
-import { AgentosProvider, AgentStatus, Proposals, Questions, RunEffects, runEffects, type AgentosBrowserClient, type ToolCallView } from "../dist/index.js";
+import { AgentosProvider, AgentStatus, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type AgentosBrowserClient, type ToolCallView } from "../dist/index.js";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const loaded = <T>(data: T) => ({ data, loading: false, error: undefined });
@@ -15,7 +15,7 @@ const loaded = <T>(data: T) => ({ data, loading: false, error: undefined });
 const detail: RunDetailEntry[] = [
   { kind: "prompt", ts, system: "s", user: "u", tools: ["read_document", "propose_edit"] },
   { kind: "tool_call", ts, tool: "read_document", input: { docId: "playbook" }, result: { status: "executed", output: {}, text: "" }, readOnly: true },
-  { kind: "tool_call", ts, tool: "propose_edit", input: { docId: "contract" }, target: "doc:contract", result: { status: "proposed", proposalId: "p_1", reason: "Rule for §7: edits need approval.", text: "" } },
+  { kind: "tool_call", ts, tool: "propose_edit", input: { docId: "contract" }, target: "doc:contract", label: "2 edits to the contract", result: { status: "proposed", proposalId: "p_1", reason: "Rule for §7: edits need approval.", text: "" } },
   { kind: "tool_call", ts, tool: "propose_edit", input: { docId: "contract" }, target: "doc:contract", result: { status: "denied", reason: "Rule for §12: edits are not allowed.", text: "" } },
   { kind: "tool_call", ts, tool: "reply_to_thread", input: { body: "Done" }, target: "thread:c_1", result: { status: "executed", output: {}, text: "" } },
   { kind: "tool_call", ts, tool: "reply_to_thread", input: {}, result: { status: "error", message: "bad", text: "" } },
@@ -52,11 +52,12 @@ const html = (client: AgentosBrowserClient, node: ReactNode, onNavigate?: () => 
 test("runEffects keeps the app's changes: applied, proposed and refused, not reads, errors or built-in tools", () => {
   const effects = runEffects("r_1", detail);
   assert.deepEqual(
-    effects.map((e) => [e.id, e.tool, e.outcome, e.target, e.proposal]),
+    effects.map((e) => [e.id, e.label, e.outcome, e.target, e.proposal]),
     [
-      ["r_1#2", "propose_edit", "proposed", "doc:contract", "p_1"],
-      ["r_1#3", "propose_edit", "refused", "doc:contract", undefined],
-      ["r_1#4", "reply_to_thread", "applied", "thread:c_1", undefined],
+      // The action's label when the engine recorded one, else the tool and its target.
+      ["r_1#2", "2 edits to the contract", "proposed", "doc:contract", "p_1"],
+      ["r_1#3", "propose_edit on doc:contract", "refused", "doc:contract", undefined],
+      ["r_1#4", "reply_to_thread on thread:c_1", "applied", "thread:c_1", undefined],
     ],
   );
   assert.equal(effects[1]!.reason, "Rule for §12: edits are not allowed.");
@@ -73,20 +74,18 @@ test("AgentStatus shows the outcome and the run's effects, with the proposal's l
   const client = fakeClient({ runs: [run("done")], detail, proposals: [proposal] });
   const out = html(client, h(AgentStatus, { about: "comment:c_1" }));
   assert.match(out, /data-tone="success">done</);
-  assert.match(out, /propose_edit on doc:contract.*waiting for approval/);
+  assert.match(out, /2 edits to the contract.*waiting for approval/);
   assert.match(out, /data-outcome="refused".*refused.*Rule for §12: edits are not allowed\./);
   // Without onNavigate the places are plain text; with it they are links.
   assert.doesNotMatch(out, /data-agentos="link"/);
-  assert.match(html(client, h(RunEffects, { runId: "r_1" }), () => {}), /<button type="button" data-agentos="link">propose_edit on doc:contract<\/button>/);
-  // The provider's describeEffect words effects in the app's terms; a describe prop overrides it.
-  const worded = (node: ReactNode) => renderToStaticMarkup(h(AgentosProvider, { client, describeEffect: (e) => `app: ${e.tool}`, children: node }));
-  assert.match(worded(h(AgentStatus, { about: "comment:c_1" })), /app: propose_edit/);
-  assert.match(worded(h(RunEffects, { runId: "r_1", describe: () => "mine" })), /mine/);
+  assert.match(html(client, h(RunEffects, { runId: "r_1" }), () => {}), /<button type="button" data-agentos="link">2 edits to the contract<\/button>/);
 });
 
 test("AgentStatus says why a run stopped, and waits visibly for an answer", () => {
   assert.match(html(fakeClient({ runs: [run("failed", { summary: "The model was unreachable." })] }), h(AgentStatus, { about: "comment:c_1" })), /failed<\/span><span data-agentos="summary">The model was unreachable\./);
-  assert.match(html(fakeClient({ runs: [run("awaiting_approval")] }), h(AgentStatus, { about: "comment:c_1" })), /Waiting for your answer/);
+  // The question is shown with the status, at the same place.
+  const question: ApprovalRequest = { id: "a_1", run: "r_1", question: "Rewrite §7 or flag it?", options: ["Rewrite", "Flag"], target: "comment:c_1", source: "tool", status: "pending", createdAt: ts };
+  assert.match(html(fakeClient({ runs: [run("awaiting_approval")], approvals: [question] }), h(AgentStatus, { about: "comment:c_1" })), /Rewrite §7 or flag it\?.*Waiting for your answer/);
 });
 
 test("Questions: an open question has its options as buttons; an answered one shows the answer", () => {
@@ -118,4 +117,20 @@ test("Proposals: pending ones first with Accept and Reject, then calls applied d
 test("a failed load shows where it failed, with the error's fix", () => {
   const out = html(fakeClient({ error: new Error("agentos: target must be an artifact reference") }), h(AgentStatus, { about: "comment:c_1" }));
   assert.match(out, /role="alert">The agent&#x27;s status could not be loaded: agentos: target must be an artifact reference/);
+});
+
+test("TextDocument shows pending edits as tracked changes and highlights over the real text", () => {
+  const blocks = [{ id: "s1", text: "Fees are due in 30 days." }, { id: "s7", text: "Liability is capped at 2x fees." }];
+  const out = html(
+    fakeClient({}),
+    h(TextDocument, { blocks, suggestions: [{ proposal: "p_1", find: "2x fees", replace: "12 months' fees" }], highlights: [{ block: "s7", quote: "capped at 2x" }] }),
+  );
+  assert.match(out, /<p data-agentos-block="s1"><span>Fees are due in 30 days\.<\/span><\/p>/);
+  // The highlight and the edit overlap on "2x": that piece is both marked and deleted; the insertion follows the deletion.
+  assert.match(out, /<mark data-agentos="highlight">capped at <\/mark>.*<del data-agentos-proposal-mark="p_1"><mark data-agentos="highlight">2x<\/mark><\/del>.*<del data-agentos-proposal-mark="p_1"> fees<\/del><\/span><ins data-agentos="inserted">12 months&#x27; fees<\/ins><span>\.<\/span>/);
+});
+
+test("MentionText marks @agent only as a word of its own", () => {
+  const out = html(fakeClient({}), h(MentionText, { text: "@agent mail ops@agent.example.com" }));
+  assert.match(out, /<span data-agentos="mention">@agent<\/span> mail ops@agent\.example\.com/);
 });

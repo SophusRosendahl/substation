@@ -215,7 +215,7 @@ export type RunDetailEntry =
   /** The prompt the engine compiled when the run was claimed, and the tools it offered. */
   | { kind: "prompt"; ts: string; system: string; user: string; tools: string[]; cuts?: PromptCut[] }
   /** `target`: the artifact an applied or proposed action acted on. `readOnly`: the action only reads (it logged no event). */
-  | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult; target?: ArtifactRef; readOnly?: true };
+  | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult; target?: ArtifactRef; readOnly?: true; label?: string };
 
 /** A run as the UI shows it: the run plus its latest progress line. */
 export interface RunView extends Run {
