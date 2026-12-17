@@ -23,4 +23,4 @@ export {
 } from "./hooks.js";
 export { AgentStatus, Proposals, Questions, RunEffects, RunSteps, summarizeInput } from "./components.js";
 export { MentionText, MentionTextarea, submitOnModEnter } from "./mention.js";
-export { TextChange, TextDocument, type TextBlock, type TextQuote, type TextSelection, type TextSuggestion } from "./text.js";
+export { EditProposals, editsOf, TextChange, TextDocument, useTextSuggestions, type TextBlock, type TextQuote, type TextSelection, type TextSuggestion } from "./text.js";

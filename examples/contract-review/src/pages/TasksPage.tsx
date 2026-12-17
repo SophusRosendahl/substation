@@ -3,14 +3,14 @@
  * sub-tasks and activity. Tag @agent in a comment to hand the task over (it
  * updates the task as it goes) or to have it create sub-tasks for people.
  */
-import { mentionsAgent } from "@agentos/core";
-import { AgentStatus, MentionText, MentionTextarea, useAgentosEvents } from "@agentos/react";
+import { MentionText, MentionTextarea, useAgentosEvents } from "@agentos/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
-import { api, STATUS_NAMES, type Person, type Task, type TaskStatus } from "@/lib/api";
+import { STATUS_NAMES } from "@agentos/kits";
+import { api, type Person, type Task, type TaskStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const ME = "u_demo";
@@ -92,8 +92,7 @@ function TaskDetail({ task, tasks, people }: { task: Task; tasks: Task[]; people
           ) : (
             <div key={a.id} className={cn("rounded-lg border bg-card p-3", a.authorId === "agent" ? "border-blue-200" : "border-border")} data-testid="task-comment">
               <div className="text-xs font-medium">{nameOf(people, a.authorId)}</div>
-              <MentionText text={a.body} className="mt-1 text-sm" />
-              {a.authorId !== "agent" && mentionsAgent(a.body) && <AgentStatus about={`task_comment:${a.id}`} />}
+              <MentionText text={a.body} className="mt-1 text-sm" {...(a.authorId !== "agent" ? { about: `task_comment:${a.id}` as const } : {})} />
             </div>
           ),
         )}

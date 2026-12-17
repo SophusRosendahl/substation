@@ -1,13 +1,11 @@
-import { Proposals, TextChange, TextDocument, useAgentosEvents, useProposals, type TextSelection, type TextSuggestion } from "@agentos/react";
+import { EditProposals, TextDocument, useAgentosEvents, useTextSuggestions, type TextSelection } from "@agentos/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Comments } from "@/components/Comments";
 import { RuleBadge } from "@/components/RuleBadge";
 import { Sidebar } from "@/components/Sidebar";
-import { api, ProposeEditInput } from "@/lib/api";
-
-const editsOf = (input: unknown) => ProposeEditInput.safeParse(input).data?.edits ?? [];
+import { api } from "@/lib/api";
 
 /** One document: its text with the agent's pending edits as tracked changes, the edits to accept or reject, and comment threads. */
 export function DocPage({ docId }: { docId: string }) {
@@ -16,7 +14,7 @@ export function DocPage({ docId }: { docId: string }) {
   const doc = useQuery({ queryKey: ["doc", docId], queryFn: () => api.doc(docId) });
   const comments = useQuery({ queryKey: ["comments", docId], queryFn: () => api.comments(docId) });
   const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, select: (all) => all.filter((r) => r.docId === docId) });
-  const { proposals } = useProposals(target);
+  const suggestions = useTextSuggestions(target);
   const [selection, setSelection] = useState<TextSelection>({ at: null });
 
   // Accepted edits change the document; comments (any thread) and rule changes are recorded on it.
@@ -26,11 +24,6 @@ export function DocPage({ docId }: { docId: string }) {
     if (e.artifact.startsWith("rule:")) qc.invalidateQueries({ queryKey: ["rules"] });
   });
 
-  // Newest first: where pending edits overlap, the document shows the latest.
-  const suggestions: TextSuggestion[] = proposals
-    .filter((p) => p.status === "pending" && p.action === "propose_edit")
-    .reverse()
-    .flatMap((p) => editsOf(p.input).map((e) => ({ proposal: p.id, find: e.find, replace: e.replace })));
   const highlights = (comments.data ?? []).flatMap((c) => (c.anchorBlockId && c.anchorText ? [{ block: c.anchorBlockId, quote: c.anchorText }] : []));
   // The text being commented on stays marked while the reader types in the sidebar.
   if (selection.at) highlights.push(selection.at);
@@ -61,11 +54,7 @@ export function DocPage({ docId }: { docId: string }) {
         )}
       </main>
       <aside className="flex min-w-0 flex-col gap-3 border-l border-border bg-muted/40 p-4">
-        <Proposals
-          target={target}
-          tool="propose_edit"
-          render={(call) => editsOf(call.input).map((e, i) => <TextChange key={i} find={e.find} replace={e.replace} note={call.status === "pending" && e.rationale} />)}
-        />
+        <EditProposals target={target} />
         <Comments docId={docId} comments={comments.data ?? []} selection={selection} onPosted={() => setSelection({ at: null })} />
       </aside>
     </div>

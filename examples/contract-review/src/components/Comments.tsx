@@ -1,6 +1,6 @@
 /** Comment threads anchored to quotes, with the agent's work (from @agentos/react) under each comment that tags it. */
 import { mentionsAgent, type ArtifactRef } from "@agentos/core";
-import { AgentStatus, MentionText, MentionTextarea, Questions, useAgentosEvents, type TextQuote, type TextSelection } from "@agentos/react";
+import { MentionText, MentionTextarea, Questions, useAgentosEvents, type TextQuote, type TextSelection } from "@agentos/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -63,8 +63,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
               {c.authorId === "agent" ? "Agent" : "Sam (Legal)"}
               {c.mode === "edit" && c.id === c.threadId && <span className="font-normal text-muted-foreground"> · edit directly</span>}
             </div>
-            <MentionText text={c.body} className="mt-1 text-sm" />
-            {c.authorId !== "agent" && mentionsAgent(c.body) && <AgentStatus about={`comment:${c.id}`} />}
+            <MentionText text={c.body} className="mt-1 text-sm" {...(c.authorId !== "agent" ? { about: `comment:${c.id}` as const } : {})} />
           </div>
         ))}
         <Questions target={thread} />

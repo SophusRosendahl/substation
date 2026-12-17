@@ -5,7 +5,10 @@
  * is applied. A selection becomes a quote in one block: edits and comments
  * target exact quotes, not positions.
  */
+import type { ArtifactRef } from "@agentos/core";
 import type { ReactNode } from "react";
+import { Proposals } from "./components.js";
+import { useProposals } from "./hooks.js";
 
 export interface TextBlock {
   id: string;
@@ -28,6 +31,33 @@ export interface TextSuggestion {
 
 /** What the reader selected: a quote, or why the selection cannot be one. */
 export type TextSelection = { at: TextQuote; problem?: undefined } | { at: null; problem?: string };
+
+/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @agentos/kits takes). */
+export function editsOf(input: unknown): { find: string; replace: string; rationale?: string }[] {
+  const edits = (input as { edits?: unknown } | null)?.edits;
+  return Array.isArray(edits) ? edits.filter((e) => typeof e?.find === "string" && typeof e?.replace === "string") : [];
+}
+
+/** The agent's pending edits on `target` as suggestions for TextDocument: newest first, so where they overlap the latest shows. */
+export function useTextSuggestions(target: ArtifactRef, tool = "propose_edit"): TextSuggestion[] {
+  const { proposals } = useProposals(target);
+  return proposals
+    .filter((p) => p.status === "pending" && p.action === tool)
+    .reverse()
+    .flatMap((p) => editsOf(p.input).map((e) => ({ proposal: p.id, find: e.find, replace: e.replace })));
+}
+
+/** The agent's text-edit proposals on `target`, each edit a tracked change with its rationale while pending, to accept or reject. */
+export function EditProposals({ target, tool = "propose_edit", className }: { target: ArtifactRef; tool?: string; className?: string }) {
+  return (
+    <Proposals
+      target={target}
+      tool={tool}
+      {...(className ? { className } : {})}
+      render={(call) => editsOf(call.input).map((e, i) => <TextChange key={i} find={e.find} replace={e.replace} note={call.status === "pending" && e.rationale} />)}
+    />
+  );
+}
 
 /** One find/replace edit as a tracked change, e.g. to render a proposal. */
 export function TextChange({ find, replace, note }: { find: string; replace: string; note?: ReactNode }) {

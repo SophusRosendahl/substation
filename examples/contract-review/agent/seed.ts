@@ -1,5 +1,6 @@
 /** Seed data: a contract whose §7 and §12 disagree on the liability cap, and the playbook that settles it. */
-import type { Doc, Person, Rule, Task } from "./db.js";
+import type { Person, Task, TextDoc } from "@agentos/kits";
+import type { Rule } from "./db.js";
 
 /** The demo's people. v0 has no auth: you are Sam. */
 export const people: Person[] = [
@@ -8,7 +9,7 @@ export const people: Person[] = [
 ];
 
 /** The deal's tickets. Tag @agent on "Check the Northwind MSA…" to hand it over. */
-export const seedTasks: Omit<Task, "createdAt">[] = [
+export const seedTasks: Task[] = [
   {
     id: "t_check",
     title: "Check the Northwind MSA against our playbook",
@@ -38,11 +39,11 @@ export const seedTasks: Omit<Task, "createdAt">[] = [
 ];
 
 /** Default approval rules: the playbook is owned by Legal Ops; the agent may never edit it. */
-export const seedRules: Omit<Rule, "createdAt">[] = [
+export const seedRules: Rule[] = [
   { id: "rule_playbook", docId: "playbook", decision: "deny", note: "The playbook is owned by Legal Ops." },
 ];
 
-export const seed: Doc[] = [
+export const seed: TextDoc[] = [
   {
     id: "contract",
     title: "Master Services Agreement — Northwind Ltd",

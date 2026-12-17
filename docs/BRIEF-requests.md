@@ -35,7 +35,7 @@ Today the agent is told too little to handle that (no location beyond a block id
 |---|---|---|
 | Question | What may this run touch at all? | How is this one change handled? |
 | Decided | Upstream, once, when the run is created | Per call (unchanged) |
-| By | The app's own permissions for the person the agent acts for, through the interaction | The app's rules (`editPolicy`, approval rules) |
+| By | The app's own permissions for the person the agent acts for, through the interaction | The app's rules (approval rules, as the `propose_edit` policy) |
 | Result | The run's scope: what it may change, what it may read | `auto`, `propose` or `deny` for this call |
 
 - **The interaction declares access:** `access: (run) => Scope`, where `Scope = { change: ArtifactRef[]; read: ArtifactRef[] }`, read from the app's permission data for `run.actor.onBehalfOf`. Typically: the documents this person can edit that the request could touch (the commented document and its related documents), and what they can read.

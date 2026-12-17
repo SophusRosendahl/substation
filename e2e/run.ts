@@ -221,7 +221,7 @@ async function scenarios() {
   // --- Scenario 3: edit directly. Put the contract back first: the hero scenario changed it. ---
   {
     const app = new DatabaseSync(path.join(dataDir, "app.db"));
-    for (const b of seed.find((d) => d.id === "contract")!.blocks) app.prepare("UPDATE blocks SET text = ? WHERE doc_id = 'contract' AND id = ?").run(b.text, b.id);
+    app.prepare("UPDATE records SET data = ? WHERE kind = 'doc' AND id = 'contract'").run(JSON.stringify(seed.find((d) => d.id === "contract")));
     app.close();
     const c = await post("/api/comments", {
       docId: "contract", body: "@agent align this with our liability cap in the playbook", mode: "edit",
@@ -270,7 +270,7 @@ async function scenarios() {
   // --- Scenario 5: a follow-up comment while the agent works. Put the contract back first. ---
   {
     const app = new DatabaseSync(path.join(dataDir, "app.db"));
-    for (const b of seed.find((d) => d.id === "contract")!.blocks) app.prepare("UPDATE blocks SET text = ? WHERE doc_id = 'contract' AND id = ?").run(b.text, b.id);
+    app.prepare("UPDATE records SET data = ? WHERE kind = 'doc' AND id = 'contract'").run(JSON.stringify(seed.find((d) => d.id === "contract")));
     app.close();
     const c = await hero();
     for (let i = 0; i < 400 && (await runsAbout(c.id))[0]?.status !== "running"; i++) await new Promise((r) => setTimeout(r, 25));

@@ -3,7 +3,9 @@
  * and while typing. The rule is `mentionsAgent` from `@agentos/core`, the one
  * the app's server uses when it records the change.
  */
+import { mentionsAgent, type ArtifactRef } from "@agentos/core";
 import { useRef, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { AgentStatus } from "./components.js";
 
 const MENTIONS = /(^|\s)(@agent)\b/gi;
 
@@ -27,12 +29,15 @@ export function submitOnModEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-/** Posted text with `@agent` marked. */
-export function MentionText({ text, className }: { text: string; className?: string }) {
+/** Posted text with `@agent` marked. With `about` (the artifact the text was posted as, e.g. `comment:<id>`), the agent's status follows when the text tags it. */
+export function MentionText({ text, about, className }: { text: string; about?: ArtifactRef; className?: string }) {
   return (
-    <p data-agentos="mention-text" className={className}>
-      {highlight(text)}
-    </p>
+    <>
+      <p data-agentos="mention-text" className={className}>
+        {highlight(text)}
+      </p>
+      {about && mentionsAgent(text) && <AgentStatus about={about} />}
+    </>
   );
 }
 

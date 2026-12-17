@@ -13,8 +13,7 @@
     "worker.ts",
     "server",
     "server.ts",
-    "vite.config.ts",
-    "test"
+    "vite.config.ts"
   ],
   "references": [
     {
@@ -25,6 +24,9 @@
     },
     {
       "path": "../../packages/client"
+    },
+    {
+      "path": "../../packages/kits"
     }
   ]
 }

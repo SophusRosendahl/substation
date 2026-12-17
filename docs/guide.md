@@ -154,6 +154,27 @@ and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `examples/c
 
 The handler has no authentication, and it trusts the `by` in approve, reject, answer and cancel requests. Serve the mount only where your app's own auth or a private network protects it.
 
+## Kits: ready-made agent modules
+
+`@agentos/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
+
+| Kit | Tools | Resolvers | Also |
+| --- | --- | --- | --- |
+| `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
+| `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf`, `editMode` |
+| `taskTracker(store, { people })` | `update_task` (never `done`), `comment_on_task`, `create_task` (only on the task the agent was tagged on) | `task`, `people` | `trigger`, `instructions`, `create` / `update` / `comment` (people's changes: stored, recorded) |
+
+```ts
+// agent/actions.ts
+export const comments = commentThreads(db.comments, { documents: db.documents });
+export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId), fallback: comments.editMode });
+
+// server: a person's comment goes through the kit's door, which records the event that starts the run
+await comments.post(engine, input, user);
+```
+
+`fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the action with `defineAction`; there is no other way to extend one.
+
 ## Approvals
 
 There are two kinds, and they never mix (`docs/BRIEF-approvals.md`).
@@ -205,11 +226,13 @@ Components cover the agent's side of a page. The app still renders its own conte
 <Proposals target={`doc:${docId}`} tool="propose_edit" render={(call) => <Diff input={call.input} />} />
 <RunEffects runId={runId} />                        {/* what a run changed: applied, proposed or refused, each linking to its place */}
 <RunSteps runId={runId} />                          {/* the run's prompt and tool calls */}
-<TextDocument blocks={doc.blocks} suggestions={pendingEdits} highlights={anchors} onSelect={setSelection} />  {/* text with tracked changes; a selection becomes { block, quote } */}
-<MentionTextarea value={body} onChange={…} />       {/* @agent marked as you type; Ctrl+Enter sends the form. MentionText for posted text */}
+<TextDocument blocks={doc.blocks} suggestions={useTextSuggestions(`doc:${docId}`)} highlights={anchors} onSelect={setSelection} />  {/* text with the agent's pending edits as tracked changes; a selection becomes { block, quote } */}
+<EditProposals target={`doc:${docId}`} />           {/* Proposals for propose_edit, each edit a tracked change */}
+<MentionTextarea value={body} onChange={…} />       {/* @agent marked as you type; Ctrl+Enter sends the form */}
+<MentionText text={c.body} about={`comment:${c.id}`} />  {/* posted text; with about, the agent's status when it tags the agent */}
 ```
 
-`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. Decide where to show it with `mentionsAgent(text)` from `@agentos/core`, the rule your server uses for `meta.mentionsAgent`.
+`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)` from `@agentos/core`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
 
 They are unstyled apart from `styles.css`: restyle them through their `data-agentos` attributes and the `--agentos-*` CSS variables, or use the hooks and render everything yourself:
 

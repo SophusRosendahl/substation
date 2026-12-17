@@ -22,10 +22,10 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 - **Proposals don't block the agent.** `propose` returns a proposal id immediately. On approval the engine re-checks and re-validates; if quoted text no longer matches, mark the proposal `stale` instead of applying it.
 - **Edits target exact quotes, not document positions.**
 - **Agent traffic goes through the engine.** Agents reach app data only via tools; agent activity reaches the UI only via engine events. Ordinary frontend ↔ backend traffic is not mediated.
-- **Minimal backend.** All backend code a developer writes lives in `agent/interactions.ts`, `agent/resolvers.ts`, `agent/actions.ts`.
+- **Minimal backend.** All backend code a developer writes lives in `agent/interactions.ts`, `agent/resolvers.ts`, `agent/actions.ts`. Common artifacts (text documents, comment threads, tasks) come as ready-made agent modules in `@agentos/kits`, which the app creates in `agent/actions.ts` on its own data (added December 2026).
 - **No Vercel dependencies** of any kind (no Next.js, no Vercel AI SDK).
 - **No CLI in v0.** Use npm scripts.
-- **No prebuilt UI components** in the framework; rendering belongs to the app.
+- **No prebuilt app UI** in the framework; rendering the app belongs to the app. Framework components show the agent's activity only (its status, questions, proposals, tracked changes), restyled by the app (clarified December 2026).
 - **Agent friendly:** one way to do each thing, strict types, errors that state the fix, `AGENTS.md` kept current.
 
 ## Steps

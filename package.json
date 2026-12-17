@@ -10,9 +10,9 @@
     "examples/*"
   ],
   "scripts": {
-    "postinstall": "tsc -b packages/core packages/engine packages/client packages/react",
-    "build": "tsc -b packages/core packages/engine packages/client packages/react",
-    "check": "tsc -b packages/core packages/engine packages/client packages/react examples/contract-review && tsc -p tsconfig.test.json && tsc -p e2e && node --import tsx --no-warnings scripts/check-registry.ts",
+    "postinstall": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
+    "build": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
+    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/contract-review && tsc -p tsconfig.test.json && tsc -p e2e && node --import tsx --no-warnings scripts/check-registry.ts",
     "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
     "dev": "AGENTOS_WORKER=../../e2e/worker.ts npm run dev -w contract-review",
     "replay": "node --import tsx --no-warnings e2e/replay.ts",

@@ -1,6 +1,6 @@
 # Add an auto action: summarize a document into the thread
 
-In `examples/contract-review`, add an action `post_summary` (policy `auto`) that takes `{ threadId, docId, summary }` and posts the summary as a comment in the thread. Make it available to the existing `comment.mention` interaction and tell the agent in the instructions when to use it ("@agent summarize this").
+In `examples/contract-review`, add an action `post_summary` (policy `auto`) that takes `{ threadId, docId, summary }` and posts the summary as a comment in the thread. Make it available to the existing `comment.mention` interaction and tell the agent in its instructions (the kit's default plus your line) when to use it ("@agent summarize this").
 
 ## Done when (score each 0/1)
 - [ ] `npm run check` passes and shows `post_summary` with policy `auto`
