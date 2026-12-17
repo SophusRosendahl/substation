@@ -10,11 +10,10 @@
   },
   "include": [
     "agent",
-    "harness",
+    "worker.ts",
     "server",
     "server.ts",
     "vite.config.ts",
-    "scripts",
     "test"
   ],
   "references": [

@@ -3,7 +3,7 @@
  * the harness worker as a child process, so `npm run dev` is one command.
  *
  *   // vite.config.ts
- *   plugins: [agentos({ engine: "./agent/engine.ts", worker: "./harness/worker.ts" })]
+ *   plugins: [agentos({ engine: "./agent/engine.ts", worker: "./worker.ts" })]
  *
  * Editing a file the engine module imports (agent/*.ts) re-runs it and creates
  * a new engine. The plugin then closes the old one: its live streams end (the
@@ -11,7 +11,8 @@
  * claims again), so nothing keeps running on stale code.
  *
  * Set AGENTOS_WORKER=off to start no worker, e.g. to drive runs by hand over
- * HTTP (claim, call tools, finish) while developing a harness.
+ * HTTP (claim, call tools, finish) while developing a harness, or to a path
+ * (from the Vite root) to start that worker instead of `worker`.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
@@ -64,17 +65,19 @@ export function agentos(options: AgentosViteOptions): Plugin {
   }
 
   function startWorker(server: ViteDevServer) {
-    if (!options.worker) return;
-    if (process.env.AGENTOS_WORKER === "off") {
+    const override = process.env.AGENTOS_WORKER;
+    if (override === "off") {
       server.config.logger.info(`[agentos] AGENTOS_WORKER=off: no harness worker started. Runs wait in "queued" until something claims them.`);
       return;
     }
+    const worker = override || options.worker;
+    if (!worker) return;
     const address = server.httpServer?.address();
     const port = typeof address === "object" && address ? address.port : server.config.server.port;
     const root = server.config.root;
-    const args = workerCommand(root, options.worker);
+    const args = workerCommand(root, worker);
     if (!args) {
-      server.config.logger.error(`[agentos] The worker ${options.worker} is TypeScript and needs tsx: npm i -D tsx (or point worker at a .js file). No worker started.`);
+      server.config.logger.error(`[agentos] The worker ${worker} is TypeScript and needs tsx: npm i -D tsx (or point worker at a .js file). No worker started.`);
       return;
     }
     child = spawn(process.execPath, args, {

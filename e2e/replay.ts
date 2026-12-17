@@ -8,13 +8,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const runId = process.argv[2];
 if (!runId) {
   console.error("Usage: npm run replay <runId>. Find run ids in the thread's run status or GET /agentos/runs?target=comment:<id>.");
   process.exit(2);
 }
-const source = path.resolve(process.env.AGENTOS_DATA_DIR ?? "data");
+const source = path.resolve(process.env.AGENTOS_DATA_DIR ?? fileURLToPath(new URL("../examples/contract-review/data", import.meta.url)));
 if (!existsSync(path.join(source, "agentos.db"))) {
   console.error(`No log at ${source}/agentos.db. Run the app first (npm run dev), or set AGENTOS_DATA_DIR.`);
   process.exit(2);
@@ -24,11 +25,11 @@ cpSync(source, copy, { recursive: true });
 process.env.AGENTOS_DATA_DIR = copy;
 process.env.AGENTOS_MOCK_DELAY_MS ??= "0";
 
-const { engine } = await import("../agent/engine.js");
+const { engine } = await import("../examples/contract-review/agent/engine.js");
 const { createHandler } = await import("@agentos/engine");
 const { createClient } = await import("@agentos/client");
 const { runWithPi } = await import("@agentos/client/pi");
-const { mockModel } = await import("../harness/mock.js");
+const { mockModel } = await import("./mock.js");
 
 const original = await engine.run(runId).catch((err: Error) => {
   console.error(err.message);

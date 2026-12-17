@@ -20,7 +20,8 @@ import { createServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
-import { seed } from "../agent/seed.js";
+import { fileURLToPath } from "node:url";
+import { seed } from "../examples/contract-review/agent/seed.js";
 
 const port =
   Number(process.env.PORT) ||
@@ -31,11 +32,14 @@ const port =
     });
   }));
 const base = `http://localhost:${port}`;
+const demo = fileURLToPath(new URL("../examples/contract-review", import.meta.url));
+const workerPath = fileURLToPath(new URL("./worker.ts", import.meta.url));
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
 const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
 const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort", "--bypass-lock"], {
   // A short pause per model step, so the follow-up scenario can comment while a run works.
-  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir },
+  cwd: demo,
+  env: { ...process.env, AGENTOS_WORKER: workerPath, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
 });

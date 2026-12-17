@@ -18,7 +18,7 @@ function appApi(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), appApi(), agentos({ engine: "./agent/engine.ts", worker: "./harness/worker.ts" })],
+  plugins: [react(), tailwindcss(), appApi(), agentos({ engine: "./agent/engine.ts", worker: "./worker.ts" })],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   server: { watch: { ignored: ["**/data/**"] } },
 });

@@ -1,9 +1,12 @@
 /**
- * Harness worker: claims runs from the engine and runs each on a harness.
+ * The test bed's harness worker (npm run e2e, and npm run dev from the repo
+ * root): claims runs from the engine and runs each on a harness.
  * AGENTOS_HARNESS picks it: "pi" (default; Pi's agent loop), "claude-agent"
  * (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the NVIDIA NeMo
  * Agent Toolkit). The last two are Python: this process picks the model and
- * starts harness/py_worker.py with uv. The model comes from model.ts.
+ * starts py_worker.py with uv. The model comes from model.ts: a real one when
+ * a key is set, otherwise the mocked model. The demo's own worker is
+ * examples/contract-review/worker.ts.
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -24,7 +27,7 @@ const PY_PASS_THROUGH =
 
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
-  const project = fileURLToPath(new URL("../../../packages/client-py", import.meta.url));
+  const project = fileURLToPath(new URL("../packages/client-py", import.meta.url));
   const script = fileURLToPath(new URL("./py_worker.py", import.meta.url));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
   // model: never the rest of this process's environment (other keys, cloud and database credentials).

@@ -108,7 +108,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the demo app with the engine and a Pi worker, in one process tree |
+| `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the demo's own 30-line Pi worker, which needs a key |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, React and example tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
 | `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
@@ -122,7 +122,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
 | `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
-| `AGENTOS_WORKER=off` | `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP |
+| `AGENTOS_WORKER` | `off`: `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP. A path: start that worker instead |
 | `AGENTOS_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |
 | `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files. The default is `data/` in the working directory, which is `examples/contract-review/data` with the npm scripts |
 | `PORT` | Port for `npm start` (default 3000) and `npm run e2e` (default: a free one) |

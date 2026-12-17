@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { getEnvApiKey, getModel, type Model } from "@mariozechner/pi-ai";
 import { mockModel } from "./mock.js";
 
-/** The app's .env, wherever the worker is started from. */
-export const envFile = fileURLToPath(new URL("../.env", import.meta.url));
+/** The demo's .env, wherever the worker is started from. */
+export const envFile = fileURLToPath(new URL("../examples/contract-review/.env", import.meta.url));
 
 /** A model, and its API key when Pi does not read it from the environment itself. */
 export interface ModelChoice {
