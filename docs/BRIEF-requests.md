@@ -140,7 +140,7 @@ An agent's work should show where it acts (`BRIEF.md`), but today each app wires
   - an action's `label(input)` (`defineAction`) words its effects ("2 edits to the contract"); the engine records it with the call, so every UI shows the same words;
   - `TextDocument` (blocks with tracked changes and highlights; a selection becomes a block and quote), `TextChange`, `MentionText` and `MentionTextarea`.
 - **Headless by default.** Components ship a plain default look styled through `data-*` attributes and CSS variables, so an app with Tailwind or shadcn restyles them; an app that wants full control keeps using the hooks.
-- **Later: connectors for standard libraries** of an artifact kind (TipTap for text, a spreadsheet grid), built on the React layer: they map the library's selection to a `Location` and back, and draw proposals as the library's own suggestions.
+- **Text without a library:** `TextDocument` covers text that people read, select and comment on. **Later: connectors for standard libraries** of an artifact kind, for apps that edit (TipTap for text, a spreadsheet grid), built on the React layer: they map the library's selection to a `Location` and back, and draw proposals as the library's own suggestions.
 
 ## 10. Demo scenarios (mocked model, e2e on all four harnesses)
 

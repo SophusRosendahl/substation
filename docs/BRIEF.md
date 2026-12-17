@@ -53,7 +53,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 
 ### Step 4 — Hero demo app (`examples/contract-review`)
 
-- **Stack:** React + TypeScript + Vite, Tailwind + shadcn/ui, lucide icons, React Router, TanStack Query, zod, Tiptap. This is the typical Lovable / Claude Code stack; stay close to it.
+- **Stack:** React + TypeScript + Vite, Tailwind + shadcn/ui, lucide icons, React Router, TanStack Query, zod. This is the typical Lovable / Claude Code stack; stay close to it. The document view is `@agentos/react`'s `TextDocument`, not an editor library: the demo shows text with tracked changes and takes a selection as a quote, which needs no editor (decided December 2026).
 - **React package** (`packages/react`): a framework-agnostic TypeScript client (SSE connection, proposals and run state, approve/reject) with thin React hooks on top: `useToolCall(name, { target, render })`, `useRunStatus(target)`, `useProposals(target)`.
 - **The app:** one contract with a deliberate inconsistency in §7 and §12, plus a playbook document. Seed both on first boot.
 - **Comments:** anchored to selected text, stored in the app's SQLite. Typing `@agent` in a comment calls `record()` with `meta.mentionsAgent: true`.
