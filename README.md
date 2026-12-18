@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="agentos: agents that work inside your app's documents, comments and tasks. A comment tags the agent, which proposes a tracked change that a person accepts. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit." width="100%">
+  <img src="docs/assets/banner.svg" alt="agentos: build your agentic operating system, with documents, comments and tasks where people and agents work together. A comment tags the agent, which proposes a tracked change that a person accepts. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit." width="100%">
 </p>
 
 <p align="center">
@@ -18,7 +18,14 @@
   <a href="AGENTS.md">For coding agents</a>
 </p>
 
-**agentos connects an app's objects (documents, comments, tasks) to the agent harness that does the work.** People tag the agent where they already are. The agent gets the right context and tools that the engine checks against policy. Its changes arrive as proposals people accept, every change lands in one event log, and the UI shows the agent working live.
+**The world is moving from standalone agents to agentic operating systems: digital workspaces where people and agents work side by side.** Leading products and scale-ups are already built this way. agentos is the toolkit for building your own.
+
+Connect the agent harness you already use to ready-made UI and agent modules, and build:
+- **Document editors for people and agents.** The agent's edits arrive as tracked changes that a person accepts.
+- **Comment panes where you tag the agent** (`@agent`) to make it work, and watch it work live.
+- **Ticket and task systems with a native agent connection.** The agent picks up tickets, moves them along, and hands work back to people.
+
+Under the hood, every agent action goes through tools the engine checks against policy and lands in one event log. Your users' approval rules decide what the agent may do on its own. Four harnesses work today (Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit), with more coming.
 
 ![The contract-review demo: someone selects §7 and tags the agent in a comment. The thread shows the agent's steps live, its edits to §7 and §12 appear as tracked changes, and Accept applies both.](docs/assets/demo.gif)
 

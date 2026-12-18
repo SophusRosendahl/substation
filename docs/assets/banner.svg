@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="t d">
   <title id="t">agentos</title>
-  <desc id="d">agentos: agents that work inside your app's documents, comments and tasks. A comment tags the agent; the agent proposes a tracked change to the contract that a person accepts. Harnesses: Pi, Claude Agent SDK, Hermes, NVIDIA NeMo Agent Toolkit.</desc>
+  <desc id="d">agentos: build your agentic operating system, with documents, comments and tasks where people and agents work together. A comment tags the agent; the agent proposes a tracked change to the contract that a person accepts. Harnesses: Pi, Claude Agent SDK, Hermes, NVIDIA NeMo Agent Toolkit.</desc>
   <style>
     text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #e6edf3; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -39,9 +39,9 @@
       <circle cx="31" cy="24" r="5" fill="#fff" fill-opacity="0.55"/>
     </g>
     <text x="64" y="152" font-size="52" font-weight="700" letter-spacing="-1.5">agentos</text>
-    <text x="0" y="214" font-size="27" font-weight="600">Agents that work inside your app.</text>
-    <text x="0" y="250" font-size="19" class="mute">On its documents, comments and tasks: policy-checked tools,</text>
-    <text x="0" y="276" font-size="19" class="mute">proposals people accept, one event log, live UI. Bring your harness.</text>
+    <text x="0" y="214" font-size="27" font-weight="600">Build your agentic operating system.</text>
+    <text x="0" y="250" font-size="19" class="mute">Documents, comments and tasks where people and agents</text>
+    <text x="0" y="276" font-size="19" class="mute">work together. Bring the agent harness you already use.</text>
 
     <g transform="translate(0 312)" font-size="14" font-weight="600">
       <rect width="44" height="30" rx="15" class="chip"/><text x="22" y="20" text-anchor="middle">Pi</text>
