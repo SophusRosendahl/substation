@@ -76,6 +76,8 @@ By the owner's decision after step 5: the task-tracker demo is in v0; so are mor
 
 Harness-configuration demo, React-targets demo (later steps), LangGraph/QM harnesses, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.
 
+Code execution and cloud sandboxes (E2B or similar): agents call only agentos tools, and the adapters turn off the harnesses' own shell, file and web tools. The demo, the tests and `npm run e2e` run with no cloud service; e2e stays, as the guard for every harness (decided December 2026).
+
 ## How to work
 
 - Build one thin slice end to end before broadening: get one comment to produce one proposal before polishing anything.
