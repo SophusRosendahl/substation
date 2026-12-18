@@ -68,6 +68,15 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 | `@agent take this one` | The agent moves the ticket to *In progress* and assigns it to itself. It reads the contract and the playbook, then moves the ticket to *Ready for review* and assigns it back to you, with a comment on what it found. Every change shows in the ticket's activity. |
 | `@agent create the follow-ups and assign them` | The agent creates three sub-tasks under the ticket: two for you and one for Alex (Finance). They show with an *Agent* badge, and under *My tasks*. The ticket moves to *Ready for review*, back to you, so you check the split. The agent never closes a ticket: only a person moves it to *Done*. |
 
+### A workflow in steps: quotes
+
+`npm run dev:quotes` starts the second demo: a quote from a small furniture catalogue, made in three steps. The agent does a step; you sign it off before it starts the next.
+
+1. **New quote → Use the example email → Send to agent.** The agent fills the intake fields from the email, each with its source, live. The delivery address is missing, and its summary says so.
+2. Comment `@agent the delivery address is Storgata 12, 0155 Oslo`: the agent fills that field only and sends the step back. **Approve** starts *Products and prices*.
+3. The agent picks products and offers the desks at 18% off. Over 15%, so the offer needs Lena (sales manager) too: switch to her under **You are**. Or comment `@agent make the desk discount 15%`, and only you sign off.
+4. The agent makes the quote PDF (pdf-lib) and drafts the email to the customer. Approve, and the quote is done.
+
 To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
 
 ## You write the interactions
@@ -128,7 +137,7 @@ The engine, not the harness, writes everything the model reads: the system promp
   - writing a harness adapter;
   - adding agentos to a plain Node app;
   - approvals.
-- **The demo:** [`examples/contract-review/`](examples/contract-review), built with React, Vite and shadcn/ui on `@agentos/kits` and `@agentos/react`'s components.
+- **The demos:** [`examples/contract-review/`](examples/contract-review), built with React, Vite and shadcn/ui, and [`examples/quotes/`](examples/quotes), a workflow in steps; both on `@agentos/kits` and `@agentos/react`'s components.
 
 ## Packages
 
@@ -138,8 +147,8 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
 | `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`) |
 | `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), `agentos_client.hermes.run_with_hermes` (Hermes Agent) and `agentos_client.nat.run_with_nat` (the NVIDIA NeMo Agent Toolkit) |
-| `@agentos/kits` | Agent modules on your app's data, each with its tools, resolvers, trigger, instructions and the doors for people's changes: `textDocuments` (quote-checked edits, approval rules as policy), `commentThreads`, `taskTracker` |
-| `@agentos/react` | `AgentosBrowserClient` (works without React); `AgentosProvider` (with `onNavigate`), components (`AgentStatus`, `Proposals`, `Questions`, `RunEffects`, `RunSteps`, `TextDocument`, `TextChange`, `EditProposals`, `MentionText`, `MentionTextarea`; default look in `@agentos/react/styles.css`) and hooks (`useProposals`, `useTextSuggestions`, `useApprovals`, `useRunStatus`, `useRun`, `useRunEffects`, `useToolCalls`, `useToolCall`, `useAgentosEvents`) |
+| `@agentos/kits` | Agent modules on your app's data, each with its tools, resolvers, trigger, instructions and the doors for people's changes: `textDocuments` (quote-checked edits, approval rules as policy), `commentThreads`, `taskTracker`, `workflowSteps` (the agent does a step, people sign it off, then the next starts) |
+| `@agentos/react` | `AgentosBrowserClient` (works without React); `AgentosProvider` (with `onNavigate`), components (`AgentStatus`, `Proposals`, `Questions`, `RunEffects`, `RunSteps`, `TextDocument`, `TextChange`, `EditProposals`, `AgentFields`, `MentionText`, `MentionTextarea`; default look in `@agentos/react/styles.css`) and hooks (`useProposals`, `useTextSuggestions`, `useApprovals`, `useRunStatus`, `useRun`, `useRunEffects`, `useToolCalls`, `useToolCall`, `useAgentosEvents`) |
 
 <details>
 <summary><b>Commands and environment variables</b></summary>
@@ -147,9 +156,10 @@ The engine, not the harness, writes everything the model reads: the system promp
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the demo's own 30-line Pi worker, which needs a key |
+| `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
@@ -171,7 +181,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 **v0 preview.** The packages are not on npm or PyPI yet: to build on agentos today, clone the repo and add your app under `examples/` (the npm workspace links the packages), or copy `examples/contract-review` as a start. The HTTP contract is versioned (`x-agentos` header); expect it to change before 1.0.
 
-Done: all five steps of [`docs/BRIEF.md`](docs/BRIEF.md) (contract and developer API, engine, Pi harness, example app, and the guards: `check`, replay, CI against a mocked model, the agent-DX eval), then the task tracker, the kits, the React connector, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), the agent-interface contract, and engine authentication (`createHandler({ identify })`).
+Done: all five steps of [`docs/BRIEF.md`](docs/BRIEF.md) (contract and developer API, engine, Pi harness, example app, and the guards: `check`, replay, CI against a mocked model, the agent-DX eval), then the task tracker, the kits (with a workflow in steps and its quotes demo), the React connector, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), the agent-interface contract, and engine authentication (`createHandler({ identify })`).
 
 Next: published packages, runs on real models in CI, adapters for LangGraph and QM, and connectors for more web frameworks.
 

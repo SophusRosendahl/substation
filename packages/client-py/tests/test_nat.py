@@ -79,6 +79,16 @@ class NatAdapterTest(unittest.TestCase):
         _, client, _ = run([[("propose_edit", {"docId": "not valid!", "edits": []})], [("finish", {"outcome": "done", "summary": "ok"})]], pkg=package(tools=(), extra=[EDIT]))
         self.assertEqual(client.calls[0], ("propose_edit", {"docId": "not valid!", "edits": []}), "the call reaches the engine, which words the error")
 
+    def test_an_explicit_null_reaches_the_engine_and_a_left_out_field_stays_out(self):
+        field = {
+            "name": "set_field",
+            "description": "Sets a field.",
+            "policy": "auto",
+            "inputSchema": {"type": "object", "properties": {"field": {"type": "string"}, "value": {"type": ["string", "null"]}, "source": {"type": "string"}}, "required": ["field", "value"]},
+        }
+        _, client, _ = run([[("set_field", {"field": "address", "value": None})], [("finish", {"outcome": "done", "summary": "ok"})]], pkg=package(tools=(), extra=[field]))
+        self.assertEqual(client.calls[0], ("set_field", {"field": "address", "value": None}))
+
     def test_tool_results_are_the_engines_text(self):
         _, _, model = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "ok"})]], client=FakeClient(result_text="Reply posted."))
         tool_messages = [m for m in model.requests[1]["messages"] if m["role"] == "tool"]

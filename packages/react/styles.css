@@ -117,3 +117,27 @@
 :where([data-agentos="highlight"]) { background: color-mix(in srgb, var(--agentos-warning) 18%, transparent); color: inherit; border-radius: 2px; }
 :where([data-agentos="text-change"]) { display: block; overflow-wrap: anywhere; }
 :where([data-agentos="text-change"] [data-agentos="note"]) { display: block; margin-top: 0.125rem; color: var(--agentos-muted); }
+
+/* AgentFields: what the agent filled, tinted as the agent's; a shimmer where it is still working. */
+:where([data-agentos="agent-fields"]) { display: grid; gap: 0.5rem; margin: 0; font-size: 0.8125rem; }
+:where([data-agentos="agent-field"]) {
+  padding: 0.5rem 0.625rem; border-radius: var(--agentos-radius);
+  background: color-mix(in srgb, var(--agentos-info) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--agentos-info) 18%, transparent);
+}
+:where([data-agentos="agent-field"] dt) { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--agentos-muted); }
+:where([data-agentos="agent-field"] dd) { margin: 0.125rem 0 0; white-space: pre-wrap; }
+:where([data-agentos="field-source"]) { font-size: 0.6875rem; color: var(--agentos-muted); }
+:where([data-agentos="agent-field"][data-state="empty"] dd) { color: var(--agentos-muted); font-style: italic; }
+:where([data-agentos="agent-field"][data-state="missing"]) {
+  background: color-mix(in srgb, var(--agentos-warning) 8%, transparent); border-color: color-mix(in srgb, var(--agentos-warning) 35%, transparent);
+}
+:where([data-agentos="agent-field"][data-state="missing"] dd:first-of-type) { color: var(--agentos-warning); font-weight: 500; }
+:where([data-agentos="agent-field"][data-state="recent"]) { animation: agentos-flash 1.2s ease-out; }
+:where([data-agentos="skeleton"]) {
+  display: block; height: 0.875rem; margin-top: 0.25rem; border-radius: 0.25rem; width: 60%;
+  background: linear-gradient(90deg, var(--agentos-surface) 25%, color-mix(in srgb, var(--agentos-info) 15%, transparent) 50%, var(--agentos-surface) 75%);
+  background-size: 200% 100%; animation: agentos-shimmer 1.4s linear infinite;
+}
+@keyframes agentos-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { [data-agentos="skeleton"], [data-agentos="agent-field"] { animation: none; } }

@@ -175,6 +175,7 @@ Every response carries `x-agentos: <contract version>` (`CONTRACT_VERSION` in `@
 | `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
 | `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf`, `editMode` |
 | `taskTracker(store, { people })` | `update_task` (never `done`), `comment_on_task`, `create_task` (only on the task the agent was tagged on) | `task`, `people` | `trigger`, `instructions`, `create` / `update` / `comment` (people's changes: stored, recorded) |
+| `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` per step, `instructions`, `own` / `saveData` for your own step actions, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
 
 ```ts
 // agent/actions.ts
@@ -184,6 +185,8 @@ export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: 
 // server: a person's comment goes through the kit's door, which records the event that starts the run
 await comments.post(engine, input, user);
 ```
+
+`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal (`docs/BRIEF-approvals.md`). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A step's own work beyond fields is your action: check the run's step with `own(stepId, run)` and store its output with `saveData` (the quotes demo's `set_offer_lines` and `make_pdf`, in `examples/quotes/agent/actions.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
 
 `fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the action with `defineAction`; there is no other way to extend one.
 

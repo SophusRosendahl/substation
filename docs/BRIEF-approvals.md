@@ -15,6 +15,8 @@ There are two kinds of approval, and they live in different places.
 
 Approval of a harness's *own* tools (e.g. a shell command inside the harness) is not ours; leave it to the harness.
 
+**Signing off a step of a workflow is neither.** When an app runs work in steps (the `workflowSteps` kit: the agent does a step, people sign it off, then the next step starts), a sign-off is a person's change to the step, recorded with `engine.record()` like any other: not a proposal (the agent's work in the step is already applied, within its policies) and not an approval request (nobody is waiting on an answer in a run). Who must sign off is the app's rule (`signOff(step, flow)`); a person's @agent comment on a step in review hands it back to the agent and clears its sign-offs.
+
 ## Contract changes (`packages/core/src/contract.ts`) — do these now, in step 2
 
 - **New artifact type, `approval`:**
