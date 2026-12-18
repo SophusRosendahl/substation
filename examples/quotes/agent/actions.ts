@@ -3,7 +3,7 @@
  * steps (intake, offer, PDF), and the two actions only this app has.
  */
 import { defineAction } from "@agentos/core";
-import { workflowSteps, type Flow, type FlowStep } from "@agentos/kits";
+import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@agentos/kits";
 import { z } from "zod";
 import { flows } from "./db.js";
 import { catalogue, people, pricing } from "./seed.js";
@@ -12,7 +12,6 @@ export interface OfferLine { sku: string; name: string; qty: number; price: numb
 export interface Offer { lines: OfferLine[]; list: number; net: number }
 export interface PdfVersion { n: number; at: string; paymentTerms: string; validDays: number; note: string; email: { to: string; subject: string; body: string } }
 
-const offerOf = (flow: Flow) => flow.steps.find((s) => s.name === "offer")?.data as Offer | undefined;
 /** Lines over the sign-off threshold. */
 const bigDiscounts = (offer: Offer | undefined) => offer?.lines.filter((l) => l.discount > pricing.signOffOver) ?? [];
 
@@ -27,7 +26,7 @@ export const quotes = workflowSteps(flows, {
         email: "The contact's email address.",
         phone: "The contact's phone number.",
         deliveryAddress: "Where to deliver.",
-        neededBy: "When they need the delivery, as a date.",
+        neededBy: "When they need the delivery, as YYYY-MM-DD.",
         items: "What they ask for: one line per item, with quantity, in their words.",
       },
     },
@@ -41,7 +40,7 @@ export const quotes = workflowSteps(flows, {
 
 export const setOfferLines = defineAction({
   name: "set_offer_lines",
-  description: `Set the offer: the catalogue products that answer the customer's request, with quantity and discount per line. Send every line each time: this replaces the offer. A discount over ${pricing.signOffOver}% needs the sales manager's sign-off too; none may exceed ${pricing.maxDiscount}%.`,
+  description: `Set the offer: the catalogue products that answer the customer's request, with quantity and discount per line. Send every line each time: this replaces the offer. A discount over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)}'s sign-off too; none may exceed ${pricing.maxDiscount}% (see terms).`,
   input: z.object({
     stepId: z.string().describe("step.stepId from the context."),
     lines: z
@@ -56,12 +55,13 @@ export const setOfferLines = defineAction({
       .min(1),
   }),
   target: ({ stepId }) => `step:${stepId}`,
+  within: flowOf,
   label: ({ lines }) => `Offer: ${lines.length} line${lines.length === 1 ? "" : "s"}`,
   policy: ({ lines }) => {
     const over = lines.filter((l) => l.discount > pricing.maxDiscount);
     return over.length
       ? { decision: "deny", reason: `Discounts are capped at ${pricing.maxDiscount}% (${over.map((l) => `${l.sku} at ${l.discount}%`).join(", ")}). Lower them, and say in your summary what the customer asked for.` }
-      : { decision: "auto", reason: "The offer is signed off by people before it goes further." };
+      : { decision: "auto", reason: "saved: people sign the offer off once you submit the step" };
   },
   check: ({ stepId, lines }, { run }) => {
     quotes.own(stepId, run);
@@ -79,22 +79,23 @@ export const setOfferLines = defineAction({
     const offer: Offer = { lines: priced, list: priced.reduce((t, l) => t + l.price * l.qty, 0), net: priced.reduce((t, l) => t + l.net, 0) };
     quotes.saveData(stepId, run, offer);
     const over = bigDiscounts(offer);
-    return { net: offer.net, list: offer.list, ...(over.length ? { note: `${over.map((l) => l.sku).join(", ")} over ${pricing.signOffOver}%: the sales manager signs off too.` } : {}) };
+    return { net: offer.net, list: offer.list, ...(over.length ? { note: `${over.map((l) => l.sku).join(", ")} over ${pricing.signOffOver}%: ${nameOf(people, pricing.approver)} signs off too.` } : {}) };
   },
 });
 
 export const makePdf = defineAction({
   name: "make_pdf",
   description:
-    "Make a new version of the quote PDF from the approved intake and offer, with the terms you set, and draft the email that sends it to the customer. Each call adds a version; people see the newest.",
+    "Make a new version of the quote PDF from the approved intake and offer, with the terms you set, and draft the email that sends it to the customer. Nothing is sent: people send it once they sign the step off. Each call adds a version; people see the newest.",
   input: z.object({
     stepId: z.string().describe("step.stepId from the context."),
-    paymentTerms: z.string().describe('e.g. "14 days net".'),
-    validDays: z.number().int().positive().describe("How many days the quote is valid."),
+    paymentTerms: z.string().describe("terms.paymentTerms unless the customer or a comment asks for other terms."),
+    validDays: z.number().int().positive().describe("How many days the quote is valid: terms.validDays unless asked otherwise."),
     note: z.string().describe("A short note on the quote for the customer, e.g. about delivery."),
     email: z.object({ subject: z.string().min(1), body: z.string().min(1).describe("The email to the contact, in their language, saying the quote is attached.") }),
   }),
   target: ({ stepId }) => `step:${stepId}`,
+  within: flowOf,
   label: () => "New PDF version",
   policy: "auto",
   check: ({ stepId }, { run }) => void quotes.own(stepId, run),
@@ -104,6 +105,6 @@ export const makePdf = defineAction({
     const to = flow.steps[0]!.fields.email?.value ?? "";
     const version: PdfVersion = { n: versions.length + 1, at: new Date().toISOString(), paymentTerms, validDays, note, email: { to, ...email } };
     quotes.saveData(stepId, run, { versions: [...versions, version] });
-    return { version: version.n };
+    return { version: version.n, email: `drafted to ${to || "the contact (no email in the intake)"}, not sent` };
   },
 });

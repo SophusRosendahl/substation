@@ -13,7 +13,7 @@ The claimed `ContextPackage` carries `prompt: { system, user }`. Every harness u
 
 `system`, in this order:
 
-1. **Preamble** (fixed, the engine's): who the agent acts for, that it may use only its tools, `report_progress`, `finish`.
+1. **Preamble** (fixed, the engine's): who the agent acts for, that it may use only its tools, how to read a tool result (proposed, denied, an error, or done), to do what is allowed and say what was not when a request goes beyond it, `report_progress`, `finish`.
 2. **`## Instructions`**: the interaction's `instructions`, verbatim.
 3. **`## Asking the user`**: how this harness asks (see §2, the ask slot).
 4. **`## Context`**: one `### <resolver name>` section per resolver, in the order the interaction lists them. Each one is `render(value)` when the resolver defines `render`, otherwise pretty JSON, and is cut at `maxChars` (§3).

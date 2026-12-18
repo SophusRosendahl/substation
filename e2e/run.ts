@@ -299,8 +299,8 @@ async function scenarios() {
 async function quoteScenarios() {
   type Step = { name: string; status: string; fields: Record<string, { value: string | null }>; data?: any; signOffs: string[]; pending: string[] };
   type Quote = { id: string; steps: Step[]; comments: { step: string; authorId: string; body: string }[] };
-  const example = (await until("the dev server", () => json("/api/example"))) as { title: string; file: { name: string; text: string } };
-  const { id } = (await post("/api/quotes", { title: example.title, request: { text: "", files: [example.file] } })) as { id: string };
+  const example = (await until("the dev server", () => json("/api/example"))) as { title: string; request: string };
+  const { id } = (await post("/api/quotes", example)) as { id: string };
   const quote = () => json(`/api/quotes/${id}`) as Promise<Quote>;
   /** Waits for a step to be in review again after `after` comments by the agent on it. */
   const inReview = (name: string, after: number) =>

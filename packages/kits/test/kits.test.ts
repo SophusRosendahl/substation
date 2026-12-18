@@ -107,7 +107,7 @@ test("read_document is a read: recorded in the run's detail, no event; a wrong i
 test("reply_to_thread only posts in the run's own thread", async () => {
   const other = await mention();
   const { threadId, call } = await mention();
-  assert.equal(message(await call("reply_to_thread", { threadId: other.threadId, body: "hi" })), `You can only reply in this run's own thread. Call it again with threadId "${threadId}" (thread.threadId from the context).`);
+  assert.equal(message(await call("reply_to_thread", { threadId: other.threadId, body: "hi" })), `reply_to_thread cannot be applied: You can only reply in this run's own thread. Call it again with threadId "${threadId}" (thread.threadId from the context).`);
   assert.equal((await call("reply_to_thread", { threadId, body: "Done." })).status, "executed");
   assert.deepEqual(comments.filter((c) => c.threadId === threadId).map((c) => c.body), [HERO, "Done."]);
   assert.equal(comments.filter((c) => c.threadId === other.threadId).length, 1);

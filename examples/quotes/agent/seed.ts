@@ -11,8 +11,11 @@ export const catalogue: Product[] = [
   { sku: "LMP-LED", name: "LED desk lamp", price: 89, stock: 200 },
 ];
 
-/** Pricing rules: a discount over `signOffOver` % needs `approver` to sign the offer off too; none may exceed `maxDiscount` %. */
-export const pricing = { signOffOver: 15, approver: "u_lena", maxDiscount: 30, vat: 25 };
+/**
+ * Pricing rules: prices in `currency`, excluding `vat` %. A discount over `signOffOver` % needs `approver` to sign the
+ * offer off too; none may exceed `maxDiscount` %. Quotes use the default terms unless the customer or a comment asks otherwise.
+ */
+export const pricing = { currency: "EUR", vat: 25, signOffOver: 15, approver: "u_lena", maxDiscount: 30, paymentTerms: "30 days net", validDays: 30 };
 
 export const people: Person[] = [
   { id: "u_sam", name: "Sam (Sales)" },
@@ -21,9 +24,7 @@ export const people: Person[] = [
 
 export const exampleRequest = {
   title: "Office furniture for Nordlys Design",
-  file: {
-    name: "quote-request.eml",
-    text: `From: Maja Lindqvist <maja.lindqvist@nordlys.example>
+  request: `From: Maja Lindqvist <maja.lindqvist@nordlys.example>
 Subject: Quote for office furniture - Nordlys Design, Oslo
 
 Hi,
@@ -39,5 +40,4 @@ Best regards,
 Maja Lindqvist
 Office manager, Nordlys Design AS
 +47 912 34 567`,
-  },
 };

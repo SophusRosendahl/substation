@@ -139,6 +139,12 @@ export function artifactType(ref: string): string {
   return parseArtifact(ref as ArtifactRef).type;
 }
 
+/** The meta of an agent's change event: the tool, and `target` when the action names the artifact the change belongs to. */
+function changeMeta(action: ActionDefinition, input: unknown): Record<string, string> {
+  const within = action.within?.(input as never);
+  return { tool: action.name, ...(within ? { target: within } : {}) };
+}
+
 function assertArtifact(ref: unknown, field: string): asserts ref is ArtifactRef {
   if (!isArtifactRef(ref)) {
     throw new EngineError(
@@ -642,6 +648,8 @@ export function createEngine(options: EngineOptions): Engine {
     try {
       target = action.target(input);
       assertArtifact(target, `${action.name}.target(input)`);
+      const within = action.within?.(input);
+      if (within !== undefined) assertArtifact(within, `${action.name}.within(input)`);
     } catch (err) {
       return { status: "error", message: (err as Error).message };
     }
@@ -687,7 +695,7 @@ export function createEngine(options: EngineOptions): Engine {
           actor: run.actor,
           cause: { run: run.id },
           ref: `run:${run.id}`,
-          meta: { tool: action.name },
+          meta: changeMeta(action, input),
         });
       }
       return { status: "executed", output: output ?? null, ...(reason ? { reason } : {}) };
@@ -904,7 +912,7 @@ export function createEngine(options: EngineOptions): Engine {
       actor: principalOf(by),
       cause: { run: run.id },
       ref: `proposal:${proposal.id}`,
-      meta: { tool: action.name },
+      meta: changeMeta(action, parsed.data),
     });
     return applied;
   }

@@ -288,7 +288,7 @@ function quoteStep(stepId: string, prompt: string, request: string, turn: number
         call("report_progress", { message: "Making the PDF…" }),
         call("make_pdf", {
           stepId,
-          paymentTerms: "14 days net",
+          paymentTerms: "30 days net",
           validDays: 30,
           note: "Delivery to your new office in Oslo by 1 March 2027. We will confirm a delivery slot two weeks ahead.",
           email: {
@@ -297,7 +297,7 @@ function quoteStep(stepId: string, prompt: string, request: string, turn: number
           },
         }),
       ],
-      [submit("Made the quote PDF (14 days net, valid 30 days) and drafted the email to Maja.")],
+      [submit("Made the quote PDF (30 days net, valid 30 days) and drafted the email to Maja.")],
       [done("Made the quote PDF and the email.")],
     ],
   };

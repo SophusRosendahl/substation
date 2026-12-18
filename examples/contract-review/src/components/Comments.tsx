@@ -1,7 +1,8 @@
 /** Comment threads anchored to quotes, with the agent's work (from @agentos/react) under each comment that tags it. */
 import { mentionsAgent, type ArtifactRef } from "@agentos/core";
-import { MentionText, MentionTextarea, Questions, useAgentosEvents, type TextQuote, type TextSelection } from "@agentos/react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MentionText, MentionTextarea, Questions, type TextQuote, type TextSelection } from "@agentos/react";
+import { nameOf } from "@agentos/kits";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -50,9 +51,7 @@ function CommentForm({ docId, threadId, at, onPosted }: { docId: string; threadI
 function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
   const first = comments[0]!;
   const thread: ArtifactRef = `thread:${first.threadId}`;
-  const qc = useQueryClient();
-  // The agent's replies arrive as events on the thread; people's comments arrive on the document (DocPage).
-  useAgentosEvents(thread, () => qc.invalidateQueries({ queryKey: ["comments", docId] }));
+  const people = useQuery({ queryKey: ["people"], queryFn: api.people });
   return (
     <Card data-testid="thread" data-agentos-artifact={thread} tabIndex={-1}>
       <CardContent className="flex flex-col gap-3 pt-3">
@@ -60,7 +59,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
         {comments.map((c) => (
           <div key={c.id}>
             <div className="text-xs font-medium">
-              {c.authorId === "agent" ? "Agent" : "Sam (Legal)"}
+              {nameOf(people.data ?? [], c.authorId)}
               {c.mode === "edit" && c.id === c.threadId && <span className="font-normal text-muted-foreground"> · edit directly</span>}
             </div>
             <MentionText text={c.body} className="mt-1 text-sm" {...(c.authorId !== "agent" ? { about: `comment:${c.id}` as const } : {})} />

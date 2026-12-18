@@ -1,5 +1,5 @@
 /** One quote: its steps, the selected step's output (what the agent made) and, on the right, the review: sign-off and comments. */
-import { mentionsAgent, type ArtifactRef } from "@agentos/core";
+import { mentionsAgent } from "@agentos/core";
 import { AgentFields, AgentStatus, MentionText, MentionTextarea, useAgentosEvents, useRunStatus } from "@agentos/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -12,12 +12,6 @@ const FIELDS: [string, string][] = [
 ];
 const eur = (n: number) => `€${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Refetches the quote when anything about `target` changes: people's changes (on the quote) and the agent's (on each step). */
-function Live({ target, id }: { target: ArtifactRef; id: string }) {
-  const qc = useQueryClient();
-  useAgentosEvents(target, () => (qc.invalidateQueries({ queryKey: ["quote", id] }), qc.invalidateQueries({ queryKey: ["quotes"] })));
-  return null;
-}
 
 function StepTab({ quote, step, selected, onSelect }: { quote: Quote; step: Step; selected: boolean; onSelect: () => void }) {
   const { active } = useRunStatus(`step:${quote.id}-${step.name}`);
@@ -123,7 +117,10 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
 }
 
 export function QuotePage({ id, user }: { id: string; user: string }) {
+  const qc = useQueryClient();
   const quote = useQuery({ queryKey: ["quote", id], queryFn: () => api.quote(id) });
+  // People's changes and the agent's are both recorded on the quote (the agent's through its actions' `within`).
+  useAgentosEvents(`flow:${id}`, () => (qc.invalidateQueries({ queryKey: ["quote", id] }), qc.invalidateQueries({ queryKey: ["quotes"] })));
   const [picked, setPicked] = useState<string>();
   if (!quote.data) return <p className="p-8 text-sm text-muted-foreground">{quote.error?.message ?? "Loading…"}</p>;
   const q = quote.data;
@@ -132,8 +129,6 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
   const intake = q.steps[0]!;
   return (
     <div className="grid min-h-0 grid-cols-[1fr_360px]">
-      <Live target={`flow:${id}`} id={id} />
-      {q.steps.map((s) => <Live key={s.name} target={`step:${id}-${s.name}`} id={id} />)}
       <main className="flex flex-col gap-4 overflow-y-auto p-6">
         <h1 className="text-lg font-semibold">{q.title}</h1>
         <nav className="flex gap-2">{q.steps.map((s) => <StepTab key={s.name} quote={q} step={s} selected={s === step} onSelect={() => setPicked(s.name)} />)}</nav>
@@ -141,7 +136,7 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
           <>
             <AgentFields about={`step:${id}-intake`} fields={FIELDS.map(([name, label]) => ({ name, label, set: name in intake.fields, value: intake.fields[name]?.value ?? null, ...(intake.fields[name]?.source ? { source: intake.fields[name]!.source! } : {}) }))} />
             <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">The customer's request</summary>
-              {[q.request.text, ...q.request.files.map((f) => `${f.name}\n\n${f.text}`)].filter(Boolean).map((t, i) => <pre key={i} className="mt-2 whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{t}</pre>)}
+              <pre className="mt-2 whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{q.request}</pre>
             </details>
           </>
         )}

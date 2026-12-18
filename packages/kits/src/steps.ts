@@ -1,7 +1,7 @@
 /**
  * A workflow in steps: the agent does one step, people sign it off, and only
- * then does the agent start the next. A flow holds a request (typed text and
- * uploaded files) and its steps in order; each step has fields the agent fills
+ * then does the agent start the next. A flow holds a request (the customer's
+ * text) and its steps in order; each step has fields the agent fills
  * and, for app-specific output (an offer's lines, a PDF), `data`.
  *
  * Parts: a trigger per step, the `step` resolver, the `set_field` and
@@ -36,12 +36,12 @@ export interface FlowStep {
   signOffs: string[];
 }
 export interface FlowComment { id: string; step: string; authorId: string; body: string; createdAt: string }
-export interface FlowFile { name: string; text: string }
 export interface Flow {
   id: string;
   title: string;
   ownerId: string;
-  request: { text: string; files: FlowFile[] };
+  /** The customer's request, as a person typed or pasted it. */
+  request: string;
   steps: FlowStep[];
   comments: FlowComment[];
   createdAt: string;
@@ -64,15 +64,14 @@ export interface StepSpec {
 
 export const flowInput = z.object({
   title: z.string().trim().min(1).max(120),
-  request: z.object({
-    text: z.string().default(""),
-    files: z.array(z.object({ name: z.string().min(1).max(200), text: z.string().max(200_000) })).max(5).default([]),
-  }),
+  request: z.string().trim().min(1, "Type or paste the customer's request.").max(50_000),
 });
 export const stepCommentInput = z.object({ body: z.string().trim().min(1) });
 
 /** `step:<flowId>-<name>` for a step of a flow. */
 export const stepRef = (flowId: string, name: string): ArtifactRef => `step:${flowId}-${name}`;
+/** `flow:<flowId>` for a step id (`<flowId>-<name>`): the artifact a step action's changes belong to (an action's `within`). */
+export const flowOf = ({ stepId }: { stepId: string }): ArtifactRef => `flow:${stepId.slice(0, stepId.lastIndexOf("-"))}`;
 
 export function workflowSteps(
   store: FlowStore,
@@ -151,9 +150,13 @@ export function workflowSteps(
         // What people asked for in this run: their comments, or the flow's request when the step was just handed over.
         request: comments.filter((c) => asked.has(c.id)).map((c) => c.body).join("\n\n") || `Work on the ${spec(s.name).title} step for "${flow.title}".`,
         customerRequest: flow.request,
-        fields: Object.entries(spec(s.name).fields ?? {}).map(([name, description]) => ({ name, description, set: name in s.fields, value: s.fields[name]?.value ?? null, ...(s.fields[name]?.source ? { source: s.fields[name]!.source } : {}) })),
+        // Each field: "to fill" (not set yet), "missing" (the request does not say) or "filled", with where its value came from.
+        fields: Object.entries(spec(s.name).fields ?? {}).map(([name, description]) => {
+          const f = s.fields[name];
+          return { name, description, status: !f ? "to fill" : f.value === null ? "missing" : "filled", ...(f?.value != null ? { value: f.value } : {}), ...(f?.source ? { source: f.source } : {}) };
+        }),
         ...(s.data !== undefined ? { data: s.data } : {}),
-        earlierSteps: flow.steps.slice(0, index).map((e) => ({ step: e.name, title: spec(e.name).title, fields: Object.fromEntries(Object.entries(e.fields).map(([k, f]) => [k, f.value])), ...(e.data !== undefined ? { data: e.data } : {}) })),
+        earlierSteps: flow.steps.slice(0, index).map((e) => ({ step: e.name, title: spec(e.name).title, signedOffBy: e.signOffs.map((id) => nameOf(people, id)), fields: Object.fromEntries(Object.entries(e.fields).map(([k, f]) => [k, f.value])), ...(e.data !== undefined ? { data: e.data } : {}) })),
         comments: comments.map(say),
       };
     },
@@ -171,6 +174,7 @@ export function workflowSteps(
       source: z.string().max(200).describe('Where it comes from, e.g. "email, line 3" or "Sam\'s comment".'),
     }),
     target: ({ stepId }) => `step:${stepId}`,
+    within: flowOf,
     label: ({ field, value }) => (value === null ? `${field}: missing` : `${field}: ${value}`),
     policy: "auto",
     check: ({ stepId }, { run }) => void own(stepId, run),
@@ -179,16 +183,17 @@ export function workflowSteps(
       const names = Object.keys(spec(s.name).fields ?? {});
       if (!names.includes(field)) throw new Error(`No field "${field}" in this step. Fields: ${names.join(", ") || "none (this step has no fields)"}.`);
       save(flow, s, { fields: { ...s.fields, [field]: { value, source } } });
-      return { field, value };
+      return { field, status: value === null ? "missing" : "filled", value, source };
     },
   });
 
   const submitStep = defineAction({
     name: "submit_step",
     description:
-      "Hand the step you work on to people for sign-off, with a short summary of what you did and what is missing. The summary is posted as your comment on the step. Call it once, when every field is set, then finish.",
+      "Hand the step you work on to people for sign-off, with a short summary of what you did and what is missing. The summary is posted as your comment on the step. Call it once, when the step's work is done (every field set, if it has fields), then finish.",
     input: z.object({ stepId, summary: z.string().min(1).describe("What you did, what is missing or needs a decision, in two or three sentences.") }),
     target: ({ stepId }) => `step:${stepId}`,
+    within: flowOf,
     label: () => "Sent for sign-off",
     policy: "auto",
     check: ({ stepId }, { run }) => {
@@ -201,17 +206,24 @@ export function workflowSteps(
     execute: ({ stepId, summary }, { actor, run }) => {
       const { flow, step: s } = own(stepId, run);
       addComment(save(flow, s, { status: "review", signOffs: [] }), s.name, actor.id, summary);
-      return { status: "review", signOff: signOff(s, flow).map((id) => nameOf(people, id)) };
+      return { status: "review", summary: "posted as your comment on the step", signOffBy: signOff(s, flow).map((id) => nameOf(people, id)) };
     },
   });
 
-  const instructions = [
-    "You work on one step of a workflow (step.title, of step.flow.title). People sign each step off before the next one starts.",
-    "What people asked is step.request; the customer's own request (typed text and files) is step.customerRequest; the approved earlier steps are step.earlierSteps; earlier comments on this step are step.comments.",
-    "Do the step: fill each field in step.fields with set_field, one call per field, giving its source; use value null for what the request does not say. Do this step's own work with its other actions.",
-    "When asked to change something, change only that and keep the rest.",
-    "Then submit_step once, with a short summary that names anything missing or needing a decision, and finish. Do not ask in a comment: people answer by commenting, which hands the step back to you.",
-  ].join("\n");
+  /** Default instructions for the step `name`; the app adds what is particular to the step. */
+  const instructions = (name: string) => {
+    const s = steps.find((x) => x.name === name);
+    if (!s) throw new Error(`No step "${name}". Steps: ${steps.map((x) => x.name).join(", ")}.`);
+    return [
+      `You work on the ${s.title} step of a workflow (the flow is step.flow). People sign each step off before the next one starts.`,
+      "What people asked in this run is step.request; the customer's request is step.customerRequest; the approved earlier steps are step.earlierSteps; earlier comments on this step are step.comments.",
+      s.fields
+        ? "Fill each field in step.fields with set_field, one call per field, giving its source; use value null for what the request does not say, and it shows as missing."
+        : "This step has no fields: do its work with the actions you are given.",
+      "When people ask you to change something, change only that and keep the rest.",
+      "Then submit_step once, with a short summary that names anything missing or needing a decision, and finish. Do not ask in a comment: people answer by commenting, which hands the step back to you.",
+    ].join("\n");
+  };
 
   return {
     trigger,
@@ -230,7 +242,6 @@ export function workflowSteps(
     pending,
     /** A person starts a flow: stores it and hands its first step to the agent. */
     async start(engine: Recorder, input: z.infer<typeof flowInput>, actor: Actor): Promise<Flow> {
-      if (!input.request.text.trim() && !input.request.files.length) throw new RequestError("Type the request or attach a file, then send it.");
       const flow: Flow = {
         id: newId("f"),
         title: input.title,

@@ -112,9 +112,10 @@ export function compilePrompt(input: PromptInput): CompiledPrompt {
   });
   const system = [
     `You are an agent working inside an app, acting on behalf of ${name}.`,
-    "Use only the tools you are given. Call report_progress with a short status line before each major step (reading, editing, asking), not before every tool call.",
-    "Each tool result says what happened: applied, proposed for a human to approve, or refused.",
-    "When you are done, call finish with an outcome and a one-sentence summary.",
+    "Use only the tools you are given. Call report_progress with a short status line when you start a new part of the work (e.g. reading, then editing), not before every tool call.",
+    "A tool result that starts with \"Proposal\" means a person must approve the change first; \"Denied\" means it was refused; an error says what to fix. Any other result means the call went through, and shows its output.",
+    "If you are asked for something your tools or the app's rules do not allow, do not quietly do something else: do what is allowed, and say plainly what you could not do and why.",
+    "When you are done, call finish with an outcome and a one-sentence summary: done when you did what you could, even if part was refused; failed only when you could do none of it.",
     "",
     "## Instructions",
     input.instructions,
@@ -135,7 +136,7 @@ export function compilePrompt(input: PromptInput): CompiledPrompt {
     "",
     input.continuation
       ? "This run continues earlier work: see Continuation in your instructions."
-      : "What was written is in the context. Handle it now.",
+      : "What it asks is in the context: start from the request there, and handle it now.",
   ].join("\n");
 
   return { system, user, ...(cuts.length ? { cuts } : {}) };

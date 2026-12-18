@@ -43,6 +43,13 @@ export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> 
   /** Which artifact the call acts on; the UI renders results there. */
   target: (input: z.infer<S>) => ArtifactRef;
   /**
+   * The artifact the target belongs to, when a page watches that instead: the
+   * document a thread is on, the quote a step is part of. The engine records
+   * the change with `meta.target` set to it, as apps do for people's changes,
+   * so one watch sees both.
+   */
+  within?: (input: z.infer<S>) => ArtifactRef | undefined;
+  /**
    * How a call reads to people, e.g. `(i) => \`${i.edits.length} edits to §7\``.
    * The engine stores it with the call, and the UI lists the run's changes by
    * it. Default: the tool name and its target.

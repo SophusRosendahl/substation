@@ -79,6 +79,14 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
     },
   });
 
+  /** The comment that started the run, when `threadId` is its thread; else an error stating the fix. */
+  const ownThread = (threadId: string, about: ArtifactRef) => {
+    const own = aboutComment(about);
+    if (!own) throw new Error(`reply_to_thread only works in runs started by a comment; this run is about ${about}.`);
+    if (threadId !== own.threadId) throw new Error(`You can only reply in this run's own thread. Call it again with threadId "${own.threadId}" (thread.threadId from the context).`);
+    return own;
+  };
+
   const replyToThread = defineAction({
     name: "reply_to_thread",
     description:
@@ -88,12 +96,15 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
       body: z.string().min(1),
     }),
     target: ({ threadId }) => `thread:${threadId}`,
+    within: ({ threadId }) => {
+      const docId = store.thread(threadId)[0]?.docId;
+      return docId ? `doc:${docId}` : undefined;
+    },
     label: () => "Reply in the thread",
     policy: "auto",
+    check: ({ threadId }, { run }) => void ownThread(threadId, run.about),
     execute: ({ threadId, body }, { actor, run }) => {
-      const own = aboutComment(run.about);
-      if (!own) throw new Error(`reply_to_thread only works in runs started by a comment; this run is about ${run.about}.`);
-      if (threadId !== own.threadId) throw new Error(`You can only reply in this run's own thread. Call it again with threadId "${own.threadId}" (thread.threadId from the context).`);
+      const own = ownThread(threadId, run.about);
       const id = newId("c");
       store.add({ id, threadId, docId: own.docId, authorId: actor.id, body, createdAt: new Date().toISOString() });
       return { commentId: id };
@@ -103,9 +114,8 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
   const instructions = [
     "You were tagged in a comment (thread.request, about the text in thread.anchor). Work out what is being asked, then do one of these:",
     "- A question only (e.g. \"is this clause standard?\"): answer it with reply_to_thread. Do not edit the document.",
-    "- A change: edit with propose_edit. Fix the same issue wherever it occurs, and put every change to one document in a single call. The user's approval rules decide whether the edits are proposed for approval, applied directly or refused; the result says which. Then reply with reply_to_thread saying what actually happened: for a proposal, say you made a suggestion and ask them to review it; for edits applied directly, say what changed.",
-    "- Genuinely ambiguous (e.g. rewrite the clause or only flag it?), or the user asks you to check first: ask with request_approval, leaving out target so the question shows in this thread. Ask one question at a time, then finish with outcome needs_input; the answer starts a new run that continues your work. Do not also reply: the question is your reply.",
-    "Ask or reply, never both.",
+    "- A change: edit with propose_edit. Fix the same issue wherever it occurs, and put every change to one document in a single call, leaving out sections whose rule in document.rules does not allow edits. Then reply with reply_to_thread saying what actually happened: for a proposal, say you made a suggestion and ask them to review it; for edits applied directly, say what changed; for anything refused or left out, say what and why.",
+    "- Genuinely ambiguous (e.g. rewrite the clause or only flag it?), or the user asks you to check first: ask with request_approval, leaving out target so the question shows in this thread. Ask one question at a time, with what you found so far in the question itself, then finish with outcome needs_input; the answer starts a new run that continues your work. Do not also reply: the question is your reply.",
   ].join("\n");
 
   /**

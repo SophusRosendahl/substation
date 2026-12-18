@@ -24,7 +24,7 @@ const engine = createEngine({
   storage: sqliteStorage(":memory:"),
   claimWaitMs: 50,
   interactions: ["intake", "offer"].map((name) =>
-    defineInteraction({ name: `steps.${name}`, trigger: steps.trigger(name), context: [steps.step], instructions: steps.instructions, actions: [steps.setField, steps.submitStep] }),
+    defineInteraction({ name: `steps.${name}`, trigger: steps.trigger(name), context: [steps.step], instructions: steps.instructions(name), actions: [steps.setField, steps.submitStep] }),
   ),
 });
 after(() => engine.close());
@@ -39,10 +39,13 @@ async function claim() {
 const message = (r: ToolResult) => (r as { message: string }).message;
 
 test("a step goes to the agent, then to people; signing it off hands the next step to the agent", async () => {
-  const flow = await steps.start(engine, { title: "Desks for Nordlys", request: { text: "20 desks to Oslo, please", files: [] } }, sam);
+  const flow = await steps.start(engine, { title: "Desks for Nordlys", request: "20 desks to Oslo, please" }, sam);
   const { pkg, call } = await claim();
   const id = `${flow.id}-intake`;
   assert.equal(pkg.run.about, `step:${id}`);
+  // The agent's changes are recorded on the flow too (the actions' `within`), so a page watches one artifact.
+  const onFlow: string[] = [];
+  const stop = engine.subscribe([`flow:${flow.id}`], (e) => onFlow.push(`${e.artifact} by ${e.actor.id}`));
   assert.equal((pkg.context.step as { request: string }).request, 'Work on the Intake step for "Desks for Nordlys".');
 
   assert.match(message(await call("set_field", { stepId: id, field: "phone", value: "1", source: "x" })), /No field "phone".*company, address/);
@@ -52,6 +55,8 @@ test("a step goes to the agent, then to people; signing it off hands the next st
   await call("set_field", { stepId: id, field: "address", value: null, source: "not in the request" });
   assert.equal((await call("submit_step", { stepId: id, summary: "Address missing." })).status, "executed");
   assert.match(message(await call("set_field", { stepId: id, field: "company", value: "y", source: "x" })), /already submitted/);
+  stop();
+  assert.ok(onFlow.includes(`step:${id} by agent`), onFlow.join("; "));
   await call("finish", { outcome: "done", summary: "ok" });
 
   const saved = flows.find((f) => f.id === flow.id)!;
@@ -64,14 +69,14 @@ test("a step goes to the agent, then to people; signing it off hands the next st
   // The next step's run sees the approved one.
   const next = await claim();
   assert.equal(next.pkg.run.about, `step:${flow.id}-offer`);
-  assert.deepEqual((next.pkg.context.step as { earlierSteps: unknown[] }).earlierSteps, [{ step: "intake", title: "Intake", fields: { company: "Nordlys AS", address: null } }]);
+  assert.deepEqual((next.pkg.context.step as { earlierSteps: unknown[] }).earlierSteps, [{ step: "intake", title: "Intake", signedOffBy: ["Sam"], fields: { company: "Nordlys AS", address: null } }]);
   assert.match(message(await next.call("submit_step", { stepId: `${flow.id}-offer`, summary: "x" })), /Save the offer first/);
   await next.call("finish", { outcome: "done", summary: "stopped" });
   await assert.rejects(steps.comment(engine, id, "@agent change the company", sam), /already approved/);
 });
 
 test("an @agent comment on a step in review hands it back with the comment; ", async () => {
-  const flow = await steps.start(engine, { title: "Chairs", request: { text: "", files: [{ name: "mail.eml", text: "10 chairs" }] } }, sam);
+  const flow = await steps.start(engine, { title: "Chairs", request: "10 chairs" }, sam);
   const first = await claim();
   const id = `${flow.id}-intake`;
   for (const field of ["company", "address"]) await first.call("set_field", { stepId: id, field, value: "x", source: "mail" });

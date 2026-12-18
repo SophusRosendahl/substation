@@ -49,7 +49,7 @@ const routes: Route[] = [
   ["GET", /^catalogue$/, () => ({ products: catalogue, pricing })],
   ["GET", /^example$/, () => exampleRequest],
   ["GET", /^quotes$/, () => flows.list().map(({ id, title, steps }) => ({ id, title, steps: steps.map(({ name, status }) => ({ name, status })) }))],
-  ["POST", /^quotes$/, async (req) => quotes.start(engine, await json(req, flowInput, "{ title, request: { text, files: [{ name, text }] } }"), userOf(req))],
+  ["POST", /^quotes$/, async (req) => quotes.start(engine, await json(req, flowInput, "{ title, request }"), userOf(req))],
   ["GET", /^quotes\/([^/]+)$/, (_, id) => {
     const flow = flowOr404(id);
     return { ...flow, steps: flow.steps.map((s) => ({ ...s, pending: quotes.pending(s, flow) })) };
