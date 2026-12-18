@@ -23,10 +23,10 @@ async function call<T>(method: string, url: string, body?: object): Promise<T> {
 
 export const api = {
   people: () => call<Person[]>("GET", "/api/people"),
-  example: () => call<{ title: string; file: { name: string; text: string } }>("GET", "/api/example"),
+  example: () => call<{ title: string; request: string }>("GET", "/api/example"),
   quotes: () => call<{ id: string; title: string; steps: { name: string; status: Step["status"] }[] }[]>("GET", "/api/quotes"),
   quote: (id: string) => call<Quote>("GET", `/api/quotes/${encodeURIComponent(id)}`),
-  start: (input: { title: string; request: { text: string; files: { name: string; text: string }[] } }) => call<Flow>("POST", "/api/quotes", input),
+  start: (input: { title: string; request: string }) => call<Flow>("POST", "/api/quotes", input),
   comment: (stepId: string, body: string) => call<unknown>("POST", `/api/steps/${encodeURIComponent(stepId)}/comments`, { body }),
   approve: (stepId: string) => call<unknown>("POST", `/api/steps/${encodeURIComponent(stepId)}/approve`, {}),
   pdfUrl: (id: string, n: number) => `/api/quotes/${encodeURIComponent(id)}/pdf/${n}`,

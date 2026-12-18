@@ -186,7 +186,7 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
   const proposeEdit = defineAction({
     name: "propose_edit",
     description:
-      "Edit a document. Each edit quotes the exact current text to replace: copy it character for character from one section (block). Each quote must occur exactly once, and the edits in one call must not overlap. Fix the same issue everywhere it occurs, in one call. The user's approval rules decide what happens to the whole call: it becomes one proposal a human approves, is applied directly, or is refused; the result says which and why. If it is refused because of some sections, you may send the other edits again without them.",
+      "Edit a document. Each edit quotes the exact current text to replace: copy it character for character from one section (block). Each quote must occur exactly once, and the edits in one call must not overlap. Fix the same issue everywhere it occurs in the document, in one call. The users' approval rules (document.rules) decide the whole call at once: leave out edits to sections whose rule does not allow them, and say what you left out. If a call is refused because of some sections, send the other edits again without them.",
     input: z.object({
       docId: plainId("contract").describe("document.id from the context."),
       edits: z.array(z.object({ find: z.string().min(1), replace: z.string(), rationale: z.string() })).min(1),
@@ -216,8 +216,17 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
     const id = options.docOf?.(trigger);
     return id ? store.get(id) : undefined;
   };
-  /** The document the run is about: full text with block ids. */
-  const document = defineResolver({ name: "document", resolve: ({ trigger }) => docOf(trigger) ?? null });
+  /** The document the run is about: full text with block ids, and the users' rules for edits to it, so the agent can leave out what they refuse. */
+  const document = defineResolver({
+    name: "document",
+    resolve: ({ trigger }) => {
+      const doc = docOf(trigger);
+      if (!doc) return null;
+      const effect = { auto: "edits apply directly", propose: "edits need approval", deny: "no edits, not even proposals" };
+      const rules = (options.rules?.(doc.id) ?? []).map((r) => `${r.blockId ? sectionName(doc.blocks.find((b) => b.id === r.blockId), r.blockId) : "Whole document"}: ${effect[r.decision]}${r.note ? ` (${r.note})` : ""}`);
+      return { ...doc, rules: rules.length ? rules : "None: the app decides (usually a person approves each edit)." };
+    },
+  });
   /** Related documents as a list only; the agent opens them with read_document. */
   const related = defineResolver({
     name: "related",

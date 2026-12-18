@@ -124,6 +124,7 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
       'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review (Ready for review) and assign it back to the person who should check your work. Only a person closes a task: you cannot set done. Every change shows in the task\'s activity.',
     input: taskChange.extend({ taskId, assignee: taskChange.shape.assignee.describe('A person\'s id from people, or "agent" for yourself.') }),
     target: ({ taskId }) => `task:${taskId}`,
+    within: () => "board:tasks",
     label: ({ status, assignee }) => [status && `Moved to ${STATUS_NAMES[status]}`, assignee && `assigned to ${nameOf(people, assignee)}`].filter(Boolean).join(", ") || "No change",
     policy: ({ status }) =>
       status === "done"
@@ -149,8 +150,8 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
     target: ({ taskId }) => `task:${taskId}`,
     label: () => "Comment on the task",
     policy: "auto",
-    execute: ({ taskId, body }, { actor, run }) => {
-      requireOwnTask(taskId, run.about);
+    check: ({ taskId }, { run }) => void requireOwnTask(taskId, run.about),
+    execute: ({ taskId, body }, { actor }) => {
       return { commentId: addActivity(taskId, actor.id, "comment", body).id };
     },
   });
@@ -168,9 +169,11 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
     target: () => "board:tasks",
     label: ({ title, assignee }) => `New task for ${nameOf(people, assignee)}: ${title}`,
     policy: "auto",
-    execute: ({ parentId, title, body, assignee }, { actor, run }) => {
+    check: ({ parentId, assignee }, { run }) => {
       requireOwnTask(parentId, run.about);
       knownPerson(assignee);
+    },
+    execute: ({ parentId, title, body, assignee }, { actor }) => {
       const parent = store.get(parentId)!;
       const id = newId("t");
       store.save({ id, title, body, status: "todo", assignee, parentId, createdBy: actor.id, createdAt: now(), ...(parent.docId ? { docId: parent.docId } : {}) });
@@ -180,9 +183,10 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
 
   const instructions = [
     "You were tagged in a comment on a task (task.request; the ticket is task.title and task.body, its history task.activity). Work out what is being asked, then do one of these:",
-    "- Work you can do yourself, such as checking a document (task.docId; open it with read_document): first update_task to in_progress, assigned to \"agent\". Do the work. Then update_task to in_review (Ready for review), assigned back to task.requestedBy, so a person checks it, and say what you found with comment_on_task.",
-    "- Work only a person can do, or you are asked to hand out or assign work: create one follow-up per piece with create_task, each assigned to the right person in people (task.requestedBy unless the work belongs to someone else, e.g. money questions to Finance). Then update_task to in_review, assigned to task.requestedBy, so they check the split, and say what you created and for whom with comment_on_task.",
+    "- Work you can do yourself, such as checking a document (task.docId, if you have a tool to read it): first update_task to in_progress, assigned to \"agent\". Do the work. Then update_task to in_review (Ready for review), assigned back to task.requestedBy, so a person checks it, and say what you found with comment_on_task.",
+    "- Work only a person can do, or you are asked to hand out or assign work: create one follow-up per piece with create_task, each assigned to the person in people whose role fits the work (task.requestedBy when no one else fits). Then update_task to in_review, assigned to task.requestedBy, so they check the split, and say what you created and for whom with comment_on_task.",
     "- A question only: answer it with comment_on_task. Change nothing.",
+    "If the task is already in review or done, leave its status as it is unless you are asked to change it.",
     "- Genuinely ambiguous: ask with request_approval, leaving out target so the question shows under the comment, then finish with outcome needs_input. Do not also comment.",
     "Never set a task to done: only a person closes it. You cannot edit documents from a task: say what should change in your comment instead.",
   ].join("\n");

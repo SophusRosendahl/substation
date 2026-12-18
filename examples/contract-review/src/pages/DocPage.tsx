@@ -17,10 +17,10 @@ export function DocPage({ docId }: { docId: string }) {
   const suggestions = useTextSuggestions(target);
   const [selection, setSelection] = useState<TextSelection>({ at: null });
 
-  // Accepted edits change the document; comments (any thread) and rule changes are recorded on it.
+  // Accepted edits change the document; comments, the agent's replies and rule changes are recorded on it.
   const live = useAgentosEvents(target, (e) => {
     if (e.artifact === target) qc.invalidateQueries({ queryKey: ["doc", docId] });
-    if (e.artifact.startsWith("comment:")) qc.invalidateQueries({ queryKey: ["comments", docId] });
+    if (e.artifact.startsWith("comment:") || e.artifact.startsWith("thread:")) qc.invalidateQueries({ queryKey: ["comments", docId] });
     if (e.artifact.startsWith("rule:")) qc.invalidateQueries({ queryKey: ["rules"] });
   });
 

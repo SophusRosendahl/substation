@@ -97,7 +97,8 @@ function targetError(target: string): Error | undefined {
 
 export class AgentosBrowserClient {
   readonly baseUrl: string;
-  readonly user: Principal;
+  /** Who answers, approves and cancels from this browser. Set it when the person switches user. */
+  user: Principal;
   private listeners = new Map<ArtifactRef, Set<Listener>>();
   private streams: Stream[] = [];
   private syncTimer: ReturnType<typeof setTimeout> | undefined;

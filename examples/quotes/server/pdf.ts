@@ -4,7 +4,7 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import type { Offer, PdfVersion } from "../agent/actions.js";
 import { pricing } from "../agent/seed.js";
 
-const eur = (n: number) => `EUR ${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const eur = (n: number) => `${pricing.currency} ${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const NAVY = rgb(0.09, 0.16, 0.33);
 const GREY = rgb(0.4, 0.4, 0.45);
 
@@ -56,7 +56,7 @@ export async function quotePdf(flow: Flow, version: PdfVersion): Promise<Uint8Ar
 
   y -= 48;
   text("Terms", 48, y, { size: 9, color: GREY });
-  text(`Payment ${version.paymentTerms}. Prices in EUR. Valid for ${version.validDays} days.`, 48, (y -= 14));
+  text(`Payment ${version.paymentTerms}. Prices in ${pricing.currency}. Valid for ${version.validDays} days.`, 48, (y -= 14));
   for (const line of version.note.match(/.{1,95}(\s|$)/g) ?? []) text(line.trim(), 48, (y -= 14));
   text("Fjord Office Supply · a fictional company for the agentos demo", 48, 40, { size: 8, color: GREY });
   return doc.save();
