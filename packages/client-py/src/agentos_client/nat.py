@@ -130,8 +130,13 @@ def _register() -> None:
             **{CALL_ID: (Annotated[Optional[str], InjectedToolCallId], None)},
         )
 
+        required = config.input_schema.get("required", [])
+
         async def call(args):  # type: ignore[no-untyped-def]
+            # LangChain fills left-out fields with None, so drop those; but a required field the model set to null
+            # (e.g. "not in the request") is a value.
             values = args.model_dump(exclude_none=True)
+            values.update({key: None for key in required if getattr(args, key, ...) is None})
             call_id = values.pop(CALL_ID, None)
             return await asyncio.to_thread(_current["call"], config.tool, values, call_id)
 

@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: oklch(0.985 0 0);
+  --color-foreground: oklch(0.205 0 0);
+  --color-card: oklch(1 0 0);
+  --color-muted: oklch(0.97 0 0);
+  --color-muted-foreground: oklch(0.556 0 0);
+  --color-border: oklch(0.922 0 0);
+  --color-primary: oklch(0.205 0 0);
+  --color-primary-foreground: oklch(0.985 0 0);
+  --color-secondary: oklch(0.97 0 0);
+  --color-secondary-foreground: oklch(0.205 0 0);
+  --color-destructive: oklch(0.577 0.245 27.325);
+  --color-ring: oklch(0.708 0 0);
+  --radius-lg: 0.625rem;
+  --radius-md: 0.5rem;
+}
+
+body { @apply bg-background text-foreground antialiased; }
+
+/* @agentos/react components (agent status, questions, suggestions, steps) in this app's theme. */
+[data-agentos] {
+  --agentos-border: var(--color-border);
+  --agentos-muted: var(--color-muted-foreground);
+  --agentos-surface: var(--color-card);
+  --agentos-radius: var(--radius-md);
+  --agentos-accent: var(--color-primary);
+  --agentos-info: var(--color-blue-700);
+  --agentos-success: var(--color-emerald-700);
+  --agentos-warning: var(--color-amber-700);
+  --agentos-danger: var(--color-red-700);
+}
+
+@utility btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground hover:bg-primary/90 disabled:opacity-50; }
+@utility btn-outline { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium whitespace-nowrap hover:bg-muted; }
+@utility field { @apply w-full rounded-md border border-border bg-card px-3 py-2 text-sm; }

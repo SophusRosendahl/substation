@@ -17,6 +17,10 @@
  * - "@agent create the follow-ups and assign them" on the same ticket: create
  *   three follow-ups (two for Sam, one for Alex) and say so.
  * - a follow-up in a document thread ("@agent also …"): acknowledge it.
+ * - quotes (examples/quotes), for the example email from Nordlys Design: fill
+ *   the intake (no delivery address), offer desks at 18% off (so the sales
+ *   manager signs off too), make the PDF; on a step's "@agent the delivery
+ *   address is …" or "@agent make the desk discount N%", change only that.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
@@ -168,6 +172,9 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
     [call("finish", { outcome: finishedAs, summary })],
   ];
 
+  const stepId = field(prompt, "stepId");
+  if (tools.includes("submit_step") && stepId) return quoteStep(stepId, prompt, request, turn);
+
   const taskId = field(prompt, "taskId");
   if (tools.includes("comment_on_task") && taskId) {
     const requestedBy = field(prompt, "requestedBy") ?? "u_demo";
@@ -233,4 +240,70 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
           ? flag
           : rewrite;
   return script[Math.min(at, script.length - 1)]!;
+}
+
+const DESKS = { sku: "DSK-160", qty: 24, why: "Best price asked for: they compare two suppliers" };
+const OFFER = [{ sku: "CHR-ERG", qty: 24, discount: 0 }, { sku: "SCR-ACU", qty: 6, discount: 0 }];
+/** Net of the scripted offer with the desks at `discount` %: desks 24 × 1,190, chairs 24 × 640, screens 6 × 310. */
+const offerNet = (discount: number) => (28_560 * (100 - discount)) / 100 + 15_360 + 1_860;
+const euro = (n: number) => `€${n.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+
+/** A step of a quote (examples/quotes): the scripted Nordlys request, or an honest failure. */
+function quoteStep(stepId: string, prompt: string, request: string, turn: number): ToolCall[] {
+  const step = field(prompt, "step");
+  const set = (name: string, value: string | null, source: string) => call("set_field", { stepId, field: name, value, source });
+  const submit = (summary: string) => call("submit_step", { stepId, summary });
+  const done = (summary: string) => call("finish", { outcome: "done", summary });
+  const address = /delivery address is\s+(.+?)\.?$/i.exec(request.trim())?.[1];
+  const discount = Number(/discount (?:to |at )?(\d+)\s*%/i.exec(request)?.[1] ?? NaN);
+  const lines = (pct: number) => call("set_offer_lines", { stepId, lines: [{ ...DESKS, discount: pct }, ...OFFER] });
+  const scripts: Record<string, ToolCall[][]> = {
+    intake: address
+      ? [[set("deliveryAddress", address, "Sam's comment")], [submit(`Added the delivery address from your comment: ${address}.`)], [done("Added the delivery address.")]]
+      : [
+          [
+            call("report_progress", { message: "Reading the email…" }),
+            set("company", "Nordlys Design AS", "email signature"),
+            set("contact", "Maja Lindqvist, Office manager", "email signature"),
+            set("email", "maja.lindqvist@nordlys.example", "email, From line"),
+            set("phone", "+47 912 34 567", "email signature"),
+          ],
+          [
+            set("deliveryAddress", null, "not in the email: they are moving to a new office in Oslo"),
+            set("neededBy", "2027-03-01", "email: \"delivered by 1 March 2027\""),
+            set("items", "24 sit-stand desks (160 cm)\n24 ergonomic chairs\n6 acoustic screens", "email, the list"),
+          ],
+          [submit("Filled the intake from Maja's email. The delivery address is missing: they are moving to a new office in Oslo, so please ask for it or add it in a comment.")],
+          [done("Filled the intake; the delivery address is missing.")],
+        ],
+    offer: Number.isFinite(discount)
+      ? [[lines(discount)], [submit(`Set the desk discount to ${discount}% as asked. Total ${euro(offerNet(discount))} excl. VAT.${discount > 15 ? " Over 15%, so Lena signs off too." : ""}`)], [done(`Desk discount set to ${discount}%.`)]]
+      : [
+          [call("report_progress", { message: "Matching the request to the catalogue…" }), lines(18)],
+          [submit(`Offer: 24 sit-stand desks at 18% off (they asked for our best price on desks and compare two suppliers), 24 chairs and 6 acoustic screens at list price. Total ${euro(offerNet(18))} excl. VAT. The desk discount is over 15%, so Lena signs off too.`)],
+          [done("Offer set; the desk discount needs Lena's sign-off.")],
+        ],
+    pdf: [
+      [
+        call("report_progress", { message: "Making the PDF…" }),
+        call("make_pdf", {
+          stepId,
+          paymentTerms: "14 days net",
+          validDays: 30,
+          note: "Delivery to your new office in Oslo by 1 March 2027. We will confirm a delivery slot two weeks ahead.",
+          email: {
+            subject: "Your quote for office furniture - Fjord Office Supply",
+            body: "Hi Maja,\n\nThank you for your request. Please find our quote attached: 24 sit-stand desks, 24 ergonomic chairs and 6 acoustic screens, delivered by 1 March 2027.\n\nThe quote is valid for 30 days. Let me know if you have any questions.\n\nBest regards,\nSam\nFjord Office Supply",
+          },
+        }),
+      ],
+      [submit("Made the quote PDF (14 days net, valid 30 days) and drafted the email to Maja.")],
+      [done("Made the quote PDF and the email.")],
+    ],
+  };
+  const known = /Nordlys/.test(prompt) && step && scripts[step] && !isQuestion(request);
+  const script = known
+    ? scripts[step!]!
+    : [[call("finish", { outcome: "failed", summary: `I'm the mocked model, so I only know the scripted quote for the example email from Nordlys Design. To do anything else, ${REAL_MODEL}.` })]];
+  return script[Math.min(turn, script.length - 1)]!;
 }
