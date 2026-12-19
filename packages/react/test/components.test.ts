@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@agentos/core";
-import { AgentosProvider, AgentStatus, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type AgentosBrowserClient, type ToolCallView } from "../dist/index.js";
+import { AgentosProvider, AgentStatus, useAgentic, type Agentic, type PersonChange, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type AgentosBrowserClient, type ToolCallView } from "../dist/index.js";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const loaded = <T>(data: T) => ({ data, loading: false, error: undefined });
@@ -133,4 +133,37 @@ test("TextDocument shows pending edits as tracked changes and highlights over th
 test("MentionText marks @agent only as a word of its own", () => {
   const out = html(fakeClient({}), h(MentionText, { text: "@agent mail ops@agent.example.com" }));
   assert.match(out, /<span data-agentos="mention">@agent<\/span> mail ops@agent\.example\.com/);
+});
+
+test("useAgentic: a save runs as before, then is recorded as the item's change, tagged when it mentions @agent", async () => {
+  const recorded: PersonChange[] = [];
+  const client = Object.assign(fakeClient({ runs: [run("running", { progress: "Reading the ticket" })], proposals: [proposal, { ...proposal, id: "p_2", status: "approved" }] }), {
+    record: async (change: PersonChange) => void recorded.push(change),
+  });
+  const saved: string[] = [];
+  let agent: Agentic<{ commented: (body: string) => Promise<{ id: string }>; closed: () => void }> | undefined;
+  function Ticket() {
+    agent = useAgentic("ticket:t_1", { commented: async (body: string) => (saved.push(body), { id: "c_9" }), closed: () => undefined });
+    return null;
+  }
+  html(client, h(Ticket));
+  assert.equal(agent!.run?.progress, "Reading the ticket");
+  assert.equal(agent!.active, true);
+  assert.deepEqual(agent!.suggestions.map((p) => p.id), ["p_1"]);
+
+  assert.deepEqual(await agent!.commented("@agent can you take this?"), { id: "c_9" });
+  await agent!.closed();
+  assert.deepEqual(saved, ["@agent can you take this?"]);
+  assert.deepEqual(recorded, [
+    { artifact: "ticket:t_1", change: "commented", meta: { mentionsAgent: true }, ref: "c_9" },
+    { artifact: "ticket:t_1", change: "closed" },
+  ]);
+});
+
+test("useAgentic: a change named like a field it returns says what to rename", () => {
+  function Bad() {
+    useAgentic("ticket:t_1", { questions: () => undefined });
+    return null;
+  }
+  assert.throws(() => html(fakeClient({}), h(Bad)), /clashes with a field.*Name the change for what happened/);
 });

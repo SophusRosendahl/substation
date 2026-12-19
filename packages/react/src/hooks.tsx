@@ -7,7 +7,7 @@
  * that is not "type:id" fails only the hook that uses it.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { ApprovalRequest, ArtifactRef, LogEvent, Proposal, RunDetailEntry, RunView } from "@agentos/core";
+import { mentionsAgent, parseArtifact, type ApprovalRequest, type ArtifactRef, type LogEvent, type Proposal, type RunDetailEntry, type RunView } from "@agentos/core";
 import { AgentosBrowserClient, type ToolCallView } from "./client.js";
 import { runEffects } from "./effects.js";
 
@@ -198,4 +198,99 @@ export function useAgentosEvents(target: ArtifactRef, onEvent: (event: LogEvent)
     }
   }, [client, target]);
   return { error };
+}
+
+/** The app's save functions for an item's changes, by change name: `{ commented: (body) => api.comment(id, body) }`. */
+export type Changes = Record<string, (...args: any[]) => unknown>;
+
+/** What `useAgentic` returns: each save, now recorded, and the agent's activity on the item. */
+export type Agentic<C extends Changes> = {
+  [K in keyof C]: (...args: Parameters<C[K]>) => Promise<Awaited<ReturnType<C[K]>>>;
+} & {
+  /** The latest run about the item, with its progress line; `active` while the agent works. */
+  run: RunView | undefined;
+  active: boolean;
+  /** The agent's changes waiting for a person's approval. */
+  suggestions: Proposal[];
+  /** The agent's open questions. */
+  questions: ApprovalRequest[];
+  /** The last failed load or refused record; its message states the fix. */
+  error: Error | undefined;
+};
+
+const RESERVED = new Set(["run", "active", "suggestions", "questions", "error"]);
+/** The engine's own events: a run, proposal or approval moving on is not a change to the item. */
+const ENGINE_TYPES = new Set(["run", "proposal", "approval"]);
+
+/** True when a string argument (or a string field of an object argument) tags @agent. */
+function tagsAgent(args: unknown[]): boolean {
+  return args.some((arg) =>
+    typeof arg === "string" ? mentionsAgent(arg) : !!arg && typeof arg === "object" && Object.values(arg).some((v) => typeof v === "string" && mentionsAgent(v)),
+  );
+}
+
+/**
+ * Connects one item of the app to agentos. Pass the item's artifact ref and
+ * the app's own save functions, by change name; call the returned ones
+ * instead. Each saves as before, then records the change in the event log
+ * (`ticket:t_1` + `commented` is the trigger `ticket.commented`), with
+ * `meta.mentionsAgent` when a text argument tags @agent and `ref` from the
+ * result's `id`. Recording happens in the browser, after the save succeeded;
+ * see `AgentosBrowserClient.record` for retries.
+ *
+ *   const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comment(id, body) }, { onChange: refetch });
+ *   <TicketView ticket={ticket} onComment={agent.commented} status={agent.run?.progress} />
+ *
+ * `onChange` is called when anyone changes the item, the agent included (e.g.
+ * to refetch it). Change names are snake_case words.
+ */
+export function useAgentic<C extends Changes>(artifact: ArtifactRef, changes: C = {} as C, options: { onChange?: (event: LogEvent) => void } = {}): Agentic<C> {
+  const client = useAgentos();
+  const latest = useRef(changes);
+  latest.current = changes;
+  const onChange = useRef(options.onChange);
+  onChange.current = options.onChange;
+  const [recordError, setRecordError] = useState<Error>();
+
+  const names = Object.keys(changes);
+  for (const name of names) {
+    if (RESERVED.has(name)) throw new Error(`agentos: useAgentic change "${name}" clashes with a field it returns (${[...RESERVED].join(", ")}). Name the change for what happened, e.g. "commented".`);
+  }
+  const key = names.join(",");
+  const saves = useMemo(
+    () =>
+      Object.fromEntries(
+        key
+          .split(",")
+          .filter(Boolean)
+          .map((name) => [
+            name,
+            async (...args: unknown[]) => {
+              const result = await latest.current[name]!(...args);
+              const id = result && typeof result === "object" ? (result as { id?: unknown }).id : undefined;
+              client
+                .record({ artifact, change: name, ...(tagsAgent(args) ? { meta: { mentionsAgent: true } } : {}), ...(typeof id === "string" ? { ref: id } : {}) })
+                .then(() => setRecordError(undefined), (err: Error) => (console.error(err), setRecordError(err)));
+              return result;
+            },
+          ]),
+      ),
+    [client, artifact, key],
+  );
+
+  const { error: watchError } = useAgentosEvents(artifact, (event) => {
+    if (onChange.current && !ENGINE_TYPES.has(parseArtifact(event.artifact).type)) onChange.current(event);
+  });
+  const { run, active, error: runError } = useRunStatus(artifact);
+  const { proposals, error: proposalError } = useProposals(artifact);
+  const { pending: questions, error: questionError } = useApprovals(artifact);
+  const suggestions = useMemo(() => proposals.filter((p) => p.status === "pending"), [proposals]);
+  return {
+    ...(saves as unknown as Agentic<C>),
+    run,
+    active,
+    suggestions,
+    questions,
+    error: recordError ?? watchError ?? runError ?? proposalError ?? questionError,
+  } as Agentic<C>;
 }

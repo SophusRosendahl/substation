@@ -10,6 +10,7 @@ import {
   type ApprovalRequest,
   type ArtifactRef,
   type ErrorBody,
+  type EventInput,
   type LogEvent,
   type Principal,
   type Proposal,
@@ -57,9 +58,49 @@ export interface RunWithDetail {
 export interface AgentosBrowserClientOptions {
   /** Engine mount path or URL. Default `/agentos`. */
   baseUrl?: string;
-  /** The person using the app; recorded on approvals, rejections and answers. */
+  /** The person using the app; recorded on their changes, approvals, rejections and answers. */
   user: Principal;
+  /**
+   * Where changes wait until the engine has them, so a failed send is retried
+   * (also after a reload). Default: the browser's localStorage, else memory.
+   */
+  storage?: Pick<Storage, "getItem" | "setItem">;
 }
+
+/** A change a person made in the app, for the event log. The engine wakes the agent from it. */
+export interface PersonChange {
+  /** The item that changed, e.g. `ticket:t_1`. */
+  artifact: ArtifactRef;
+  /** What happened to it, e.g. `commented`; with the artifact's type it is the trigger, `ticket.commented`. */
+  change: string;
+  /** Small scalars for triggers to filter on, e.g. `{ mentionsAgent: true }`. Never content. */
+  meta?: Record<string, string | number | boolean>;
+  /** Where the details are, e.g. the new comment's id. */
+  ref?: string;
+}
+
+/** A change waiting in the outbox: its key makes every retry the same event. */
+type Pending = EventInput & { idempotencyKey: string };
+
+/** HTTP statuses where trying again cannot help: the change is dropped and the error says why. */
+const permanent = (status: number | undefined) => status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+const RETRY_MAX_MS = 30_000;
+
+function defaultStorage(): Pick<Storage, "getItem" | "setItem"> {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.getItem("agentos:probe"); // throws where storage is blocked
+      return localStorage;
+    }
+  } catch {
+    // blocked (private mode, sandboxed frame): keep the outbox in memory
+  }
+  const memory = new Map<string, string>();
+  return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) };
+}
+
+const newKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 /** Servers refuse long request lines (e.g. HTTP 431), so targets that do not fit in one stream URL get another stream. */
 const MAX_STREAM_URL = 6000;
@@ -104,10 +145,108 @@ export class AgentosBrowserClient {
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
   private entries = new Map<string, Entry>();
   private closed = false;
+  private storage: Pick<Storage, "getItem" | "setItem">;
+  private sending = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retries = 0;
+  private online = () => this.flush();
 
   constructor(options: AgentosBrowserClientOptions) {
     this.baseUrl = (options.baseUrl ?? "/agentos").replace(/\/$/, "");
     this.user = options.user;
+    this.storage = options.storage ?? defaultStorage();
+    if (typeof addEventListener === "function") addEventListener("online", this.online);
+    // Changes left from an earlier visit go out now.
+    if (this.outbox().length) this.retryTimer = setTimeout(() => this.flush(), 0);
+  }
+
+  // --- people's changes -------------------------------------------------------
+
+  /**
+   * Records a change the person made, after the app saved it: the event log
+   * then wakes the agent where an interaction's trigger matches. The change
+   * waits in an outbox until the engine has it, and a failed send is retried
+   * (on reconnect and after a reload) with the same key, so it is recorded
+   * once. Resolves with the event, or `undefined` when it is queued for a
+   * retry; rejects when the engine refuses it (the error states the fix).
+   */
+  async record(change: PersonChange): Promise<LogEvent | undefined> {
+    const error = targetError(change.artifact) ?? (/^[a-z][a-z0-9_]*$/.test(change.change) ? undefined : new Error(`agentos: change must be a snake_case word, e.g. "commented"; got ${JSON.stringify(change.change)}.`));
+    if (error) throw error;
+    const pending: Pending = { ...change, actor: this.user, idempotencyKey: newKey() };
+    this.save([...this.outbox(), pending]);
+    return this.send(pending);
+  }
+
+  /** Changes not yet recorded, oldest first. */
+  pendingChanges(): readonly Pending[] {
+    return this.outbox();
+  }
+
+  private outboxKey() {
+    return `agentos:outbox:${this.baseUrl}`;
+  }
+
+  /** Read fresh each time: other tabs of the app share the outbox. */
+  private outbox(): Pending[] {
+    try {
+      const list = JSON.parse(this.storage.getItem(this.outboxKey()) ?? "[]") as unknown;
+      return Array.isArray(list) ? (list as Pending[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private save(list: Pending[]) {
+    try {
+      this.storage.setItem(this.outboxKey(), JSON.stringify(list));
+    } catch {
+      // storage full or blocked: the send in progress still goes out
+    }
+  }
+
+  private drop(key: string) {
+    this.save(this.outbox().filter((p) => p.idempotencyKey !== key));
+  }
+
+  private async send(pending: Pending): Promise<LogEvent | undefined> {
+    if (this.sending.has(pending.idempotencyKey)) return undefined;
+    this.sending.add(pending.idempotencyKey);
+    try {
+      const event = await this.request<LogEvent>("/events", pending);
+      this.drop(pending.idempotencyKey);
+      this.retries = 0;
+      return event;
+    } catch (err) {
+      if (permanent((err as { status?: number }).status)) {
+        this.drop(pending.idempotencyKey);
+        throw err;
+      }
+      this.scheduleRetry();
+      return undefined;
+    } finally {
+      this.sending.delete(pending.idempotencyKey);
+    }
+  }
+
+  private scheduleRetry() {
+    if (this.closed || this.retryTimer) return;
+    const ms = Math.min(1000 * 2 ** this.retries++, RETRY_MAX_MS);
+    this.retryTimer = setTimeout(() => this.flush(), ms);
+  }
+
+  /** Sends what waits in the outbox, in order; a refused change is dropped with its error logged. */
+  private async flush() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    if (this.closed) return;
+    for (const pending of this.outbox()) {
+      try {
+        if ((await this.send(pending)) === undefined && this.retryTimer) return; // still failing: wait for the retry
+      } catch (err) {
+        console.error(`agentos: the engine refused a recorded change (${pending.artifact} ${pending.change}): ${(err as Error).message}`);
+      }
+    }
   }
 
   // --- live events ----------------------------------------------------------
@@ -140,6 +279,8 @@ export class AgentosBrowserClient {
   close() {
     this.closed = true;
     clearTimeout(this.syncTimer);
+    clearTimeout(this.retryTimer);
+    if (typeof removeEventListener === "function") removeEventListener("online", this.online);
     for (const s of this.streams) {
       clearTimeout(s.timer);
       s.source?.close();

@@ -13,7 +13,7 @@ recorded event ──trigger──▶ queued ──claim──▶ running ──
 cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
 ```
 
-1. **Trigger.** Your app records a human change: `engine.record(event)` in process, or `POST /events`. Each interaction whose `trigger.on` is `<artifact type>.<change>` (e.g. `comment.created`) and whose `when` returns true gets a queued run. Its `about` is the event's artifact (`comment:c_1`). Changes made by agents, and the engine's own `run:`, `proposal:` and `approval:` events, never trigger.
+1. **Trigger.** Your app records a human change: `useAgentic` in React (see "Connecting an item in React"), `engine.record(event)` in process, or `POST /events`. Each interaction whose `trigger.on` is `<artifact type>.<change>` (e.g. `comment.created`) and whose `when` returns true gets a queued run. Its `about` is the event's artifact (`comment:c_1`). Changes made by agents, and the engine's own `run:`, `proposal:` and `approval:` events, never trigger.
    - **Groups.** `trigger.group(event)` says which events belong together (the demo: a comment's thread, a ticket). An event whose interaction and group match a run that is still queued joins it as one more input (`run.inputs`, up to 10) instead of starting another run. A queued run waits while another run of its interaction and group is `running` or `awaiting_approval`, so input that arrives during a run goes, together, into the next one. Without `group`, every event gets its own run. A harness that claims with `midRun: true` gets such input in the run that is working instead: the engine refuses the agent's `finish` (outcome `done`) once with `code: "new_input"` and a `text` that carries the new events and the context that changed, and the agent handles them in the same run. (`docs/BRIEF-agent-interface.md` §4.)
 2. **Claim.** A harness asks for work with `POST /runs/claim` (`{ harness, interactions?, ask? }`), which waits up to about 20 s and returns `null` when nothing is queued (ask again). The engine runs the interaction's resolvers (each gets `trigger`, the first input, and `inputs`, all of them), compiles the prompt and returns a `ContextPackage`: `run` (`id`, `interaction`, `about`), `onBehalfOf`, **`prompt` (`system`, `user`)**, `inputs` (the events), `context` (keyed by resolver name), `instructions`, `tools`, and `continuation` for a continuation run. The compiled prompt is also the first entry of the run's detail. If a resolver throws, that run fails and the claim moves on.
    - **The prompt** (`docs/BRIEF-agent-interface.md` §1, §3). `system`: a fixed preamble, the interaction's instructions, how to ask the user, one `### <name>` section per resolver (its `render(value)`, or pretty JSON; cut at its `maxChars`, default 12 000, with a note), and the earlier question and answer on a continuation. `user`: the input events, one line each (who, what, which artifact, its `meta`). Harnesses use both as they are.
@@ -154,6 +154,22 @@ serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") }); // PORT
 ```bash
 AGENTOS_URL=http://localhost:3000/agentos agentos-pi-worker
 ```
+
+## Connecting an item in React
+
+One hook per item. Give it the item's artifact ref and the app's own save functions, by change name, and call what it returns instead:
+
+```tsx
+const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comment(id, body) }, { onChange: () => refetch() });
+return <TicketView ticket={ticket} onComment={agent.commented} working={agent.active} />;
+```
+
+- Each call saves as before, then records the change: `ticket:t_1` + `commented` is the trigger `ticket.commented`. A text argument that tags @agent sets `meta.mentionsAgent`; a result with a string `id` becomes the event's `ref`.
+- The change is recorded from the browser after the save succeeded. It waits in an outbox (localStorage) until the engine has it, and a failed send is retried on reconnect and after a reload with the same idempotency key, so it is recorded once. A change the engine refuses is dropped, and `agent.error` says why.
+- `onChange` runs when anyone changes the item, the agent included, so the page can refetch it.
+- `agent.run`, `agent.active`, `agent.suggestions` (pending proposals) and `agent.questions` show the agent's activity; or use the components (`AgentStatus`, `Proposals`, `Questions`).
+
+The engine sets the signed-in person as the actor when the handler has `identify` (see below); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `engine.record()`.
 
 ## Adding agentos to a Node app without Vite
 

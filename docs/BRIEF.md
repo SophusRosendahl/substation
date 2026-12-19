@@ -72,6 +72,8 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 
 By the owner's decision after step 5: the task-tracker demo is in v0; so are more harnesses (the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit) and a Python client, so the contract is tested from a second language. `BRIEF-agent-interface.md` fixes the prompt, tools, input and queueing contract they share.
 
+By the owner's decision in December 2026: an app connects an item in React with one hook, `useAgentic(artifact, { change: save })` (`@agentos/react`), which records each person's change from the browser after the app saved it. The browser client keeps the change in an outbox until the engine has it and retries with one idempotency key, so it is recorded once; the engine sets the signed-in person as the actor. An event only says what changed, and the agent reads the data from the app, so a recorded change can start a run but never feed it content. Backlog: recording on the server instead, with a marker on the app's save route, for apps that cannot accept a change lost when a tab closes right after a save. `engine.record()` stays for server-side code.
+
 ## Out of scope for v0
 
 Harness-configuration demo, React-targets demo (later steps), LangGraph/QM harnesses, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.

@@ -5,11 +5,12 @@
  * changes. Use the components for a ready UI (style them with
  * `@agentos/react/styles.css` or your own CSS), or the hooks to render your own.
  */
-export { AgentosBrowserClient, type AgentosBrowserClientOptions, type Loadable, type RunWithDetail, type ToolCallView } from "./client.js";
+export { AgentosBrowserClient, type AgentosBrowserClientOptions, type PersonChange, type Loadable, type RunWithDetail, type ToolCallView } from "./client.js";
 export { runEffects, type RunEffect } from "./effects.js";
 export {
   AgentosProvider,
   useAgentos,
+  useAgentic,
   useAgentosEvents,
   useApprovals,
   useNavigate,
@@ -19,6 +20,8 @@ export {
   useRunStatus,
   useToolCall,
   useToolCalls,
+  type Agentic,
+  type Changes,
   type NavigateTo,
 } from "./hooks.js";
 export { AgentStatus, Proposals, Questions, RunEffects, RunSteps, summarizeInput } from "./components.js";
