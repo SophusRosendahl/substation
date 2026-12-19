@@ -3,7 +3,7 @@
  * the harness worker as a child process, so `npm run dev` is one command.
  *
  *   // vite.config.ts
- *   plugins: [agentos({ engine: "./agent/engine.ts", worker: "./worker.ts" })]
+ *   plugins: [agentos({ engine: "./agent/engine.ts", api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
  *
  * Editing a file the engine module imports (agent/*.ts) re-runs it and creates
  * a new engine. The plugin then closes the old one: its live streams end (the
@@ -25,7 +25,12 @@ import { createHandler, type NodeHandler } from "./http.js";
 export interface AgentosViteOptions {
   /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). */
   engine: string;
-  /** Harness worker script, started with node (TypeScript runs through tsx). Omit, or set AGENTOS_WORKER=off, to start no worker. */
+  /** Module (relative to the Vite root) that exports `api`, the app's own API made with appApi(); served under its prefix. */
+  api?: string;
+  /**
+   * Harness worker, started with node: a script relative to the Vite root (TypeScript runs through tsx), or a
+   * package's worker such as `@agentos/client/pi-worker`. Omit, or set AGENTOS_WORKER=off, to start no worker.
+   */
   worker?: string;
   /** Mount path. Default `/agentos`. */
   basePath?: string;
@@ -52,7 +57,15 @@ export function agentos(options: AgentosViteOptions): Plugin {
   }
 
   function workerCommand(root: string, worker: string): string[] | undefined {
-    const file = path.resolve(root, worker);
+    let file = path.resolve(root, worker);
+    // A package's worker, e.g. @agentos/client/pi-worker, resolved from the app.
+    if (!worker.startsWith(".") && !path.isAbsolute(worker)) {
+      try {
+        file = createRequire(path.join(root, "package.json")).resolve(worker);
+      } catch {
+        // not a package: a path relative to the root
+      }
+    }
     if (/\.(c|m)?js$/.test(file)) return [file];
     for (const from of [path.join(root, "package.json"), import.meta.filename]) {
       try {
@@ -94,6 +107,23 @@ export function agentos(options: AgentosViteOptions): Plugin {
     name: "agentos",
     configureServer(server) {
       devServer = server;
+      const api = options.api;
+      if (api) {
+        // The app's own API, from the same module graph as the engine (so both see one engine).
+        server.middlewares.use((req, res, next) => {
+          server
+            .ssrLoadModule(api)
+            .then((mod: { api?: (req: unknown, res: unknown, next: () => void) => Promise<void> }) => {
+              if (!mod.api) throw new Error(`${api} must export \`api\`: export const api = appApi({ ... }).`);
+              return mod.api(req, res, next);
+            })
+            .catch((err: Error) => {
+              // Only API requests see the error; pages keep loading while it is fixed.
+              if (!req.url?.startsWith("/api") || res.headersSent) return next();
+              res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: `${api} failed: ${err.message} Fix it and save; the dev server reloads it.` }));
+            });
+        });
+      }
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith(basePath)) return next();
         load(server)

@@ -100,8 +100,8 @@ For anything the kits don't cover, write your own with `defineAction` and `defin
 
 Export an interaction and the engine runs it. The rest is your app as usual:
 - its data;
-- its API, which records human changes with `engine.record()`;
-- a harness worker.
+- its API (`appApi` from `@agentos/engine`: routes, not a router), which records human changes with `engine.record()`;
+- a harness worker: `agentos({ worker: "@agentos/client/pi-worker" })` in `vite.config.ts` starts a ready one.
 
 `npm run check` tells you when something doesn't line up. When a run does something you didn't expect, open **Steps** under the comment: it lists every call with its input, the policy's decision and its reason, and `npm run replay <runId>` runs it again against the mocked model.
 
@@ -144,8 +144,8 @@ The engine, not the harness, writes everything the model reads: the system promp
 | Package | What it is |
 | --- | --- |
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `compilePrompt`, `validateRegistry`, `parseArtifact`, `formatZodError` |
-| `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), and `@agentos/engine/vite` |
-| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`) |
+| `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), `appApi()` for the app's own routes, `serveApp()` for production (engine, API and web build on one server), and `@agentos/engine/vite` |
+| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`); `@agentos/client/pi-worker` (command `agentos-pi-worker`) is a ready worker on Pi with a real model |
 | `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), `agentos_client.hermes.run_with_hermes` (Hermes Agent) and `agentos_client.nat.run_with_nat` (the NVIDIA NeMo Agent Toolkit) |
 | `@agentos/kits` | Agent modules on your app's data, each with its tools, resolvers, trigger, instructions and the doors for people's changes: `textDocuments` (quote-checked edits, approval rules as policy), `commentThreads`, `taskTracker`, `workflowSteps` (the agent does a step, people sign it off, then the next starts) |
 | `@agentos/react` | `AgentosBrowserClient` (works without React); `AgentosProvider` (with `onNavigate`), components (`AgentStatus`, `Proposals`, `Questions`, `RunEffects`, `RunSteps`, `TextDocument`, `TextChange`, `EditProposals`, `AgentFields`, `MentionText`, `MentionTextarea`; default look in `@agentos/react/styles.css`) and hooks (`useProposals`, `useTextSuggestions`, `useApprovals`, `useRunStatus`, `useRun`, `useRunEffects`, `useToolCalls`, `useToolCall`, `useAgentosEvents`) |
@@ -155,7 +155,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the demo's own 30-line Pi worker, which needs a key |
+| `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the ready Pi worker (`@agentos/client/pi-worker`), which needs a key |
 | `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |

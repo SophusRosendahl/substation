@@ -33,7 +33,7 @@ const MAX_BODY = 1_000_000;
  * Reads a JSON object body. Requires `Content-Type: application/json`, which
  * also means a cross-site page cannot post here without a CORS preflight.
  */
-async function readJson(req: IncomingMessage): Promise<any> {
+export async function readJson(req: IncomingMessage): Promise<any> {
   // Mounted after a body parser (e.g. express.json()): the stream is spent, the parsed body is on req.body.
   const parsed = (req as IncomingMessage & { body?: unknown }).body;
   if (parsed !== undefined && req.readableEnded) {

@@ -10,7 +10,6 @@
   },
   "include": [
     "agent",
-    "worker.ts",
     "server",
     "server.ts",
     "vite.config.ts"

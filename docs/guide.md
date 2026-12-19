@@ -65,7 +65,7 @@ A harness runs the agent loop; the adapter connects it to the engine. It must:
 6. **Approvals**: if the harness has a native "ask the user" tool, name it at claim (`createClient({ harness, ask: "AskUserQuestion" })`) and map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Make sure agentos tools never trigger the harness's own approval prompt. A harness without such a tool (Pi) leaves `ask` out, gets the built-in `request_approval` tool and finishes `needs_input` after it.
 7. **Isolate the harness.** A harness may bring its own context: config files, memory, a description of the directory it runs in. Turn that off, so the model sees the engine's prompt and nothing from the machine it runs on (`runWithClaudeAgent` gives Claude Code a throwaway home and only the key it is given; `run_with_hermes` gives Hermes a throwaway home and an empty working directory).
 
-The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/agentos_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/agentos_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `agentos_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The demo's worker (`examples/contract-review/harness/worker.ts`) is `workLoop` around it:
+The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/agentos_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/agentos_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `agentos_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@agentos/client/pi-worker` (`packages/client/src/pi-worker.ts`, the `agentos-pi-worker` command), which the demos start, is `workLoop` around it:
 
 ```ts
 import { createClient, workLoop } from "@agentos/client";
@@ -115,6 +115,46 @@ work_loop(client, handle)
 
 `AGENTOS_URL` (or `url`) must include the mount path, e.g. `http://localhost:3000/agentos`; the client says so when it reaches a server that is not the engine.
 
+## The app's API, dev server and production server
+
+An app built on Vite needs three files besides its `agent/` folder. Its own API, as routes:
+
+```ts
+// server/api.ts
+import { appApi, HttpError } from "@agentos/engine";
+
+export const api = appApi({
+  "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
+  "POST /notes": async ({ body }) => notes.create(engine, await body(noteInput), user), // a kit's door records the event
+});
+const fail = (message: string, status: number): never => { throw new HttpError(message, status); };
+```
+
+`body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list.
+
+In development, the Vite plugin serves the engine, the API and the app, and starts the worker:
+
+```ts
+// vite.config.ts
+plugins: [react(), agentos({ engine: "./agent/engine.ts", api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+```
+
+`worker` is a file in the app or a package; `@agentos/client/pi-worker` runs Pi with a real model (`AGENTOS_MODEL`, default `anthropic/claude-sonnet-4-6`, and its key from the environment or `.env`). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another.
+
+In production, one server does the same, and the worker runs next to it:
+
+```ts
+// server.ts
+import path from "node:path";
+import { serveApp } from "@agentos/engine";
+
+serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") }); // PORT, default 3000
+```
+
+```bash
+AGENTOS_URL=http://localhost:3000/agentos agentos-pi-worker
+```
+
 ## Adding agentos to a Node app without Vite
 
 The engine runs inside your app's process; harnesses reach it over HTTP.
@@ -150,7 +190,7 @@ await engine.record({
 });
 ```
 
-and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `examples/contract-review/server.ts` is a complete production server (engine, app API and web build).
+and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `serveApp` (above) is the same, with the app's API and web build.
 
 Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost. Anywhere else, pass `identify`, which says who is calling:
 
