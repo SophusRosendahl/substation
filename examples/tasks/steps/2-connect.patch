@@ -1,0 +1,64 @@
+diff --git a/examples/tasks/src/App.tsx b/examples/tasks/src/App.tsx
+index 5988000..aa94a4b 100644
+--- a/examples/tasks/src/App.tsx
++++ b/examples/tasks/src/App.tsx
+@@ -1,3 +1,4 @@
++import { useAgentic } from "@agentos/react";
+ import { useCallback, useEffect, useState } from "react";
+ import { STATUSES, type Ticket } from "../server/schema";
+ import { api } from "./api";
+@@ -13,11 +14,11 @@ function useLoad<T>(load: () => Promise<T>) {
+ function TicketPage({ id, onChanged }: { id: string; onChanged: () => void }) {
+   const [ticket, reload] = useLoad(useCallback(() => api.ticket(id), [id]));
+   const [draft, setDraft] = useState("");
+-  // The page's saves, by what happened to the ticket.
+-  const act = {
++  // The page's saves, by what happened to the ticket. useAgentic records each on ticket:<id> after it saves.
++  const act = useAgentic(`ticket:${id}`, {
+     commented: (body: string) => api.comment(id, body),
+     updated: (status: Ticket["status"]) => api.change(id, { status }),
+-  };
++  }, { onChange: () => (reload(), onChanged()) });
+   if (!ticket) return null;
+   return (
+     <article>
+@@ -30,6 +31,7 @@ function TicketPage({ id, onChanged }: { id: string; onChanged: () => void }) {
+         </select>
+       </label>{" "}
+       · Assignee {ticket.assignee}
++      {act.run && <p className="agent">Agent: {act.active ? (act.run.progress ?? "working…") : (act.run.summary ?? act.run.status)}</p>}
+       <h2>Comments</h2>
+       {ticket.comments.map((c) => <p key={c.id}><b>{c.author}</b> {c.body}</p>)}
+       <form onSubmit={(e) => (e.preventDefault(), draft.trim() && act.commented(draft).then(() => (setDraft(""), reload())))}>
+diff --git a/examples/tasks/src/main.tsx b/examples/tasks/src/main.tsx
+index a4de416..a77ed0f 100644
+--- a/examples/tasks/src/main.tsx
++++ b/examples/tasks/src/main.tsx
+@@ -1,5 +1,12 @@
++import { AgentosBrowserClient, AgentosProvider } from "@agentos/react";
+ import { createRoot } from "react-dom/client";
+ import { App } from "./App";
+ import "./index.css";
+ 
+-createRoot(document.getElementById("root")!).render(<App />);
++const client = new AgentosBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam" } });
++
++createRoot(document.getElementById("root")!).render(
++  <AgentosProvider client={client}>
++    <App />
++  </AgentosProvider>,
++);
+diff --git a/examples/tasks/vite.config.ts b/examples/tasks/vite.config.ts
+index 6ea59aa..f9ac9b2 100644
+--- a/examples/tasks/vite.config.ts
++++ b/examples/tasks/vite.config.ts
+@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
+ import { defineConfig } from "vite";
+ 
+ export default defineConfig({
+-  // agentos serves the app's API (server/api.ts) in dev.
+-  plugins: [react(), agentos({ api: "./server/api.ts" })],
++  // agentos serves the app's API (server/api.ts) and the engine in dev, and starts the agent's worker.
++  plugins: [react(), agentos({ api: "./server/api.ts", worker: "@agentos/client/pi-worker" })],
+   server: { watch: { ignored: ["**/data/**"] } },
+ });

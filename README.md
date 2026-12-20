@@ -79,6 +79,17 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 
 To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
 
+## Build it yourself in four steps
+
+[`examples/tasks`](examples/tasks) is a plain React ticket tracker with no agent. Its README walks you through connecting it, and each step is a small change you make yourself:
+
+1. **The app.** React, and an API in `appApi`. No agent yet.
+2. **Connect.** Wrap the page's saves in `useAgentic`. Each save is now an event in the log.
+3. **Tag @agent.** Nothing handles the comment yet, so agentos writes `agent/` (the engine, what the agent reads, the interaction) and the agent answers.
+4. **Tools.** Export `defineAction`s from `agent/tools.ts`: the agent moves tickets and comments, within its policy.
+
+`npm run dev:tasks` runs it with the mocked model. CI runs the four steps on a copy of the app, so they keep working.
+
 ## You write the interactions
 
 ```ts
@@ -157,10 +168,11 @@ The engine, not the harness, writes everything the model reads: the system promp
 | --- | --- |
 | `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the ready Pi worker (`@agentos/client/pi-worker`), which needs a key |
 | `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
+| `npm run dev:tasks` | The tickets walkthrough (`examples/tasks`), at the step you are on |
 | Tag @agent on a new kind of change in dev | The dev server writes a starter agent setup into `agent/` (what the agent reads, the interaction, `agent/tools.ts` for its tools) and the agent answers |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps, then the tickets walkthrough's four steps on a copy of the app. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |

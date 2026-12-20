@@ -128,6 +128,20 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");
     const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
+    // The tickets walkthrough once its tools are in (examples/tasks, step 4): take the ticket, then hand it back.
+    if (tagged[1] === "ticket" && own.includes("update_ticket") && own.includes("comment_on_ticket")) {
+      const ticketId = field(prompt, "id");
+      // Back to whoever tagged the agent: the author of the last comment that tags it.
+      const person = [...prompt.matchAll(/"author":\s*"([^"]+)",\s*"body":\s*"@agent/g)].at(-1)?.[1] ?? field(prompt, "assignee");
+      const steps = [
+        [call("update_ticket", { ticketId, status: "in_progress", assignee: "Agent" })],
+        [call("report_progress", { message: "Reading the ticket…" })],
+        [call("comment_on_ticket", { ticketId, body: `I'm the mocked model, so this is scripted: a real model would work on the ticket here, then hand it back to ${person}.` })],
+        [call("update_ticket", { ticketId, status: "in_review", assignee: person })],
+        [call("finish", { outcome: "done", summary: `Took the ticket, commented, and moved it to in review for ${person}.` })],
+      ];
+      return steps[Math.min(turn, steps.length - 1)]!;
+    }
     const starter = [
       [call("report_progress", { message: `Reading the ${item}…` })],
       [call("finish", {

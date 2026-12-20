@@ -136,10 +136,10 @@ In development, the Vite plugin serves the engine, the API and the app, and star
 
 ```ts
 // vite.config.ts
-plugins: [react(), agentos({ engine: "./agent/engine.ts", api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+plugins: [react(), agentos({ api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
 ```
 
-`worker` is a file in the app or a package; `@agentos/client/pi-worker` runs Pi with a real model (`AGENTOS_MODEL`, default `anthropic/claude-sonnet-4-6`, and its key from the environment or `.env`). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another.
+The engine module is `./agent/engine.ts` (`engine` names another). An app with none yet gets one the first time the browser or a worker reaches the engine: agentos writes `agent/engine.ts` and an empty `agent/interactions.ts` (see "The starter agent setup"). `worker` is a file in the app or a package; `@agentos/client/pi-worker` runs Pi with a real model (`AGENTOS_MODEL`, default `anthropic/claude-sonnet-4-6`, and its key from the environment or `.env`). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another in its place. With no `worker`, none starts.
 
 In production, one server does the same, and the worker runs next to it:
 
@@ -173,7 +173,9 @@ The engine sets the signed-in person as the actor when the handler has `identify
 
 ## The starter agent setup
 
-React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it.
+React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it. `examples/tasks/README.md` walks through it from a plain React app, in four steps.
+
+- `agent/engine.ts` and `agent/interactions.ts`, if the app has no engine yet: written when the page or the worker first reaches the engine.
 
 - `agent/ticket.ts` holds the `ticket` resolver, which reads the item through your API's `GET /tickets/:id` (`api.request`, in process) when that route exists. Without one, it holds a line to fill in, and until then the run fails with that instruction. It also holds the `ticket.commented` interaction, which wakes the agent when the change tags @agent and offers every tool in `agent/tools.ts`.
 - `agent/tools.ts` (if missing): what the agent can do. Every export is a tool, made with `defineAction`, whether or not people can do the same in the UI.

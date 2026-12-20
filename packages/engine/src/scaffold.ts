@@ -11,6 +11,10 @@
  * - `agent/tools.ts`, if missing: what the agent can do. Every export there is
  *   a tool (`defineAction`) that the interaction offers;
  * - one line in `agent/interactions.ts` that registers the interaction.
+ *
+ * `scaffoldEngine` writes `agent/engine.ts` (and an empty
+ * `agent/interactions.ts`) when an app has none yet, on the dev server's
+ * first request to the engine.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -117,8 +121,43 @@ export {};
     written.push("agent/tools.ts");
   }
   const line = `export { ${interactionName} } from "./${type}.js";\n`;
-  const current = existsSync(interactionsFile) ? readFileSync(interactionsFile, "utf8") : "";
+  // A lone `export {};` (an empty interactions file) is not needed once the file exports something.
+  const current = existsSync(interactionsFile) ? readFileSync(interactionsFile, "utf8").replace(/^export \{\};\n?/m, "") : "";
   writeFileSync(interactionsFile, `${current}${current && !current.endsWith("\n") ? "\n" : ""}${line}`);
   written.push("agent/interactions.ts");
+  return { written };
+}
+
+/** Writes the engine module (and `agent/interactions.ts`, if missing) when `engine` (relative to the root) does not exist. */
+export function scaffoldEngine(root: string, engine: string): ScaffoldResult {
+  const engineFile = path.resolve(root, engine);
+  if (existsSync(engineFile)) return { written: [], skipped: `${engine} exists.` };
+  const dir = path.dirname(engineFile);
+  const interactionsFile = path.join(dir, "interactions.ts");
+  const rel = (file: string) => path.relative(root, file).replace(/\\/g, "/");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    engineFile,
+    `/**
+ * Written by agentos the first time the app connected to it. It is yours to
+ * edit. The engine runs every interaction exported from ./interactions.ts and
+ * keeps its event log next to the app's data (AGENTOS_DATA_DIR, default data/).
+ */
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { createEngine, sqliteStorage } from "@agentos/engine";
+import * as defined from "./interactions.js";
+
+const dataDir = path.resolve(process.env.AGENTOS_DATA_DIR ?? "data");
+mkdirSync(dataDir, { recursive: true });
+
+export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage(path.join(dataDir, "agentos.db")) });
+`,
+  );
+  const written = [rel(engineFile)];
+  if (!existsSync(interactionsFile)) {
+    writeFileSync(interactionsFile, `/** What wakes the agent. Every export is an interaction the engine runs; agentos adds one here when a person first tags @agent on something new. */\nexport {};\n`);
+    written.push(rel(interactionsFile));
+  }
   return { written };
 }

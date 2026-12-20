@@ -22,19 +22,13 @@ async function until<T>(check: () => T | Promise<T>, ms = 15_000): Promise<NonNu
   }
 }
 
-test("dev server: a person's @agent on a new kind of change writes the starter setup and starts the agent", async (t) => {
+test("dev server: writes the engine on its first request; a person's @agent on a new kind of change writes the starter setup and starts the agent", async (t) => {
   const root = mkdtempSync(path.join(import.meta.dirname, ".app-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(path.join(root, "agent"));
   mkdirSync(path.join(root, "server"));
-  writeFileSync(path.join(root, "agent", "interactions.ts"), "export {};\n");
-  writeFileSync(
-    path.join(root, "agent", "engine.ts"),
-    `import { createEngine, sqliteStorage } from "../../../src/index.js";
-import * as defined from "./interactions.js";
-export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage(${JSON.stringify(path.join(root, "agentos.db"))}) });
-`,
-  );
+  // No agent/ yet: the first engine request writes the engine, with its log in AGENTOS_DATA_DIR.
+  process.env.AGENTOS_DATA_DIR = root;
+  t.after(() => delete process.env.AGENTOS_DATA_DIR);
   writeFileSync(
     path.join(root, "server", "api.ts"),
     `import { appApi } from "../../../src/index.js";
@@ -46,7 +40,7 @@ export const api = appApi({ "GET /tickets/:id": ({ params }) => ({ id: params.id
     configFile: false,
     logLevel: "silent",
     server: { port: 0, host: "127.0.0.1" },
-    plugins: [agentos({ engine: "./agent/engine.ts", api: "./server/api.ts" })],
+    plugins: [agentos({ api: "./server/api.ts" })],
   });
   t.after(() => server.close());
   await server.listen();
@@ -58,6 +52,7 @@ export const api = appApi({ "GET /tickets/:id": ({ params }) => ({ id: params.id
     body: JSON.stringify({ artifact: "ticket:t_1", change: "commented", actor: { kind: "human", id: "u_sam" }, ref: "c_1", meta: { mentionsAgent: true } }),
   });
   assert.equal(res.status, 200);
+  assert.ok(existsSync(path.join(root, "agent", "engine.ts")) && existsSync(path.join(root, "agent", "interactions.ts")));
   await until(() => existsSync(path.join(root, "agent", "ticket.ts")));
   assert.ok(existsSync(path.join(root, "agent", "tools.ts")));
   // The engine reloads with the new interaction and starts it on the change that was waiting.

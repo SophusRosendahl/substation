@@ -3,7 +3,13 @@
  * the harness worker as a child process, so `npm run dev` is one command.
  *
  *   // vite.config.ts
- *   plugins: [agentos({ engine: "./agent/engine.ts", api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+ *   plugins: [agentos({ api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+ *
+ * The engine module is `./agent/engine.ts` unless `engine` names another. When
+ * it does not exist yet, the first request to the engine (the browser
+ * connecting, a worker claiming) writes it, with an empty
+ * agent/interactions.ts: see `scaffoldEngine`. An app that only uses `api`
+ * gets no agent/ folder.
  *
  * Editing a file the engine module imports (agent/*.ts) re-runs it and creates
  * a new engine. The plugin then closes the old one: its live streams end (the
@@ -17,7 +23,8 @@
  *
  * Set AGENTOS_WORKER=off to start no worker, e.g. to drive runs by hand over
  * HTTP (claim, call tools, finish) while developing a harness, or to a path
- * (from the Vite root) to start that worker instead of `worker`.
+ * (from the Vite root) to start that worker instead of `worker`. With no
+ * `worker` option, no worker starts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
@@ -28,11 +35,11 @@ import type { LogEvent } from "@agentos/core";
 import type { AppApi } from "./app.js";
 import type { Engine } from "./engine.js";
 import { createHandler, type NodeHandler } from "./http.js";
-import { scaffoldAgent } from "./scaffold.js";
+import { scaffoldAgent, scaffoldEngine } from "./scaffold.js";
 
 export interface AgentosViteOptions {
-  /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). */
-  engine: string;
+  /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). Default `./agent/engine.ts`, written on the first engine request when missing. */
+  engine?: string;
   /** Module (relative to the Vite root) that exports `api`, the app's own API made with appApi(); served under its prefix. */
   api?: string;
   /**
@@ -48,6 +55,7 @@ export interface AgentosViteOptions {
 
 export function agentos(options: AgentosViteOptions): Plugin {
   const basePath = options.basePath ?? "/agentos";
+  const engineModule = options.engine ?? "./agent/engine.ts";
   let child: ChildProcess | undefined;
   let current: { engine: Engine; handler: NodeHandler } | undefined;
   let devServer: ViteDevServer | undefined;
@@ -83,9 +91,12 @@ export function agentos(options: AgentosViteOptions): Plugin {
   }
 
   async function load(server: ViteDevServer): Promise<NodeHandler> {
-    const mod = (await server.ssrLoadModule(options.engine)) as { engine?: Engine };
+    // The first request to the engine (the browser connecting, a worker claiming) writes it if the app has none yet.
+    const { written } = scaffoldEngine(server.config.root, engineModule);
+    if (written.length) server.config.logger.info(`[agentos] No engine yet, so agentos wrote ${written.join(" and ")}. They are yours: edit them.`);
+    const mod = (await server.ssrLoadModule(engineModule)) as { engine?: Engine };
     if (!mod.engine) {
-      throw new Error(`${options.engine} must export \`engine\`: export const engine = createEngine({ interactions, storage }).`);
+      throw new Error(`${engineModule} must export \`engine\`: export const engine = createEngine({ interactions, storage }).`);
     }
     if (current?.engine !== mod.engine) {
       const previous = current?.engine;
@@ -127,8 +138,9 @@ export function agentos(options: AgentosViteOptions): Plugin {
       server.config.logger.info(`[agentos] AGENTOS_WORKER=off: no harness worker started. Runs wait in "queued" until something claims them.`);
       return;
     }
+    // AGENTOS_WORKER replaces the app's worker; an app with no `worker` has not connected an agent yet, so none starts.
+    if (!options.worker) return;
     const worker = override || options.worker;
-    if (!worker) return;
     const address = server.httpServer?.address();
     const port = typeof address === "object" && address ? address.port : server.config.server.port;
     const root = server.config.root;
@@ -176,7 +188,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
             // Answer as the engine, so clients show this error instead of blaming AGENTOS_URL.
             if (res.headersSent) return next(err);
             res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: CONTRACT_VERSION });
-            res.end(JSON.stringify({ error: `${options.engine} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
+            res.end(JSON.stringify({ error: `${engineModule} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
           });
       });
       server.httpServer?.once("listening", () => startWorker(server));

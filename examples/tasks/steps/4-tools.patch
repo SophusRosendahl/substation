@@ -1,0 +1,47 @@
+diff --git a/examples/tasks/agent/tools.ts b/examples/tasks/agent/tools.ts
+index 3c7c84c..b9ff724 100644
+--- a/examples/tasks/agent/tools.ts
++++ b/examples/tasks/agent/tools.ts
+@@ -1,14 +1,31 @@
+ /**
+  * What the agent can do: every export here is a tool it may call, checked by
+- * the tool's policy. Mark one with defineAction, e.g.
+- *
+- *   export const closeTicket = defineAction({
+- *     name: "close_ticket",
+- *     description: "Close the ticket, with the reason.",
+- *     input: z.object({ ticketId: z.string(), reason: z.string() }),
+- *     target: ({ ticketId }) => `ticket:${ticketId}`,
+- *     policy: "propose", // a person approves it first; "auto" applies it
+- *     execute: ({ ticketId, reason }) => tickets.close(ticketId, reason),
+- *   });
++ * the tool's policy.
+  */
+-export {};
++import { defineAction } from "@agentos/core";
++import { z } from "zod";
++import { tickets } from "../server/db.js";
++import { ticketChange } from "../server/schema.js";
++
++const ticketId = z.string().describe('The ticket\'s id: "id" in "ticket".');
++
++/** The change people make with the status menu, as a tool: one schema and one save for both. */
++export const updateTicket = defineAction({
++  name: "update_ticket",
++  description: "Move the ticket to another status (todo, in_progress, in_review) or assign it. Only a person moves a ticket to done.",
++  input: ticketChange.extend({ ticketId }),
++  target: ({ ticketId }) => `ticket:${ticketId}`,
++  label: ({ status, assignee }) => [status && `Moved to ${status.replace("_", " ")}`, assignee && `assigned to ${assignee}`].filter(Boolean).join(", "),
++  policy: ({ status }) => (status === "done" ? { decision: "deny", reason: "Only a person closes a ticket: move it to in_review instead." } : "auto"),
++  execute: ({ ticketId, ...change }) => tickets.change(ticketId, change),
++});
++
++export const commentOnTicket = defineAction({
++  name: "comment_on_ticket",
++  description: "Add a comment to the ticket, e.g. what you found or did.",
++  input: z.object({ ticketId, body: z.string().min(1) }),
++  target: ({ ticketId }) => `ticket:${ticketId}`,
++  label: () => "Comment on the ticket",
++  policy: "auto",
++  execute: ({ ticketId, body }) => tickets.comment(ticketId, "Agent", body),
++});
