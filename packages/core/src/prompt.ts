@@ -80,7 +80,8 @@ export function describeInput(e: LogEvent): string {
     .map(([k, v]) => `${k}=${oneLine(String(v))}`)
     .join(", ");
   const type = `${e.artifact.slice(0, e.artifact.lastIndexOf(":"))}.${e.change}`;
-  return `- ${e.ts} · ${who} (${e.actor.kind}) · ${type} · ${e.artifact}${meta ? ` · ${meta}` : ""}`;
+  const ref = e.ref ? ` · ref=${oneLine(e.ref)}` : "";
+  return `- ${e.ts} · ${who} (${e.actor.kind}) · ${type} · ${e.artifact}${ref}${meta ? ` · ${meta}` : ""}`;
 }
 
 /**

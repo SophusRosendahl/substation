@@ -157,6 +157,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | --- | --- |
 | `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the ready Pi worker (`@agentos/client/pi-worker`), which needs a key |
 | `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
+| Tag @agent on a new kind of change in dev | The dev server writes a starter agent setup into `agent/` (what the agent reads, the interaction, `agent/tools.ts` for its tools) and the agent answers |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
 | `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |

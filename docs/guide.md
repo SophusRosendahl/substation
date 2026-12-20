@@ -171,6 +171,16 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 
 The engine sets the signed-in person as the actor when the handler has `identify` (see below); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `engine.record()`.
 
+## The starter agent setup
+
+React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it.
+
+- `agent/ticket.ts` holds the `ticket` resolver, which reads the item through your API's `GET /tickets/:id` (`api.request`, in process) when that route exists. Without one, it holds a line to fill in, and until then the run fails with that instruction. It also holds the `ticket.commented` interaction, which wakes the agent when the change tags @agent and offers every tool in `agent/tools.ts`.
+- `agent/tools.ts` (if missing): what the agent can do. Every export is a tool, made with `defineAction`, whether or not people can do the same in the UI.
+- One line in `agent/interactions.ts` registers the interaction.
+
+The engine reloads and starts the agent on the change that was waiting, so the first tag gets an answer (from the mocked model when no key is set). The files are yours: they are never overwritten. `agentos({ scaffold: false })` or `AGENTOS_SCAFFOLD=off` turns this off. Outside Vite, `scaffoldAgent({ root, event, api })` writes the same files, and `engine.onUnmatched(listener)` tells you which changes no interaction handles.
+
 ## Adding agentos to a Node app without Vite
 
 The engine runs inside your app's process; harnesses reach it over HTTP.

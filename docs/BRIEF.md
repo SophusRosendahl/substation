@@ -74,6 +74,8 @@ By the owner's decision after step 5: the task-tracker demo is in v0; so are mor
 
 By the owner's decision in December 2026: an app connects an item in React with one hook, `useAgentic(artifact, { change: save })` (`@agentos/react`), which records each person's change from the browser after the app saved it. The browser client keeps the change in an outbox until the engine has it and retries with one idempotency key, so it is recorded once; the engine sets the signed-in person as the actor. An event only says what changed, and the agent reads the data from the app, so a recorded change can start a run but never feed it content. Backlog: recording on the server instead, with a marker on the app's save route, for apps that cannot accept a change lost when a tab closes right after a save. `engine.record()` stays for server-side code.
 
+Also by the owner's decision in December 2026: React marks what wakes the agent (`useAgentic`); the server marks what it reads (`defineResolver`) and what it can do (`defineAction`, every export of `agent/tools.ts` a tool), whether or not people can do the same. The first time a person tags @agent on a kind of change no interaction handles, the Vite plugin writes a starter setup into `agent/` (`scaffoldAgent`): a resolver that reads the item through the app's `GET /<type>s/:id` route when there is one, and an interaction on that change offering every tool in `agent/tools.ts`. The files are the app's own from then on and are never overwritten; the agent starts on the change that was waiting.
+
 ## Out of scope for v0
 
 Harness-configuration demo, React-targets demo (later steps), LangGraph/QM harnesses, standalone engine mode, Slack, inbound MCP for external agents, admin UI, multi-agent orchestration, hosting.

@@ -10,3 +10,4 @@ data
 evals/agent-dx/results
 .venv
 __pycache__
+packages/engine/test/.app-*

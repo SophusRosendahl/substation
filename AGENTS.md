@@ -9,7 +9,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 ## Layout
 
 - `packages/core` — the contract (`src/contract.ts`), the three define helpers (`src/define.ts`), tool specs, `describeResult` and `formatZodError` (`src/tools.ts`), the prompt compiler `compilePrompt` (`src/prompt.ts`), `validateRegistry` (`src/registry.ts`). Start here.
-- `packages/engine` — `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), the app's own API and production server (`appApi`, `HttpError`, `serveApp` in `src/app.ts`), Vite plugin (`src/vite.ts`: engine, app API and worker in dev).
+- `packages/engine` — `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), the app's own API and production server (`appApi`, `HttpError`, `serveApp` in `src/app.ts`), Vite plugin (`src/vite.ts`: engine, app API and worker in dev), the starter agent setup it writes for a change no interaction handles (`scaffoldAgent`, `src/scaffold.ts`).
 - `packages/client` — harness client: `createClient`, `workLoop` (`src/index.ts`), `runSession`, which every adapter uses to call tools and end runs (`src/session.ts`); the Pi adapter `runWithPi` (`src/pi.ts`); the Claude Agent SDK adapter `runWithClaudeAgent` (`src/claude-agent.ts`); a ready Pi worker with a real model (`src/pi-worker.ts`: `@agentos/client/pi-worker` for the Vite plugin, the `agentos-pi-worker` command in production).
 - `packages/client-py` — the Python client `agentos_client` (`Client`, `work_loop`, `RunSession`; standard library only), the Hermes adapter `run_with_hermes` (`agentos_client/hermes.py`) and the NeMo Agent Toolkit adapter `run_with_nat` (`agentos_client/nat.py`). A uv project; `--extra hermes` or `--extra nat` installs one harness (not both: their dependencies conflict).
 - `packages/kits` — ready-made agent modules on the app's own data (the app passes a store). Use one before writing these yourself; no app UI.
@@ -57,7 +57,7 @@ agentos is the plumbing between an app's objects (documents, comments, tasks) an
 
 ## Adding an interaction
 
-In `examples/contract-review` (any app with the same `agent/` files works the same way):
+The quickest start: connect the item in React (`useAgentic`), run the dev server and tag @agent on it. agentos writes `agent/<type>.ts` (what the agent reads, and the interaction) and `agent/tools.ts` (every export is a tool the interaction offers), and registers it in `agent/interactions.ts`; edit them from there. By hand, in `examples/contract-review` (any app with the same `agent/` files works the same way):
 
 0. **A kit first** — if `@agentos/kits` covers the artifact (text documents, comment threads, tasks), give it a store for your data in `agent/db.ts`, create it in `agent/actions.ts` and list its parts in an interaction (step 5); its doors replace step 2 and its tests are in `packages/kits/test`. Otherwise:
 1. **App data** — the table and its functions in `agent/db.ts`.

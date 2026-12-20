@@ -21,6 +21,8 @@
  *   the intake (no delivery address), offer desks at 18% off (so the sales
  *   manager signs off too), make the PDF; on a step's "@agent the delivery
  *   address is …" or "@agent make the desk discount N%", change only that.
+ * - a starter agent setup that agentos wrote (agent/<type>.ts): read the item
+ *   and say what a real model would do, with the app's tools.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
@@ -120,6 +122,20 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       turn: turn - (update.turn ?? turn),
       results: results.slice(newAt + 1),
     });
+  }
+  // A starter setup agentos wrote for a new kind of change: answer straight away, honestly.
+  const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
+  if (tagged) {
+    const item = tagged[1]!.replace(/_/g, " ");
+    const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
+    const starter = [
+      [call("report_progress", { message: `Reading the ${item}…` })],
+      [call("finish", {
+        outcome: "done",
+        summary: `I'm the mocked model: I read the ${item} and would answer your request here${own.length ? `, using ${own.join(", ")} for the changes it asks for` : ""}. For real answers, ${REAL_MODEL}.`,
+      })],
+    ];
+    return starter[Math.min(turn, starter.length - 1)]!;
   }
   const threadId = field(prompt, "threadId");
   const request = field(prompt, "request") ?? "";

@@ -10,6 +10,11 @@
  * browser reconnects to the new engine) and pending claims return (the worker
  * claims again), so nothing keeps running on stale code.
  *
+ * The first time a person tags @agent on a kind of change no interaction
+ * handles (`ticket.commented`), the plugin writes a starter agent setup for it
+ * into agent/ (see `scaffoldAgent`) and starts the agent on that change once
+ * the engine has reloaded. `scaffold: false` (or AGENTOS_SCAFFOLD=off) turns this off.
+ *
  * Set AGENTOS_WORKER=off to start no worker, e.g. to drive runs by hand over
  * HTTP (claim, call tools, finish) while developing a harness, or to a path
  * (from the Vite root) to start that worker instead of `worker`.
@@ -19,8 +24,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { CONTRACT_VERSION, ENGINE_HEADER } from "@agentos/core";
 import type { Plugin, ViteDevServer } from "vite";
+import type { LogEvent } from "@agentos/core";
+import type { AppApi } from "./app.js";
 import type { Engine } from "./engine.js";
 import { createHandler, type NodeHandler } from "./http.js";
+import { scaffoldAgent } from "./scaffold.js";
 
 export interface AgentosViteOptions {
   /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). */
@@ -34,6 +42,8 @@ export interface AgentosViteOptions {
   worker?: string;
   /** Mount path. Default `/agentos`. */
   basePath?: string;
+  /** Write a starter agent setup for a change no interaction handles, the first time a person tags @agent on it. Default true. */
+  scaffold?: boolean;
 }
 
 export function agentos(options: AgentosViteOptions): Plugin {
@@ -42,6 +52,35 @@ export function agentos(options: AgentosViteOptions): Plugin {
   let current: { engine: Engine; handler: NodeHandler } | undefined;
   let devServer: ViteDevServer | undefined;
   let stopping = false;
+  /** Changes a starter setup was written for, waiting for the reloaded engine to start them. */
+  const waiting = new Map<string, number>();
+
+  async function scaffold(server: ViteDevServer, event: LogEvent) {
+    const trigger = `${event.artifact.slice(0, event.artifact.lastIndexOf(":"))}.${event.change}`;
+    if (event.meta?.mentionsAgent !== true || event.actor.kind !== "human" || waiting.has(trigger)) return;
+    waiting.set(trigger, event.seq);
+    let api: { module: string; routes: readonly string[] } | undefined;
+    if (options.api) {
+      const mod = (await server.ssrLoadModule(options.api).catch(() => ({}))) as { api?: AppApi };
+      if (mod.api?.routes) api = { module: options.api, routes: mod.api.routes };
+    }
+    const { written, skipped } = scaffoldAgent({ root: server.config.root, event, ...(api ? { api } : {}) });
+    if (skipped) {
+      waiting.delete(trigger);
+      server.config.logger.warn(`[agentos] ${trigger} has no interaction: ${skipped}`);
+      return;
+    }
+    server.config.logger.info(`[agentos] ${trigger} had no interaction, so agentos wrote ${written.join(", ")}. They are yours: edit them.`);
+  }
+
+  /** Starts the changes a starter setup was written for, once the engine has their interaction. */
+  async function startWaiting(engine: Engine) {
+    for (const [trigger, seq] of waiting) {
+      if (!engine.interactions.some((i) => i.trigger.on === trigger)) continue;
+      waiting.delete(trigger);
+      await engine.retrigger(seq).catch((err: Error) => devServer?.config.logger.warn(`[agentos] Could not start the agent on ${trigger}: ${err.message}`));
+    }
+  }
 
   async function load(server: ViteDevServer): Promise<NodeHandler> {
     const mod = (await server.ssrLoadModule(options.engine)) as { engine?: Engine };
@@ -50,8 +89,13 @@ export function agentos(options: AgentosViteOptions): Plugin {
     }
     if (current?.engine !== mod.engine) {
       const previous = current?.engine;
-      current = { engine: mod.engine, handler: createHandler(mod.engine, { basePath }) };
+      const engine = mod.engine;
+      current = { engine, handler: createHandler(engine, { basePath }) };
       previous?.close();
+      if (options.scaffold !== false && process.env.AGENTOS_SCAFFOLD !== "off") {
+        engine.onUnmatched((event) => void scaffold(server, event).catch((err: Error) => server.config.logger.error(`[agentos] Could not write a starter agent setup: ${err.message}`)));
+        await startWaiting(engine);
+      }
     }
     return current.handler;
   }

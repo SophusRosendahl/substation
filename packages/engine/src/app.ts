@@ -38,6 +38,15 @@ export interface AppApi {
   (req: IncomingMessage, res: ServerResponse, next?: () => void): Promise<void>;
   /** Where the API is mounted, e.g. `/api`. */
   readonly prefix: string;
+  /** The routes, as written: `GET /tickets/:id`, relative to the prefix. */
+  readonly routes: readonly string[];
+  /**
+   * Calls a route in process, without HTTP, and returns what it returns: e.g.
+   * a resolver reading `request("GET", "/tickets/t_1")`. The path is relative
+   * to the prefix. Throws the route's error, or an HttpError 404 naming the
+   * routes. A route that writes its own response (a file) cannot be called so.
+   */
+  request(method: string, path: string, body?: unknown): Promise<unknown>;
 }
 
 /** An error the app throws for a bad request; any error with a numeric `status` works the same. */
@@ -102,7 +111,26 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
       send(res, statusOf(err), { error: (err as Error)?.message ?? String(err) });
     }
   };
-  return Object.assign(api, { prefix });
+  const request = async (method: string, path: string, input?: unknown) => {
+    const sub = path.split("?")[0]!;
+    const route = table.find((r) => r.method === method && r.re.test(sub));
+    if (!route) throw new HttpError(`No route ${method} ${prefix}${sub}. Routes: ${listed}.`, 404);
+    const found = route.re.exec(sub)!;
+    const params = Object.fromEntries(route.names.map((name, i) => [name, decodeURIComponent(found[i + 1]!)]));
+    const req = { method, url: `${prefix}${path}`, headers: {} } as IncomingMessage;
+    const res = new Proxy({} as ServerResponse, {
+      get: (_, key) => (key === "headersSent" ? false : () => {
+        throw new HttpError(`${method} ${prefix}${sub} writes its own response, so it cannot be called in process. Call the app function it uses instead.`, 500);
+      }),
+    });
+    const body = async <T>(schema: z.ZodType<T>): Promise<T> => {
+      const parsed = schema.safeParse(input ?? {});
+      if (!parsed.success) throw new HttpError(`${formatZodError(parsed.error)}. Send ${shapeOf(schema)}.`);
+      return parsed.data;
+    };
+    return route.handle({ req, res, params, body });
+  };
+  return Object.assign(api, { prefix, routes: Object.keys(routes), request });
 }
 
 const TYPES: Record<string, string> = {

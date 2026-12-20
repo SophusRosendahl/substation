@@ -41,7 +41,7 @@ const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("v
 const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort", "--bypass-lock"], {
   // A short pause per model step, so the follow-up scenario can comment while a run works.
   cwd: demo,
-  env: { ...process.env, AGENTOS_WORKER: workerPath, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir },
+  env: { ...process.env, AGENTOS_WORKER: workerPath, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir, AGENTOS_SCAFFOLD: "off" },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
 });

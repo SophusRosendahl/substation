@@ -2,3 +2,4 @@ export { createEngine, EngineError, artifactType, type Engine, type EngineOption
 export { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 export { sqliteStorage, type Storage } from "./storage.js";
 export { appApi, HttpError, serveApp, type AppApi, type Route, type RouteContext, type Routes, type ServeAppOptions } from "./app.js";
+export { scaffoldAgent, type ScaffoldOptions, type ScaffoldResult } from "./scaffold.js";

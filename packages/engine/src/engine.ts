@@ -109,6 +109,18 @@ export interface Engine {
    */
   subscribe(targets: ArtifactRef[], listener: EventListener, onClose?: () => void): () => void;
   /**
+   * Calls `listener` with each person's change whose type (`ticket.commented`)
+   * no interaction's trigger is on. The Vite plugin uses it in dev to write a
+   * starter agent setup for it. Returns unsubscribe.
+   */
+  onUnmatched(listener: EventListener): () => void;
+  /**
+   * Starts the interactions an earlier person's change triggers now, e.g. one
+   * added after the change was recorded; interactions that already ran for it
+   * are skipped. Returns the runs it queued.
+   */
+  retrigger(seq: number): Promise<Run[]>;
+  /**
    * Stops the engine: ends live streams and long polls (pending claims return
    * null), stops the sweeper and closes storage. The Vite plugin calls it when
    * agent/engine.ts is reloaded.
@@ -364,10 +376,28 @@ export function createEngine(options: EngineOptions): Engine {
     // Agents' own changes never trigger interactions, so an agent cannot loop on itself.
     if (event.actor.kind === "agent") return event;
 
+    await dispatch(event);
+    return event;
+  }
+
+  const unmatchedListeners = new Set<EventListener>();
+
+  /** Queues (or joins) a run for each interaction the event triggers, skipping `skip`. Returns the new runs. */
+  async function dispatch(event: LogEvent, skip = new Set<string>()): Promise<Run[]> {
     const type = `${artifactType(event.artifact)}.${event.change}`;
+    const queued: Run[] = [];
+    if (!interactions.some((i) => i.trigger.on === type)) {
+      for (const listener of unmatchedListeners) {
+        try {
+          listener(event);
+        } catch (err) {
+          log(`An onUnmatched listener threw on event ${event.seq}: ${(err as Error).message}`);
+        }
+      }
+    }
     try {
       for (const interaction of interactions) {
-        if (interaction.trigger.on !== type) continue;
+        if (interaction.trigger.on !== type || skip.has(interaction.name)) continue;
         try {
           if (interaction.trigger.when && !interaction.trigger.when(event)) continue;
         } catch (err) {
@@ -399,12 +429,23 @@ export function createEngine(options: EngineOptions): Engine {
           });
           continue;
         }
-        await queueRun(interaction.name, group, [event]);
+        queued.push(await queueRun(interaction.name, group, [event]));
       }
     } finally {
       wakeClaimers();
     }
-    return event;
+    return queued;
+  }
+
+  async function retrigger(seq: number): Promise<Run[]> {
+    assertOpen();
+    const event = await storage.event(seq);
+    if (!event) throw new EngineError(404, `No event ${seq} in the log.`);
+    if (event.actor.kind === "agent" || ["run", "proposal", "approval"].includes(artifactType(event.artifact))) {
+      throw new EngineError(400, `Event ${seq} is ${event.actor.kind === "agent" ? "an agent's change" : "the engine's own"}; only people's changes trigger interactions.`);
+    }
+    const ran = new Set((await storage.runsAbout(event.artifact)).filter((r) => r.inputs.includes(seq)).map((r) => r.interaction));
+    return dispatch(event, ran);
   }
 
   /** A new queued run for `events` (oldest first), on behalf of the first event's actor. */
@@ -451,7 +492,7 @@ export function createEngine(options: EngineOptions): Engine {
       try {
         context[resolver.name] = await resolver.resolve({ trigger: inputs[0]!, inputs, onBehalfOf });
       } catch (err) {
-        throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix it in agent/resolvers.ts, or, for a kit's resolver, the store you gave the kit.`);
+        throw new Error(`Resolver "${resolver.name}" failed: ${(err as Error).message}. Fix the resolver in agent/ (for a kit's resolver, the store you gave the kit).`);
       }
       sections.push({ resolver, value: context[resolver.name] });
     }
@@ -1250,6 +1291,11 @@ export function createEngine(options: EngineOptions): Engine {
       listeners.add(entry);
       return () => listeners.delete(entry);
     },
+    onUnmatched(listener) {
+      unmatchedListeners.add(listener);
+      return () => unmatchedListeners.delete(listener);
+    },
+    retrigger,
     close,
   };
 }
