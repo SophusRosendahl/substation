@@ -9,6 +9,8 @@ npm install
 npm run dev:tasks   # http://localhost:5173
 ```
 
+Or follow it in a notebook: `npm run notebook` opens [`build.ipynb`](build.ipynb) in JupyterLab. Its cells make each change on a copy of the app, start it, and open it in the notebook so you can try it. It needs [Deno](https://deno.com) with its Jupyter kernel (`deno jupyter --install`) and [uv](https://docs.astral.sh/uv/); any Jupyter that has the Deno kernel works too.
+
 | Step | You | agentos |
 | --- | --- | --- |
 | 1. The app | Nothing: it is in the repo | Serves your API in dev |

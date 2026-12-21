@@ -12,3 +12,5 @@ evals/agent-dx/results
 __pycache__
 packages/engine/test/.app-*
 examples/.tasks-walkthrough
+build
+.ipynb_checkpoints
