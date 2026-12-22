@@ -65,7 +65,7 @@ A harness runs the agent loop; the adapter connects it to the engine. It must:
 6. **Approvals**: if the harness has a native "ask the user" tool, name it at claim (`createClient({ harness, ask: "AskUserQuestion" })`) and map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Make sure agentos tools never trigger the harness's own approval prompt. A harness without such a tool (Pi) leaves `ask` out, gets the built-in `request_approval` tool and finishes `needs_input` after it.
 7. **Isolate the harness.** A harness may bring its own context: config files, memory, a description of the directory it runs in. Turn that off, so the model sees the engine's prompt and nothing from the machine it runs on (`runWithClaudeAgent` gives Claude Code a throwaway home and only the key it is given; `run_with_hermes` gives Hermes a throwaway home and an empty working directory).
 
-The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/agentos_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/agentos_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `agentos_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@agentos/client/pi-worker` (`packages/client/src/pi-worker.ts`, the `agentos-pi-worker` command), which the demos start, is `workLoop` around it:
+The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/agentos_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/agentos_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `agentos_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@agentos/client/worker` (`packages/client/src/worker/index.ts`, the `agentos-worker` command), which AgentOS and the demos start, runs the harness named in `AGENTOS_HARNESS` (Python harnesses through uv, as `python -m agentos_client.worker`) with a real model when a key is set, and the scripted stand-in (`@agentos/client/mock`, scenarios in `src/worker/script.ts`) otherwise. On Pi it is `workLoop` around `runWithPi`:
 
 ```ts
 import { createClient, workLoop } from "@agentos/client";
@@ -115,6 +115,32 @@ work_loop(client, handle)
 
 `AGENTOS_URL` (or `url`) must include the mount path, e.g. `http://localhost:3000/agentos`; the client says so when it reaches a server that is not the engine.
 
+## AgentOS: one object for your app
+
+`new AgentOS()` is where an app starts with agentos. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with agentos connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+
+```ts
+import { AgentOS } from "@agentos/engine";
+
+const os = new AgentOS({
+  harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
+  model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
+  apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
+  api,                                     // your appApi: served, and what starters read items through
+  data: "data",                            // the event log, data/agentos.db
+});
+await os.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /agentos, and the worker
+os.tools(updateTicket, commentOnTicket);   // tools every starter offers
+os.add(ticketMention);                     // your own interactions
+```
+
+- **Starters.** The first time a person tags @agent on a change nothing handles (`ticket.commented`), AgentOS sets up a starter in memory: a resolver that reads the item through your API's `GET /tickets/:id`, the starter instructions, and every tool given to `tools()`. It then starts the agent on that change. An interaction you `add()` on the same change replaces it. (The Vite plugin alone writes the same starter as files: see "The starter agent setup".)
+- **Live changes.** `add()` and `tools()` build a new engine on the same log at once. The browser and the worker reconnect to it, so a notebook cell or a reload of your server changes what the agent does without losing anything.
+- **Reading runs.** `os.record(event)` records a person's change from server code. `os.runs("ticket:t_1")` lists the agent's runs, and `os.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await os.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `os`, a run and `os.view()` show themselves.
+- **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
+
+`createEngine` and the Vite plugin below are what AgentOS is built on; use them directly when you need a part on its own.
+
 ## The app's API, dev server and production server
 
 An app built on Vite needs three files besides its `agent/` folder. Its own API, as routes:
@@ -136,10 +162,10 @@ In development, the Vite plugin serves the engine, the API and the app, and star
 
 ```ts
 // vite.config.ts
-plugins: [react(), agentos({ api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+plugins: [react(), agentos({ api: "./server/api.ts", worker: "@agentos/client/worker" })]
 ```
 
-The engine module is `./agent/engine.ts` (`engine` names another). An app with none yet gets one the first time the browser or a worker reaches the engine: agentos writes `agent/engine.ts` and an empty `agent/interactions.ts` (see "The starter agent setup"). `worker` is a file in the app or a package; `@agentos/client/pi-worker` runs Pi with a real model (`AGENTOS_MODEL`, default `anthropic/claude-sonnet-4-6`, and its key from the environment or `.env`). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another in its place. With no `worker`, none starts.
+The engine module is `./agent/engine.ts` (`engine` names another). An app with none yet gets one the first time the browser or a worker reaches the engine: agentos writes `agent/engine.ts` and an empty `agent/interactions.ts` (see "The starter agent setup"). `worker` is a file in the app or a package; `@agentos/client/worker` runs the harness in `AGENTOS_HARNESS` (default Pi) with the model in `AGENTOS_MODEL` and its key from the environment or the app's `.env`, or the mocked model when there is no key. `engine` may also be a function that returns the engine, and `api` the API itself (AgentOS passes both). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another in its place. With no `worker`, none starts.
 
 In production, one server does the same, and the worker runs next to it:
 
@@ -152,7 +178,7 @@ serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") }); // PORT
 ```
 
 ```bash
-AGENTOS_URL=http://localhost:3000/agentos agentos-pi-worker
+AGENTOS_URL=http://localhost:3000/agentos agentos-worker
 ```
 
 ## Connecting an item in React
@@ -173,7 +199,7 @@ The engine sets the signed-in person as the actor when the handler has `identify
 
 ## The starter agent setup
 
-React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it. `examples/tasks/README.md` walks through it from a plain React app, in four steps.
+React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it. (AgentOS sets up the same starter in memory instead: see "AgentOS: one object for your app".)
 
 - `agent/engine.ts` and `agent/interactions.ts`, if the app has no engine yet: written when the page or the worker first reaches the engine.
 

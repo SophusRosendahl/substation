@@ -1,17 +1,21 @@
 /**
- * The test bed's harness worker (npm run e2e, and npm run dev from the repo
- * root): claims runs from the engine and runs each on a harness.
- * AGENTOS_HARNESS picks it: "pi" (default; Pi's agent loop), "claude-agent"
- * (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the NVIDIA NeMo
- * Agent Toolkit). The last two are Python: this process picks the model and
- * starts py_worker.py with uv. The model comes from model.ts: a real one when
- * a key is set, otherwise the mocked model. The demo's own worker is
- * examples/contract-review/worker.ts.
+ * The harness worker: claims runs from the engine at AGENTOS_URL and runs each
+ * on a harness. AgentOS starts it (`new AgentOS({ harness, model, apiKey })`);
+ * in production run the `agentos-worker` command with AGENTOS_URL set.
+ *
+ * AGENTOS_HARNESS picks the harness: "pi" (default; Pi's agent loop),
+ * "claude-agent" (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the
+ * NVIDIA NeMo Agent Toolkit). The last two are Python: this process picks the
+ * model and starts `agentos_client.worker` with uv, from the Python client in
+ * packages/client-py (AGENTOS_PYTHON_PROJECT names another). AGENTOS_MODEL
+ * picks the model ("provider/model-id", or "mock" for the scripted stand-in
+ * that needs no key; see model.ts), with its key from the environment or the
+ * app's `.env`. With no model and no key, the scripted stand-in plays the agent.
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createClient, workLoop, type RunHandler } from "@agentos/client";
+import { createClient, workLoop, type RunHandler } from "../index.js";
 import { envFile, pickClaudeAgentModel, pickModel, pickOpenAIModel } from "./model.js";
 
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -27,17 +31,16 @@ const PY_PASS_THROUGH =
 
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
-  const project = fileURLToPath(new URL("../packages/client-py", import.meta.url));
-  const script = fileURLToPath(new URL("./py_worker.py", import.meta.url));
+  const project = process.env.AGENTOS_PYTHON_PROJECT ?? fileURLToPath(new URL("../../../client-py", import.meta.url));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
   // model: never the rest of this process's environment (other keys, cloud and database credentials).
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
-  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", script], {
+  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "agentos_client.worker"], {
     stdio: "inherit",
     env: { ...env, AGENTOS_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
-    log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and run npm run dev again.`);
+    log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and start again.`);
     close?.();
     process.exit(1);
   });
@@ -50,7 +53,7 @@ if (harness === "hermes" || harness === "nat") {
 let handler: RunHandler;
 let close = () => {};
 if (harness === "claude-agent") {
-  const { runWithClaudeAgent } = await import("@agentos/client/claude-agent");
+  const { runWithClaudeAgent } = await import("../claude-agent.js");
   const { model, env, close: stopMock } = await pickClaudeAgentModel(log);
   if (stopMock) close = stopMock;
   handler = (pkg, { signal }) =>
@@ -64,7 +67,7 @@ if (harness === "claude-agent") {
       },
     });
 } else {
-  const { runWithPi } = await import("@agentos/client/pi");
+  const { runWithPi } = await import("../pi.js");
   const { model, getApiKey } = pickModel(log);
   handler = (pkg, { signal }) =>
     runWithPi(pkg, client, {

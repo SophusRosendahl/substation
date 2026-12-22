@@ -39,14 +39,22 @@ export interface ScaffoldResult {
 const camel = (word: string) => word.replace(/[_-](\w)/g, (_, c: string) => c.toUpperCase());
 const pascal = (word: string) => camel(word).replace(/^\w/, (c) => c.toUpperCase());
 
-/** The app's `GET /<type>s/:id` (or `/<type>/:id`) route, if it has one. */
-function readRoute(type: string, routes: readonly string[]): { route: string; path: (id: string) => string } | undefined {
+/** The app's `GET /<type>s/:id` (or `/<type>/:id`) route, if it has one: the route, and the path before the id. */
+export function readRoute(type: string, routes: readonly string[]): { route: string; base: string } | undefined {
   const plural = type.endsWith("s") ? `${type}es` : `${type}s`;
   for (const name of [plural, type]) {
     const route = routes.find((r) => new RegExp(`^GET /${name}/:\\w+/?$`).test(r));
-    if (route) return { route, path: (id) => `\`/${name}/\${${id}}\`` };
+    if (route) return { route, base: `/${name}` };
   }
   return undefined;
+}
+
+/** What a starter interaction tells the agent: the same in the files agentos writes and in AgentOS's own starters. */
+export function starterInstructions(type: string): string {
+  return [
+    `A person tagged you on this ${type}. Their request is the change in the input: find it in "${type}" (by its ref, if it has one).`,
+    "Do what they ask with your tools, and answer in your finish summary. If something is not possible with your tools, say so plainly.",
+  ].join("\n");
 }
 
 export function scaffoldAgent({ root, event, api }: ScaffoldOptions): ScaffoldResult {
@@ -66,7 +74,7 @@ export function scaffoldAgent({ root, event, api }: ScaffoldOptions): ScaffoldRe
   const read = api && readRoute(type, api.routes);
   const apiImport = read ? path.relative(agentDir, path.resolve(root, api.module)).replace(/\\/g, "/").replace(/\.tsx?$/, ".js") : undefined;
   const resolve = read
-    ? `({ trigger }) => api.request("GET", ${read.path(`encodeURIComponent(parseArtifact(trigger.artifact).id)`)})`
+    ? `({ trigger }) => api.request("GET", \`${read.base}/\${encodeURIComponent(parseArtifact(trigger.artifact).id)}\`)`
     : `({ trigger }) => {
     const id = parseArtifact(trigger.artifact).id;
     throw new Error(\`Edit agent/${type}.ts: return the ${type} \${id} from your data here (the app has no GET /${type}s/:id route to read it through).\`);
@@ -91,8 +99,7 @@ export const ${interactionName} = defineInteraction({
   trigger: { on: "${trigger}", when: (e) => e.meta?.mentionsAgent === true },
   context: [${id}],
   instructions: [
-    "A person tagged you on this ${type}. Their request is the change in the input: find it in \\"${type}\\" (by its ref, if it has one).",
-    "Do what they ask with your tools, and answer in your finish summary. If something is not possible with your tools, say so plainly.",
+${starterInstructions(type).split("\n").map((line) => `    ${JSON.stringify(line)},`).join("\n")}
   ].join("\\n"),
   actions: Object.values(tools),
 });

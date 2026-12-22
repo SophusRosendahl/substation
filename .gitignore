@@ -11,6 +11,7 @@ evals/agent-dx/results
 .venv
 __pycache__
 packages/engine/test/.app-*
-examples/.tasks-walkthrough
-build
+notebooks/my-tickets
+.tools
+deno.lock
 .ipynb_checkpoints

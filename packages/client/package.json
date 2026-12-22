@@ -18,9 +18,13 @@
       "types": "./dist/claude-agent.d.ts",
       "default": "./dist/claude-agent.js"
     },
-    "./pi-worker": {
-      "types": "./dist/pi-worker.d.ts",
-      "default": "./dist/pi-worker.js"
+    "./mock": {
+      "types": "./dist/worker/mock.d.ts",
+      "default": "./dist/worker/mock.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
     }
   },
   "dependencies": {
@@ -50,6 +54,6 @@
     "@mariozechner/pi-ai": "0.73.1"
   },
   "bin": {
-    "agentos-pi-worker": "bin/agentos-pi-worker.js"
+    "agentos-worker": "bin/agentos-worker.js"
   }
 }

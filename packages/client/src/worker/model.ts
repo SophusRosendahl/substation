@@ -2,12 +2,12 @@
  * Picks the model: $AGENTOS_MODEL as "provider/model-id" or "mock"; otherwise
  * the first provider with an API key set; otherwise the mocked model.
  */
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { getEnvApiKey, getModel, type Model } from "@mariozechner/pi-ai";
 import { mockModel } from "./mock.js";
 
-/** The demo's .env, wherever the worker is started from. */
-export const envFile = fileURLToPath(new URL("../examples/contract-review/.env", import.meta.url));
+/** The app's .env: the worker runs in the app's folder. */
+export const envFile = path.resolve(".env");
 
 /** A model, and its API key when Pi does not read it from the environment itself. */
 export interface ModelChoice {

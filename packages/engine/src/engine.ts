@@ -581,7 +581,7 @@ export function createEngine(options: EngineOptions): Engine {
 
   async function claim(body: ClaimBody, signal?: AbortSignal) {
     assertOpen();
-    if (!body?.harness) throw new EngineError(400, `harness is required: a name for the worker, e.g. "pi-worker".`);
+    if (!body?.harness) throw new EngineError(400, `harness is required: a name for the worker, e.g. "pi".`);
     if (body.ask !== undefined && (typeof body.ask !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(body.ask))) {
       throw new EngineError(400, `ask must be the name of the harness's own "ask the user" tool, e.g. "AskUserQuestion", or left out when it has none.`);
     }

@@ -29,7 +29,7 @@ const { engine } = await import("../examples/contract-review/agent/engine.js");
 const { createHandler } = await import("@agentos/engine");
 const { createClient } = await import("@agentos/client");
 const { runWithPi } = await import("@agentos/client/pi");
-const { mockModel } = await import("./mock.js");
+const { mockModel } = await import("@agentos/client/mock");
 
 const original = await engine.run(runId).catch((err: Error) => {
   console.error(err.message);

@@ -3,7 +3,7 @@
  * the harness worker as a child process, so `npm run dev` is one command.
  *
  *   // vite.config.ts
- *   plugins: [agentos({ api: "./server/api.ts", worker: "@agentos/client/pi-worker" })]
+ *   plugins: [agentos({ api: "./server/api.ts", worker: "@agentos/client/worker" })]
  *
  * The engine module is `./agent/engine.ts` unless `engine` names another. When
  * it does not exist yet, the first request to the engine (the browser
@@ -38,13 +38,16 @@ import { createHandler, type NodeHandler } from "./http.js";
 import { scaffoldAgent, scaffoldEngine } from "./scaffold.js";
 
 export interface AgentosViteOptions {
-  /** Module (relative to the Vite root) that exports `engine`, created with createEngine(). Default `./agent/engine.ts`, written on the first engine request when missing. */
-  engine?: string;
-  /** Module (relative to the Vite root) that exports `api`, the app's own API made with appApi(); served under its prefix. */
-  api?: string;
+  /**
+   * Module (relative to the Vite root) that exports `engine`, created with createEngine(). Default `./agent/engine.ts`,
+   * written on the first engine request when missing. AgentOS passes a function that returns its current engine instead.
+   */
+  engine?: string | (() => Engine);
+  /** Module (relative to the Vite root) that exports `api`, the app's own API made with appApi(), or the API itself; served under its prefix. */
+  api?: string | AppApi;
   /**
    * Harness worker, started with node: a script relative to the Vite root (TypeScript runs through tsx), or a
-   * package's worker such as `@agentos/client/pi-worker`. Omit, or set AGENTOS_WORKER=off, to start no worker.
+   * package's worker such as `@agentos/client/worker`. Omit, or set AGENTOS_WORKER=off, to start no worker.
    */
   worker?: string;
   /** Mount path. Default `/agentos`. */
@@ -55,7 +58,8 @@ export interface AgentosViteOptions {
 
 export function agentos(options: AgentosViteOptions): Plugin {
   const basePath = options.basePath ?? "/agentos";
-  const engineModule = options.engine ?? "./agent/engine.ts";
+  const engineModule = typeof options.engine === "string" ? options.engine : "./agent/engine.ts";
+  const engineOf = typeof options.engine === "function" ? options.engine : undefined;
   let child: ChildProcess | undefined;
   let current: { engine: Engine; handler: NodeHandler } | undefined;
   let devServer: ViteDevServer | undefined;
@@ -68,7 +72,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
     if (event.meta?.mentionsAgent !== true || event.actor.kind !== "human" || waiting.has(trigger)) return;
     waiting.set(trigger, event.seq);
     let api: { module: string; routes: readonly string[] } | undefined;
-    if (options.api) {
+    if (typeof options.api === "string") {
       const mod = (await server.ssrLoadModule(options.api).catch(() => ({}))) as { api?: AppApi };
       if (mod.api?.routes) api = { module: options.api, routes: mod.api.routes };
     }
@@ -91,6 +95,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
   }
 
   async function load(server: ViteDevServer): Promise<NodeHandler> {
+    if (engineOf) return use(server, engineOf());
     // The first request to the engine (the browser connecting, a worker claiming) writes it if the app has none yet.
     const { written } = scaffoldEngine(server.config.root, engineModule);
     if (written.length) server.config.logger.info(`[agentos] No engine yet, so agentos wrote ${written.join(" and ")}. They are yours: edit them.`);
@@ -98,12 +103,16 @@ export function agentos(options: AgentosViteOptions): Plugin {
     if (!mod.engine) {
       throw new Error(`${engineModule} must export \`engine\`: export const engine = createEngine({ interactions, storage }).`);
     }
-    if (current?.engine !== mod.engine) {
+    return use(server, mod.engine);
+  }
+
+  /** The handler for `engine`; a new engine replaces the previous one, which is closed. */
+  async function use(server: ViteDevServer, engine: Engine): Promise<NodeHandler> {
+    if (current?.engine !== engine) {
       const previous = current?.engine;
-      const engine = mod.engine;
       current = { engine, handler: createHandler(engine, { basePath }) };
       previous?.close();
-      if (options.scaffold !== false && process.env.AGENTOS_SCAFFOLD !== "off") {
+      if (!engineOf && options.scaffold !== false && process.env.AGENTOS_SCAFFOLD !== "off") {
         engine.onUnmatched((event) => void scaffold(server, event).catch((err: Error) => server.config.logger.error(`[agentos] Could not write a starter agent setup: ${err.message}`)));
         await startWaiting(engine);
       }
@@ -113,7 +122,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
 
   function workerCommand(root: string, worker: string): string[] | undefined {
     let file = path.resolve(root, worker);
-    // A package's worker, e.g. @agentos/client/pi-worker, resolved from the app.
+    // A package's worker, e.g. @agentos/client/worker, resolved from the app.
     if (!worker.startsWith(".") && !path.isAbsolute(worker)) {
       try {
         file = createRequire(path.join(root, "package.json")).resolve(worker);
@@ -164,7 +173,8 @@ export function agentos(options: AgentosViteOptions): Plugin {
     configureServer(server) {
       devServer = server;
       const api = options.api;
-      if (api) {
+      if (api && typeof api !== "string") server.middlewares.use((req, res, next) => void api(req, res, next));
+      if (typeof api === "string") {
         // The app's own API, from the same module graph as the engine (so both see one engine).
         server.middlewares.use((req, res, next) => {
           server
@@ -188,7 +198,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
             // Answer as the engine, so clients show this error instead of blaming AGENTOS_URL.
             if (res.headersSent) return next(err);
             res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: CONTRACT_VERSION });
-            res.end(JSON.stringify({ error: `${engineModule} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
+            res.end(JSON.stringify({ error: engineOf ? `The engine failed: ${err.message}` : `${engineModule} failed to load: ${err.message} Fix it and save; the dev server reloads it.` }));
           });
       });
       server.httpServer?.once("listening", () => startWorker(server));

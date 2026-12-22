@@ -69,7 +69,7 @@ const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@age
 
 const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
 const TASK_SCRIPTED = "\"@agent take this one\" or \"@agent create the follow-ups and assign them\" on the task \"Check the Northwind MSA against our playbook\"";
-const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in examples/contract-review/.env and restart the app";
+const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in the app's .env (or pass apiKey to AgentOS) and restart it";
 
 /** A string field of the context JSON in the system prompt, e.g. thread.request (JSON escapes, quotes included, are decoded). */
 function field(prompt: string, name: string): string | undefined {
@@ -128,7 +128,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");
     const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
-    // The tickets walkthrough once its tools are in (examples/tasks, step 4): take the ticket, then hand it back.
+    // The tickets notebook once its tools are in (notebooks/build-an-agentic-app.ipynb, step 4): take the ticket, then hand it back.
     if (tagged[1] === "ticket" && own.includes("update_ticket") && own.includes("comment_on_ticket")) {
       const ticketId = field(prompt, "id");
       // Back to whoever tagged the agent: the author of the last comment that tags it.
@@ -142,11 +142,17 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       ];
       return steps[Math.min(turn, steps.length - 1)]!;
     }
+    // Show what was read: the item's title and description, when it has them.
+    const title = field(prompt, "title");
+    const description = field(prompt, "description")?.replace(/[.\s]+$/, "");
+    const read = title ? ` "${title}"${description ? `: ${description}` : ""}` : "";
     const starter = [
       [call("report_progress", { message: `Reading the ${item}…` })],
       [call("finish", {
         outcome: "done",
-        summary: `I'm the mocked model: I read the ${item} and would answer your request here${own.length ? `, using ${own.join(", ")} for the changes it asks for` : ""}. For real answers, ${REAL_MODEL}.`,
+        summary:
+          `I read the ${item}${read}. I'm the mocked model, so I can't work out more than that` +
+          `${own.length ? `; with a real model I would use ${own.join(", ")} for the changes you ask for` : ", and I have no tools to change it yet"}. For real answers, ${REAL_MODEL}.`,
       })],
     ];
     return starter[Math.min(turn, starter.length - 1)]!;

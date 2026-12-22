@@ -77,18 +77,25 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 3. The agent picks products and offers the desks at 18% off. Over 15%, so the offer needs Lena (sales manager) too: switch to her under **You are**. Or comment `@agent make the desk discount 15%`, and only you sign off.
 4. The agent makes the quote PDF (pdf-lib) and drafts the email to the customer. Approve, and the quote is done.
 
-To use a real model, copy `examples/contract-review/.env.example` to `.env` and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
+To use a real model, copy the demo's `.env.example` (in `examples/contract-review` or `examples/quotes`) to `.env` there and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
 
-## Build it yourself in four steps
+## Build your first agentic app: the notebook
 
-[`examples/tasks`](examples/tasks) is a plain React ticket tracker with no agent. Its README walks you through connecting it, and each step is a small change you make yourself:
+[`notebooks/build-an-agentic-app.ipynb`](notebooks/build-an-agentic-app.ipynb) builds a ticket tracker on agentos, cell by cell, in TypeScript (Deno's Jupyter kernel). It reads well on GitHub with its saved outputs and screenshots, and `npm run notebook` opens it in JupyterLab to run yourself:
 
-1. **The app.** React, and an API in `appApi`. No agent yet.
-2. **Connect.** Wrap the page's saves in `useAgentic`. Each save is now an event in the log.
-3. **Tag @agent.** Nothing handles the comment yet, so agentos writes `agent/` (the engine, what the agent reads, the interaction) and the agent answers.
-4. **Tools.** Export `defineAction`s from `agent/tools.ts`: the agent moves tickets and comments, within its policy.
+1. **A plain React app**: Vite, React and an API, with no agent.
+2. **`new AgentOS({ harness, model, apiKey, api })`**: the event log, the harness and the model in one object. `useAgentic` connects the ticket page to it, and `os.serve()` opens the app in the notebook.
+3. **Tag @agent.** Nothing handles the comment yet, so AgentOS sets up a starter: the agent reads the ticket through your API and answers.
+4. **Tools.** `os.tools(updateTicket, commentOnTicket)`, each a `defineAction` with a policy: the agent takes the ticket and hands it back in review.
 
-`npm run dev:tasks` runs it with the mocked model. `npm run notebook` runs the same steps in a Jupyter notebook ([`build.ipynb`](examples/tasks/build.ipynb), TypeScript in Deno's kernel): each cell makes a change, and the app opens in the notebook. CI runs the four steps and the notebook, so they keep working.
+The notebook installs what it needs (Node 22.13+, the packages, uv for the Python harnesses), and you pick the harness and the model in one cell. With no key in `notebooks/.env`, a scripted stand-in plays the agent. CI runs it on all four harnesses.
+
+```ts
+const os = new AgentOS({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
+await os.serve({ app: "my-tickets" });   // your React app, your API and the agent, on one port
+os.tools(updateTicket, commentOnTicket); // what the agent may do, each with a policy
+os.add(myInteraction);                   // when it wakes and what it reads, once the starter is not enough
+```
 
 ## You write the interactions
 
@@ -112,7 +119,7 @@ For anything the kits don't cover, write your own with `defineAction` and `defin
 Export an interaction and the engine runs it. The rest is your app as usual:
 - its data;
 - its API (`appApi` from `@agentos/engine`: routes, not a router), which records human changes with `engine.record()`;
-- a harness worker: `agentos({ worker: "@agentos/client/pi-worker" })` in `vite.config.ts` starts a ready one.
+- a harness worker: `agentos({ worker: "@agentos/client/worker" })` in `vite.config.ts` starts the ready one, on the harness in `AGENTOS_HARNESS`.
 
 `npm run check` tells you when something doesn't line up. When a run does something you didn't expect, open **Steps** under the comment: it lists every call with its input, the policy's decision and its reason, and `npm run replay <runId>` runs it again against the mocked model.
 
@@ -155,8 +162,8 @@ The engine, not the harness, writes everything the model reads: the system promp
 | Package | What it is |
 | --- | --- |
 | `@agentos/core` | The contract (`contract.ts`), `defineAction` / `defineResolver` / `defineInteraction`, `toolsFor`, `compilePrompt`, `validateRegistry`, `parseArtifact`, `formatZodError` |
-| `@agentos/engine` | `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), `appApi()` for the app's own routes, `serveApp()` for production (engine, API and web build on one server), and `@agentos/engine/vite` |
-| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`); `@agentos/client/pi-worker` (command `agentos-pi-worker`) is a ready worker on Pi with a real model |
+| `@agentos/engine` | `new AgentOS({ harness, model, apiKey, api })` (`serve()`, `tools()`, `add()`, `record()`, `runs()`, `waitForAgent()`), `createEngine({ interactions, storage })`, `sqliteStorage()` on `node:sqlite`, `createHandler()` (Node `(req, res, next?)`), `appApi()` for the app's own routes, `serveApp()` for production (engine, API and web build on one server), and `@agentos/engine/vite` |
+| `@agentos/client` | Harness client: `createClient()` with `claim()` / `callTool()` / `requestApproval()`, and `workLoop()` for workers. `@agentos/client/pi` runs a context package on Pi's agent loop (`runWithPi`); `@agentos/client/claude-agent` runs it on the Claude Agent SDK (`runWithClaudeAgent`); `@agentos/client/worker` (command `agentos-worker`) is the ready worker on any of the four harnesses (`AGENTOS_HARNESS`), with a real model when a key is set and a scripted stand-in otherwise; `@agentos/client/mock` is that stand-in |
 | `agentos-client` (Python, `packages/client-py`) | The same client in Python (`Client`, `work_loop`; standard library only), `agentos_client.hermes.run_with_hermes` (Hermes Agent) and `agentos_client.nat.run_with_nat` (the NVIDIA NeMo Agent Toolkit) |
 | `@agentos/kits` | Agent modules on your app's data, each with its tools, resolvers, trigger, instructions and the doors for people's changes: `textDocuments` (quote-checked edits, approval rules as policy), `commentThreads`, `taskTracker`, `workflowSteps` (the agent does a step, people sign it off, then the next starts) |
 | `@agentos/react` | `AgentosBrowserClient` (works without React; `record()` sends people's changes, with retries); `AgentosProvider` (with `onNavigate`), `useAgentic` (connects an item: its saves are recorded, the agent's activity shown), components (`AgentStatus`, `Proposals`, `Questions`, `RunEffects`, `RunSteps`, `TextDocument`, `TextChange`, `EditProposals`, `AgentFields`, `MentionText`, `MentionTextarea`; default look in `@agentos/react/styles.css`) and hooks (`useProposals`, `useTextSuggestions`, `useApprovals`, `useRunStatus`, `useRun`, `useRunEffects`, `useToolCalls`, `useToolCall`, `useAgentosEvents`) |
@@ -166,14 +173,13 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the demo app with the engine and the test bed's worker (`e2e/worker.ts`: any harness, the mocked model when no key is set), in one process tree. `npm run dev -w contract-review` uses the ready Pi worker (`@agentos/client/pi-worker`), which needs a key |
+| `npm run dev` | Runs the demo app with the engine and the ready worker (`@agentos/client/worker`: the harness in `AGENTOS_HARNESS`, a real model when `examples/contract-review/.env` has a key, else the mocked one), in one process tree |
 | `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
-| `npm run dev:tasks` | The tickets walkthrough (`examples/tasks`), at the step you are on |
-| `npm run notebook` | The tickets walkthrough as a notebook in JupyterLab (needs Deno with `deno jupyter --install`, and uv) |
+| `npm run notebook` | The notebook in JupyterLab (needs Deno with `deno jupyter --install`, and uv) |
 | Tag @agent on a new kind of change in dev | The dev server writes a starter agent setup into `agent/` (what the agent reads, the interaction, `agent/tools.ts` for its tools) and the agent answers |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps, then the tickets walkthrough's four steps on a copy of the app. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
+| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
 | `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
@@ -181,7 +187,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | Variable | Effect |
 | --- | --- |
 | `AGENTOS_HARNESS` | `pi` (default), `claude-agent` (the Claude Agent SDK; models that speak the Anthropic Messages API: `anthropic/<id>`, `alibaba/<id>` or `mock`) `hermes` (Hermes Agent) or `nat` (the NVIDIA NeMo Agent Toolkit); the last two are Python, need uv, and take OpenAI-compatible models: `alibaba/<id>`, `openai/<id>` or `mock` |
-| `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in `examples/contract-review/.env`, else the mock |
+| `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in the app's `.env`, else the mock |
 | `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
 | `AGENTOS_WORKER` | `off`: `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP. A path: start that worker instead |

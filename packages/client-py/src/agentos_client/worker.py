@@ -1,8 +1,10 @@
 """Python harness worker: claims runs and runs each on Hermes Agent or the NVIDIA NeMo Agent Toolkit.
 
-Started by worker.ts when AGENTOS_HARNESS is "hermes" or "nat", which picks the
-model and passes it in HARNESS_MODEL, HARNESS_BASE_URL and HARNESS_API_KEY (an
-OpenAI-compatible endpoint: the mocked model, DashScope, OpenAI, ...).
+Started as `python -m agentos_client.worker` by the TypeScript worker
+(`@agentos/client/worker`) when AGENTOS_HARNESS is "hermes" or "nat". That
+worker picks the model and passes it in HARNESS_MODEL, HARNESS_BASE_URL and
+HARNESS_API_KEY (an OpenAI-compatible endpoint: the mocked model, DashScope,
+OpenAI, ...).
 """
 
 import os
@@ -21,7 +23,7 @@ def main() -> None:
     harness = os.environ.get("AGENTOS_HARNESS", "")
     missing = [k for k in ("HARNESS_MODEL", "HARNESS_BASE_URL", "HARNESS_API_KEY") if not os.environ.get(k)]
     if harness not in ("hermes", "nat") or missing:
-        sys.exit("Start this worker with AGENTOS_HARNESS=hermes (or nat) npm run dev: worker.ts picks the model and sets HARNESS_MODEL, HARNESS_BASE_URL and HARNESS_API_KEY.")
+        sys.exit("Start this worker through AgentOS (harness: \"hermes\" or \"nat\") or the agentos-worker command with AGENTOS_HARNESS set: it picks the model and sets HARNESS_MODEL, HARNESS_BASE_URL and HARNESS_API_KEY.")
     model = dict(model=os.environ["HARNESS_MODEL"], base_url=os.environ["HARNESS_BASE_URL"], api_key=os.environ["HARNESS_API_KEY"])
 
     if harness == "hermes":

@@ -30,6 +30,6 @@
     "dev": "vite",
     "build": "vite build",
     "start": "tsx server.ts",
-    "worker": "agentos-pi-worker"
+    "worker": "agentos-worker"
   }
 }
