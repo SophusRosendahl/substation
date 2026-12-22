@@ -13,7 +13,7 @@ recorded event ──trigger──▶ queued ──claim──▶ running ──
 cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
 ```
 
-1. **Trigger.** Your app records a human change: `useAgentic` in React (see "Connecting an item in React"), `engine.record(event)` in process, or `POST /events`. Each interaction whose `trigger.on` is `<artifact type>.<change>` (e.g. `comment.created`) and whose `when` returns true gets a queued run. Its `about` is the event's artifact (`comment:c_1`). Changes made by agents, and the engine's own `run:`, `proposal:` and `approval:` events, never trigger.
+1. **Trigger.** Your app records a human change: `useAgentic` in React (see "Connecting an item in React"), `os.record(event)` in process (`ctx.os` in an API route), or `POST /events`. Each interaction whose `trigger.on` is `<artifact type>.<change>` (e.g. `comment.created`) and whose `when` returns true gets a queued run. Its `about` is the event's artifact (`comment:c_1`). Changes made by agents, and the engine's own `run:`, `proposal:` and `approval:` events, never trigger.
    - **Groups.** `trigger.group(event)` says which events belong together (the demo: a comment's thread, a ticket). An event whose interaction and group match a run that is still queued joins it as one more input (`run.inputs`, up to 10) instead of starting another run. A queued run waits while another run of its interaction and group is `running` or `awaiting_approval`, so input that arrives during a run goes, together, into the next one. Without `group`, every event gets its own run. A harness that claims with `midRun: true` gets such input in the run that is working instead: the engine refuses the agent's `finish` (outcome `done`) once with `code: "new_input"` and a `text` that carries the new events and the context that changed, and the agent handles them in the same run. (`docs/BRIEF-agent-interface.md` §4.)
 2. **Claim.** A harness asks for work with `POST /runs/claim` (`{ harness, interactions?, ask? }`), which waits up to about 20 s and returns `null` when nothing is queued (ask again). The engine runs the interaction's resolvers (each gets `trigger`, the first input, and `inputs`, all of them), compiles the prompt and returns a `ContextPackage`: `run` (`id`, `interaction`, `about`), `onBehalfOf`, **`prompt` (`system`, `user`)**, `inputs` (the events), `context` (keyed by resolver name), `instructions`, `tools`, and `continuation` for a continuation run. The compiled prompt is also the first entry of the run's detail. If a resolver throws, that run fails and the claim moves on.
    - **The prompt** (`docs/BRIEF-agent-interface.md` §1, §3). `system`: a fixed preamble, the interaction's instructions, how to ask the user, one `### <name>` section per resolver (its `render(value)`, or pretty JSON; cut at its `maxChars`, default 12 000, with a note), and the earlier question and answer on a continuation. `user`: the input events, one line each (who, what, which artifact, its `meta`). Harnesses use both as they are.
@@ -141,9 +141,9 @@ os.add(ticketMention);                     // your own interactions
 
 `createEngine` and the Vite plugin below are what AgentOS is built on; use them directly when you need a part on its own.
 
-## The app's API, dev server and production server
+## The app's API and its server
 
-An app built on Vite needs three files besides its `agent/` folder. Its own API, as routes:
+An app's own API is a set of routes. Each route gets `os`, the AgentOS serving the API, to record the person's change once it is saved:
 
 ```ts
 // server/api.ts
@@ -151,35 +151,39 @@ import { appApi, HttpError } from "@agentos/engine";
 
 export const api = appApi({
   "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
-  "POST /notes": async ({ body }) => notes.create(engine, await body(noteInput), user), // a kit's door records the event
+  "POST /notes": async ({ body, os }) => {
+    const note = notes.create(await body(noteInput));
+    await os.record({ artifact: `note:${note.id}`, change: "created", actor: user, meta: { mentionsAgent: mentionsAgent(note.text) } });
+    return note;
+  },
+  "POST /comments": async ({ body, os }) => comments.post(os, await body(commentInput), user), // a kit's door records it
 });
 const fail = (message: string, status: number): never => { throw new HttpError(message, status); };
 ```
 
-`body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list.
+`body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list. `api.request(method, path, body)` calls a route in process (starters read items this way).
 
-In development, the Vite plugin serves the engine, the API and the app, and starts the worker:
+The app's OS and its server are two short files (as in `examples/contract-review` and `examples/quotes`):
 
 ```ts
-// vite.config.ts
-plugins: [react(), agentos({ api: "./server/api.ts", worker: "@agentos/client/worker" })]
+// agent/os.ts
+import { AgentOS } from "@agentos/engine";
+import { api } from "../server/api.js";
+import * as interactions from "./interactions.js";
+
+export const os = new AgentOS({ interactions: Object.values(interactions), api });
 ```
-
-The engine module is `./agent/engine.ts` (`engine` names another). An app with none yet gets one the first time the browser or a worker reaches the engine: agentos writes `agent/engine.ts` and an empty `agent/interactions.ts` (see "The starter agent setup"). `worker` is a file in the app or a package; `@agentos/client/worker` runs the harness in `AGENTOS_HARNESS` (default Pi) with the model in `AGENTOS_MODEL` and its key from the environment or the app's `.env`, or the mocked model when there is no key. `engine` may also be a function that returns the engine, and `api` the API itself (AgentOS passes both). `AGENTOS_WORKER=off` starts none; `AGENTOS_WORKER=<path>` starts another in its place. With no `worker`, none starts.
-
-In production, one server does the same, and the worker runs next to it:
 
 ```ts
 // server.ts
-import path from "node:path";
-import { serveApp } from "@agentos/engine";
+import { os } from "./agent/os.js";
 
-serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") }); // PORT, default 3000
+await os.serve({ app: import.meta.dirname });
 ```
 
-```bash
-AGENTOS_URL=http://localhost:3000/agentos agentos-worker
-```
+`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no agentos plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/agentos` and the worker come with it, on `PORT` (default 5173). The worker is `@agentos/client/worker`: the harness in `AGENTOS_HARNESS` (default Pi), the model in `AGENTOS_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `AGENTOS_WORKER=off` and start them with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker`.
+
+AgentOS is built on parts you can also use alone: `createEngine` (the engine), `createHandler` (its HTTP handler), `serveApp({ engine, api, dist })` (a production server for one engine) and the Vite plugin, `agentos({ engine, api, worker })` from `@agentos/engine/vite`, which serves an engine module (`./agent/engine.ts`, written when missing) in Vite's dev server, starts a worker and writes starter setups as files (see below).
 
 ## Connecting an item in React
 
@@ -195,7 +199,7 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 - `onChange` runs when anyone changes the item, the agent included, so the page can refetch it.
 - `agent.run`, `agent.active`, `agent.suggestions` (pending proposals) and `agent.questions` show the agent's activity; or use the components (`AgentStatus`, `Proposals`, `Questions`).
 
-The engine sets the signed-in person as the actor when the handler has `identify` (see below); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `engine.record()`.
+The engine sets the signed-in person as the actor when the handler has `identify` (see below); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `os.record()` (`ctx.os` in an API route).
 
 ## The starter agent setup
 
@@ -244,7 +248,7 @@ await engine.record({
 });
 ```
 
-and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. `serveApp` (above) is the same, with the app's API and web build.
+and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. AgentOS (above) does all of this for you; this is for an app that keeps its own server.
 
 Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost. Anywhere else, pass `identify`, which says who is calling:
 

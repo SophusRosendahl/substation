@@ -10,7 +10,6 @@ import { appApi, HttpError } from "@agentos/engine";
 import { flowInput, stepCommentInput } from "@agentos/kits";
 import { quotes, type PdfVersion } from "../agent/actions.js";
 import { flows } from "../agent/db.js";
-import { engine } from "../agent/engine.js";
 import { catalogue, exampleRequest, people, pricing } from "../agent/seed.js";
 import { quotePdf } from "./pdf.js";
 
@@ -30,7 +29,7 @@ export const api = appApi({
   "GET /catalogue": () => ({ products: catalogue, pricing }),
   "GET /example": () => exampleRequest,
   "GET /quotes": () => flows.list().map(({ id, title, steps }) => ({ id, title, steps: steps.map(({ name, status }) => ({ name, status })) })),
-  "POST /quotes": async ({ req, body }) => quotes.start(engine, await body(flowInput), userOf(req)),
+  "POST /quotes": async ({ req, body, os }) => quotes.start(os, await body(flowInput), userOf(req)),
   "GET /quotes/:id": ({ params }) => {
     const flow = flowOr404(params.id!);
     return { ...flow, steps: flow.steps.map((s) => ({ ...s, pending: quotes.pending(s, flow) })) };
@@ -42,6 +41,6 @@ export const api = appApi({
     const version = versions.find((v) => v.n === Number(params.n)) ?? fail(`No PDF version ${params.n} of this quote. It has ${versions.length}.`);
     res.writeHead(200, { "content-type": "application/pdf" }).end(await quotePdf(flow, version));
   },
-  "POST /steps/:id/comments": async ({ req, params, body }) => quotes.comment(engine, params.id!, (await body(stepCommentInput)).body, userOf(req)),
-  "POST /steps/:id/approve": ({ req, params }) => quotes.approve(engine, params.id!, userOf(req)),
+  "POST /steps/:id/comments": async ({ req, params, body, os }) => quotes.comment(os, params.id!, (await body(stepCommentInput)).body, userOf(req)),
+  "POST /steps/:id/approve": ({ req, params, os }) => quotes.approve(os, params.id!, userOf(req)),
 });

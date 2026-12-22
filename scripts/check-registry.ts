@@ -1,6 +1,6 @@
 /**
  * Registry validation for every app under examples/: loads agent/interactions.ts,
- * agent/actions.ts (its actions, and those of the kits it exports) and agent/engine.ts, validates them and prints JSON, then a
+ * agent/actions.ts (its actions, and those of the kits it exports) and agent/os.ts (the AgentOS), validates them and prints JSON, then a
  * one-line summary on stderr. Exit code 1 on errors.
  * Runs against a throwaway data dir so it never touches app data.
  */
@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { toolsFor, validateRegistry, type ActionDefinition, type InteractionDefinition, type RegistryIssue } from "@agentos/core";
-import type { Engine } from "@agentos/engine";
+import type { AgentOS } from "@agentos/engine";
 
 const dataDir = (process.env.AGENTOS_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "agentos-check-")));
 const root = path.resolve(import.meta.dirname, "..");
@@ -42,15 +42,16 @@ for (const app of apps) {
   if (!interactions.length) {
     issues.push({ severity: "warning", code: "no_interactions", message: `No interactions exported from examples/${app}/agent/interactions.ts. Export them with \`export const x = defineInteraction(...)\`.` });
   }
-  // Only the engine runs interactions. createEngine throws on an invalid registry, so load it once the exports are valid.
+  // Only the OS runs interactions. Its engine throws on an invalid registry, so load it once the exports are valid.
   if (!rejected.size) {
-    const engine = (await load("engine.ts")).engine as Engine | undefined;
+    const os = (await load("os.ts")).os as AgentOS | undefined;
+    const engine = os?.engine;
     if (!engine?.interactions) {
-      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/engine.ts must export the engine: \`export const engine = createEngine({ interactions, storage })\`. Without it no interaction runs.` });
+      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/os.ts must export the OS: \`export const os = new AgentOS({ interactions: Object.values(interactions), api })\`. Without it no interaction runs.` });
     } else {
       const registered = new Set(engine.interactions.map((i) => i.name));
       for (const i of interactions.filter((i) => !registered.has(i.name))) {
-        issues.push({ severity: "error", code: "not_registered", interaction: i.name, message: `Interaction "${i.name}" is exported from agent/interactions.ts but agent/engine.ts does not pass it to createEngine, so it never runs. Add it to the engine's interactions.` });
+        issues.push({ severity: "error", code: "not_registered", interaction: i.name, message: `Interaction "${i.name}" is exported from agent/interactions.ts but agent/os.ts does not pass it to new AgentOS, so it never runs. Add it to the OS's interactions.` });
       }
       engine.close();
     }

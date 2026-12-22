@@ -25,7 +25,7 @@ cpSync(source, copy, { recursive: true });
 process.env.AGENTOS_DATA_DIR = copy;
 process.env.AGENTOS_MOCK_DELAY_MS ??= "0";
 
-const { engine } = await import("../examples/contract-review/agent/engine.js");
+const { engine } = (await import("../examples/contract-review/agent/os.js")).os;
 const { createHandler } = await import("@agentos/engine");
 const { createClient } = await import("@agentos/client");
 const { runWithPi } = await import("@agentos/client/pi");

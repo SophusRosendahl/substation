@@ -20,6 +20,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
 import {
@@ -35,8 +36,9 @@ import {
   type RunView,
 } from "@agentos/core";
 import type { ViteDevServer } from "vite";
-import type { AppApi } from "./app.js";
+import { staticFiles, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
+import { createHandler, type NodeHandler } from "./http.js";
 import { readRoute, starterInstructions } from "./scaffold.js";
 import { sqliteStorage } from "./storage.js";
 
@@ -53,15 +55,18 @@ const KEY_VARIABLES: Record<string, string> = {
 };
 
 export interface AgentOSOptions {
-  /** Which harness runs the agent: "pi" (default), "claude-agent", "hermes" or "nat". Hermes and the NeMo Agent Toolkit need uv. */
+  /** Which harness runs the agent: "pi", "claude-agent", "hermes" or "nat" (Hermes and the NeMo Agent Toolkit need uv). Default: AGENTOS_HARNESS, else "pi". */
   harness?: Harness;
-  /** The model, as "provider/model-id" (e.g. "anthropic/claude-sonnet-4-6"), or "mock": a scripted stand-in that needs no key. Default "mock". */
+  /**
+   * The model, as "provider/model-id" (e.g. "anthropic/claude-sonnet-4-6"), or "mock": a scripted stand-in that needs no key.
+   * Default: AGENTOS_MODEL; else the worker takes the first provider whose key is set (in the environment or the app's .env); else "mock".
+   */
   model?: string;
   /** The model provider's API key. It goes to the agent's worker only, never into the event log or the page. */
   apiKey?: string;
   /** Your app's API (made with appApi): served under its prefix by `serve()`, and what starters read items through. */
   api?: AppApi;
-  /** Folder for the event log (`agentos.db`) and the worker's log. Default `data`. */
+  /** Folder for the event log (`agentos.db`) and the worker's log. Default: AGENTOS_DATA_DIR, else `data`. */
   data?: string;
   /** Interactions to start with; `add()` adds more. */
   interactions?: InteractionDefinition[];
@@ -70,9 +75,9 @@ export interface AgentOSOptions {
 }
 
 export interface ServeOptions {
-  /** Your app's folder: the Vite root, with its index.html and vite.config.ts. */
+  /** Your app's folder: the Vite root, with its index.html and vite.config.ts (and in production its build, `dist`). */
   app: string;
-  /** Port for the dev server. Default 5173. */
+  /** Default: PORT, else 5173. */
   port?: number;
 }
 
@@ -83,7 +88,8 @@ const displayed = <T extends object>(value: T, bundle: () => Record<string, stri
 
 export class AgentOS {
   readonly harness: Harness;
-  readonly model: string;
+  /** The model; undefined when the worker picks it (the first provider key it finds, else the mock). */
+  readonly model: string | undefined;
   /** The dev server's address once `serve()` has started it. */
   url: string | undefined;
   readonly #apiKey: string | undefined;
@@ -95,15 +101,16 @@ export class AgentOS {
   #engine: Engine | undefined;
   readonly #api: AppApi | undefined;
   #vite: ViteDevServer | undefined;
+  #server: Server | undefined;
   #worker: ChildProcess | undefined;
 
   constructor(options: AgentOSOptions = {}) {
-    const harness = options.harness ?? "pi";
+    const harness = options.harness ?? ((process.env.AGENTOS_HARNESS || "pi") as Harness);
     if (!HARNESSES.includes(harness)) throw new Error(`Unknown harness "${harness}". Use one of: ${HARNESSES.join(", ")}.`);
-    const model = options.model ?? "mock";
-    const provider = model.split("/")[0] ?? "";
-    if (model !== "mock" && !model.includes("/")) throw new Error(`model "${model}" needs its provider: "provider/model-id", e.g. "anthropic/claude-sonnet-4-6", or "mock".`);
-    if (options.apiKey && model === "mock") throw new Error(`An apiKey was given but no model: say which model it is for, e.g. model: "anthropic/claude-sonnet-4-6".`);
+    const model = options.model ?? (process.env.AGENTOS_MODEL || undefined);
+    const provider = model?.split("/")[0] ?? "";
+    if (model && model !== "mock" && !model.includes("/")) throw new Error(`model "${model}" needs its provider: "provider/model-id", e.g. "anthropic/claude-sonnet-4-6", or "mock".`);
+    if (options.apiKey && (!model || model === "mock")) throw new Error(`An apiKey was given but no model: say which model it is for, e.g. model: "anthropic/claude-sonnet-4-6".`);
     if (options.apiKey && !KEY_VARIABLES[provider]) {
       throw new Error(`AgentOS does not know where ${provider}'s key goes. Use a model from ${Object.keys(KEY_VARIABLES).join(", ")}, or leave apiKey out and set the key in the environment.`);
     }
@@ -111,7 +118,9 @@ export class AgentOS {
     this.model = model;
     this.#apiKey = options.apiKey || undefined;
     this.#api = options.api;
-    this.#data = path.resolve(options.data ?? "data");
+    // The API's routes record into this OS (ctx.os), whichever engine it runs on.
+    this.#api?.attach(this);
+    this.#data = path.resolve(options.data ?? (process.env.AGENTOS_DATA_DIR || "data"));
     this.#interactions = [...(options.interactions ?? [])];
     this.#tools = [...(options.tools ?? [])];
   }
@@ -171,30 +180,57 @@ export class AgentOS {
   }
 
   /**
-   * Serves your app in dev: its pages (through Vite and its vite.config.ts),
-   * its API, and the engine under /agentos, on one port. Then starts the
-   * agent's worker. Returns the address; in a notebook, it shows the app.
+   * Serves your app: its pages, its API, and the engine under /agentos, on
+   * one port, then starts the agent's worker. In development the pages come
+   * from Vite (with your vite.config.ts); with NODE_ENV=production, from the
+   * build in `<app>/dist` (`vite build`). Returns the address; in a notebook
+   * it shows the app. AGENTOS_WORKER=off starts no worker, for one you run
+   * elsewhere (`agentos-worker` with AGENTOS_URL).
    */
-  async serve({ app, port = 5173 }: ServeOptions) {
-    if (this.#vite) await this.stop();
+  async serve({ app, port = Number(process.env.PORT) || 5173 }: ServeOptions) {
+    if (this.#vite || this.#server) await this.stop();
+    const root = path.resolve(app);
+    if (process.env.NODE_ENV === "production") await this.#serveBuild(root, port);
+    else await this.#serveDev(root, port);
+    this.url = `http://localhost:${port}`;
+    console.log(`[agentos] Serving ${path.basename(root)} on ${this.url}`);
+    if (process.env.AGENTOS_WORKER !== "off") this.#startWorker(root, `${this.url}/agentos`);
+    return this.view();
+  }
+
+  async #serveDev(root: string, port: number) {
     const api = this.#api;
-    const { createServer } = await import("vite");
+    const { createServer: createVite } = await import("vite");
     const { agentos } = await import("./vite.js");
-    this.#vite = await createServer({
-      root: path.resolve(app),
+    this.#vite = await createVite({
+      root,
       server: { port, strictPort: true },
       logLevel: "warn",
       plugins: [agentos({ engine: () => this.engine, ...(api ? { api } : {}), scaffold: false })],
     });
     await this.#vite.listen();
-    this.url = `http://localhost:${port}`;
-    this.#startWorker(`${this.url}/agentos`);
-    return this.view();
+  }
+
+  async #serveBuild(root: string, port: number) {
+    const api = this.#api;
+    const assets = staticFiles(path.join(root, "dist"));
+    // One handler per engine: add() and tools() replace it.
+    let handler: { engine: Engine; handle: NodeHandler } | undefined;
+    const engineHandler = () => {
+      if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine) };
+      return handler.handle;
+    };
+    const server = createServer((req, res) => {
+      const next = () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res));
+      void engineHandler()(req, res, next).catch(() => res.headersSent || res.writeHead(500).end());
+    });
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, resolve));
+    this.#server = server;
   }
 
   /** The served app: its address, and in a notebook the app itself. */
   view(page = "/") {
-    if (!this.url) throw new Error("Nothing is served yet: call await os.serve({ app, api }) first.");
+    if (!this.url) throw new Error("Nothing is served yet: call await os.serve({ app }) first.");
     const url = new URL(page, this.url).href;
     return displayed(
       { url },
@@ -205,12 +241,15 @@ export class AgentOS {
     );
   }
 
-  /** Stops the worker and the dev server, and closes the engine. */
+  /** Stops the worker and the server, and closes the engine. */
   async stop(): Promise<void> {
     this.#worker?.kill("SIGTERM");
     this.#worker = undefined;
     await this.#vite?.close();
     this.#vite = undefined;
+    const server = this.#server;
+    this.#server = undefined;
+    if (server) await new Promise((resolve) => server.close(resolve));
     this.url = undefined;
     this.#engine?.close();
     this.#engine = undefined;
@@ -221,8 +260,8 @@ export class AgentOS {
     const names = (list: readonly { name: string }[]) => (list.length ? list.map((x) => `\`${x.name}\``).join(", ") : "none yet");
     const rows = [
       ["Harness", this.harness],
-      ["Model", this.model === "mock" ? "mock (a scripted stand-in, no key needed)" : this.model],
-      ["API key", this.#apiKey ? "set" : this.model === "mock" ? "not needed" : "from the environment"],
+      ["Model", !this.model ? "picked by the worker: the first provider key it finds, else the mock" : this.model === "mock" ? "mock (a scripted stand-in, no key needed)" : this.model],
+      ["API key", this.#apiKey ? "set" : this.model === "mock" ? "not needed" : "from the environment or .env"],
       ["Serving", this.url ?? "not yet: `await os.serve(...)`"],
       ["Interactions", names(this.interactions)],
       ["Tools", names(this.#tools)],
@@ -290,27 +329,34 @@ export class AgentOS {
     await engine.retrigger(event.seq).catch((err: Error) => console.warn(`[agentos] Could not start the agent on ${trigger}: ${err.message}`));
   }
 
-  #startWorker(url: string) {
-    const file = resolveWorker();
-    const [provider = ""] = this.model.split("/");
-    const env: Record<string, string | undefined> = {
-      ...process.env,
-      AGENTOS_URL: url,
-      AGENTOS_HARNESS: this.harness,
-      AGENTOS_MODEL: this.model,
-    };
+  #startWorker(root: string, url: string) {
+    const file = resolveWorker(root);
+    const [provider = ""] = this.model?.split("/") ?? [];
+    const env: Record<string, string | undefined> = { ...process.env, AGENTOS_URL: url, AGENTOS_HARNESS: this.harness };
+    if (this.model) env.AGENTOS_MODEL = this.model;
     if (this.#apiKey) env[KEY_VARIABLES[provider]!] = this.#apiKey;
     const log = createWriteStream(path.join(this.#data, "worker.log"), { flags: "a" });
     // Under Deno (a notebook kernel), process.execPath is deno: the worker runs on Node.
     const node = "deno" in process.versions ? "node" : process.execPath;
-    const worker = spawn(node, [file], { env, stdio: ["ignore", "pipe", "pipe"] });
+    // In the app's folder, so it reads the app's .env.
+    const worker = spawn(node, [file], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     worker.stdout?.pipe(log);
     worker.stderr?.pipe(log);
+    // Outside a notebook kernel, its lines show in the terminal too.
+    if (!("deno" in process.versions)) {
+      worker.stdout?.pipe(process.stdout);
+      worker.stderr?.pipe(process.stderr);
+    }
     worker.on("error", (err) => console.error(`[agentos] Could not start the agent's worker: ${err.message}. It needs Node 22.13+ on the PATH.`));
     worker.on("exit", (code, signal) => {
       if (this.#worker === worker && signal !== "SIGTERM") console.error(`[agentos] The agent's worker stopped (${code ?? signal}). See ${path.join(this.#data, "worker.log")}.`);
     });
     process.once("exit", () => worker.kill("SIGTERM"));
+    // A server stopped with SIGTERM (a process manager, a test run) takes its worker with it.
+    process.once("SIGTERM", () => {
+      worker.kill("SIGTERM");
+      process.exit(143);
+    });
     this.#worker = worker;
   }
 }
@@ -322,8 +368,8 @@ function replaceByName<T extends { name: string }>(list: T[], item: T) {
 }
 
 /** The worker that ships with @agentos/client, from the app's folder or this package's. */
-function resolveWorker(): string {
-  for (const from of [path.resolve("package.json"), import.meta.filename]) {
+function resolveWorker(root: string): string {
+  for (const from of [path.join(root, "package.json"), path.resolve("package.json"), import.meta.filename]) {
     try {
       return createRequire(from).resolve("@agentos/client/worker");
     } catch {

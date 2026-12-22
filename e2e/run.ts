@@ -1,5 +1,5 @@
 /**
- * End-to-end check (CI): start `vite` with the mocked model on a fresh data
+ * End-to-end check (CI): start the demo's server (server.ts, in development) with the mocked model on a fresh data
  * dir and run the demo's scenarios over HTTP:
  * 0. a deny rule refuses the edit: no proposal, and the agent says why;
  * 1. ask first: question -> needs_input -> answer -> continuation -> proposal,
@@ -18,7 +18,6 @@
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -36,16 +35,15 @@ const base = `http://localhost:${port}`;
 const app = process.env.E2E_APP ?? "contract-review";
 const demo = fileURLToPath(new URL(`../examples/${app}`, import.meta.url));
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
-const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
-const dev = spawn(process.execPath, [viteBin, "--port", String(port), "--strictPort", "--bypass-lock"], {
+const dev = spawn(process.execPath, ["--import", "tsx", "--no-warnings", "server.ts"], {
   // A short pause per model step, so the follow-up scenario can comment while a run works.
   cwd: demo,
-  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir, AGENTOS_SCAFFOLD: "off" },
+  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir, PORT: String(port) },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
 });
 
-// Stop vite and its worker however this script ends.
+// Stop the server and its worker however this script ends.
 let stopping = false;
 const stop = () => {
   if (stopping) return;

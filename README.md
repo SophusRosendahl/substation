@@ -118,8 +118,8 @@ For anything the kits don't cover, write your own with `defineAction` and `defin
 
 Export an interaction and the engine runs it. The rest is your app as usual:
 - its data;
-- its API (`appApi` from `@agentos/engine`: routes, not a router), which records human changes with `engine.record()`;
-- a harness worker: `agentos({ worker: "@agentos/client/worker" })` in `vite.config.ts` starts the ready one, on the harness in `AGENTOS_HARNESS`.
+- its API (`appApi` from `@agentos/engine`: routes, not a router), whose routes record people's changes with `os.record()`;
+- `agent/os.ts`, `new AgentOS({ interactions, api })`, and a two-line `server.ts` that calls `os.serve()`: pages, API, engine and the agent's worker, in development and in production.
 
 `npm run check` tells you when something doesn't line up. When a run does something you didn't expect, open **Steps** under the comment: it lists every call with its input, the policy's decision and its reason, and `npm run replay <runId>` runs it again against the mocked model.
 
@@ -182,7 +182,7 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
-| `npm run build -w contract-review && npm start -w contract-review` | Runs the demo as a production server on port 3000. Start the worker separately with `AGENTOS_URL=http://localhost:3000/agentos npm run worker -w contract-review` |
+| `npm run build -w contract-review && npm start -w contract-review` | Runs the demo in production (`NODE_ENV=production`): the build, the API, the engine and the worker on one server. `AGENTOS_WORKER=off` starts no worker, for one run elsewhere with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker` |
 
 | Variable | Effect |
 | --- | --- |
@@ -190,10 +190,10 @@ The engine, not the harness, writes everything the model reads: the system promp
 | `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in the app's `.env`, else the mock |
 | `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
-| `AGENTOS_WORKER` | `off`: `npm run dev` starts no worker, so you can claim runs and call tools by hand over HTTP. A path: start that worker instead |
+| `AGENTOS_WORKER` | `off`: `os.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere |
 | `AGENTOS_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |
 | `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files. The default is `data/` in the working directory, which is `examples/contract-review/data` with the npm scripts |
-| `PORT` | Port for `npm start` (default 3000) and `npm run e2e` (default: a free one) |
+| `PORT` | Port for `npm run dev` and `npm start` (default 5173) and `npm run e2e` (default: a free one) |
 
 </details>
 

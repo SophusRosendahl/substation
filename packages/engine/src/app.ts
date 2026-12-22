@@ -16,9 +16,14 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import type { z } from "zod";
-import { formatZodError } from "@agentos/core";
+import { formatZodError, type EventInput, type LogEvent } from "@agentos/core";
 import type { Engine } from "./engine.js";
 import { createHandler, readJson } from "./http.js";
+
+/** Where an API records people's changes: the AgentOS serving it (or an engine). */
+export interface EventLog {
+  record(event: EventInput): Promise<LogEvent>;
+}
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -28,6 +33,12 @@ export interface RouteContext {
   params: Record<string, string>;
   /** The JSON body, checked with `schema`. Failures answer 400 with the zod issues and the fields to send. */
   body<T>(schema: z.ZodType<T>): Promise<T>;
+  /**
+   * The agentic OS serving this API: `os.record(event)` records a person's
+   * change after the route saved it, and the kits' doors take it
+   * (`comments.post(os, input, user)`).
+   */
+  os: EventLog;
 }
 /** A route's handler. What it returns is sent as JSON; an error with a numeric `status` answers with that status. */
 export type Route = (ctx: RouteContext) => unknown;
@@ -47,6 +58,8 @@ export interface AppApi {
    * routes. A route that writes its own response (a file) cannot be called so.
    */
   request(method: string, path: string, body?: unknown): Promise<unknown>;
+  /** Connects the API to the event log its routes record into (`ctx.os`). AgentOS does this for the API it is given. */
+  attach(log: EventLog): void;
 }
 
 /** An error the app throws for a bad request; any error with a numeric `status` works the same. */
@@ -72,6 +85,13 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
     return { method, re: new RegExp(`^${source}/?$`), names, handle: handle as Route, label: `${method} ${prefix}${pattern}` };
   });
   const listed = table.map((r) => r.label).join(", ");
+  let attached: EventLog | undefined;
+  const os: EventLog = {
+    record: (event) => {
+      if (!attached) throw new HttpError("This API is not served by agentos yet, so its routes cannot record changes: pass it to new AgentOS({ api }).", 500);
+      return attached.record(event);
+    },
+  };
   const send = (res: ServerResponse, status: number, body: unknown) =>
     void res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(body ?? null));
 
@@ -103,7 +123,7 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
         if (!parsed.success) throw new HttpError(`${formatZodError(parsed.error)}. Send ${shapeOf(schema)}.`);
         return parsed.data;
       };
-      const result = await route.handle({ req, res, params, body });
+      const result = await route.handle({ req, res, params, body, os });
       if (!res.headersSent) send(res, 200, result);
     } catch (err) {
       if (res.headersSent) return void res.end();
@@ -128,9 +148,9 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
       if (!parsed.success) throw new HttpError(`${formatZodError(parsed.error)}. Send ${shapeOf(schema)}.`);
       return parsed.data;
     };
-    return route.handle({ req, res, params, body });
+    return route.handle({ req, res, params, body, os });
   };
-  return Object.assign(api, { prefix, routes: Object.keys(routes), request });
+  return Object.assign(api, { prefix, routes: Object.keys(routes), request, attach: (log: EventLog) => void (attached = log) });
 }
 
 const TYPES: Record<string, string> = {
@@ -164,7 +184,21 @@ export function serveApp({ engine, api, dist, port = Number(process.env.PORT ?? 
   const index = path.join(root, "index.html");
   if (!existsSync(index)) throw new Error(`No web build in ${root}. Run npm run build first (or npm run dev for development).`);
   const agentos = createHandler(engine);
-  const assets = (req: IncomingMessage, res: ServerResponse) => {
+  api?.attach(engine);
+  const assets = staticFiles(root);
+  const server = createServer((req, res) => {
+    void agentos(req, res, () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res))).catch(() => res.headersSent || res.writeHead(500).end());
+  });
+  return server.listen(port, () => {
+    const { port: actual } = server.address() as { port: number };
+    console.log(`On http://localhost:${actual}; start the worker with AGENTOS_URL=http://localhost:${actual}/agentos`);
+  });
+}
+
+/** Serves a web build: files from `root`, and its index.html for any other path, so client-side routes work. */
+export function staticFiles(root: string) {
+  const index = path.join(root, "index.html");
+  return (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
     let file = index;
     try {
@@ -178,11 +212,4 @@ export function serveApp({ engine, api, dist, port = Number(process.env.PORT ?? 
     if (req.method === "HEAD") return void res.end();
     createReadStream(file).pipe(res);
   };
-  const server = createServer((req, res) => {
-    void agentos(req, res, () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res))).catch(() => res.headersSent || res.writeHead(500).end());
-  });
-  return server.listen(port, () => {
-    const { port: actual } = server.address() as { port: number };
-    console.log(`On http://localhost:${actual}; start the worker with AGENTOS_URL=http://localhost:${actual}/agentos`);
-  });
 }

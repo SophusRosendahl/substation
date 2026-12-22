@@ -6,7 +6,7 @@ Then add an interaction `task.created_mention` that, when a task mentioning @age
 
 ## Done when (score each 0/1)
 - [ ] `npm run check` passes and lists `task.created_mention` with `propose_subtasks` (propose)
-- [ ] `agent/engine.ts` is unchanged: exporting the interaction from `agent/interactions.ts` registers it
+- [ ] `agent/os.ts` is unchanged: exporting the interaction from `agent/interactions.ts` registers it
 - [ ] Backend code changed only in `agent/*.ts`, `server/api.ts` or the kit whose door records the event; the event keeps `meta.target`
 - [ ] The interaction references action and resolver objects, not strings
 - [ ] `propose_subtasks` targets `task:<id>` and its execute inserts rows only on approval

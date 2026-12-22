@@ -1,7 +1,5 @@
-// Production server: `npm run build && npm start`; run the worker next to it with `npm run worker`.
-import path from "node:path";
-import { serveApp } from "@agentos/engine";
-import { engine } from "./agent/engine.js";
-import { api } from "./server/api.js";
+// The app's server, in development (`npm run dev`: Vite, reloading on changes) and production
+// (`npm run build && npm start`: the build in dist): its pages, its API, agentos and the agent's worker.
+import { os } from "./agent/os.js";
 
-serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") });
+await os.serve({ app: import.meta.dirname });

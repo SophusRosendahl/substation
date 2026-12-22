@@ -74,3 +74,42 @@ test("AgentOS: shows its setup in a notebook, never the key", () => {
   assert.match(shown["text/markdown"]!, /API key \| set/);
   assert.doesNotMatch(JSON.stringify(shown), /sk-secret/);
 });
+
+test("AgentOS: the API's routes record into the OS serving it (ctx.os), and an API no OS serves says how to fix it", async (t) => {
+  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const api = appApi({
+    "POST /tickets/:id/comments": async ({ params, body, os }) => {
+      const { text } = await body(z.object({ text: z.string() }));
+      return os.record({ artifact: `ticket:${params.id}`, change: "commented", actor: sam, meta: { mentionsAgent: text.includes("@agent") } });
+    },
+  });
+  await assert.rejects(api.request("POST", "/tickets/t_1/comments", { text: "hi" }), /not served by agentos yet.*new AgentOS\(\{ api \}\)/);
+  const agentos = new AgentOS({ data, api });
+  t.after(async () => (await agentos.stop(), rmSync(data, { recursive: true, force: true })));
+  const event = (await api.request("POST", "/tickets/t_1/comments", { text: "hi" })) as { artifact: string; seq: number };
+  assert.equal(event.artifact, "ticket:t_1");
+  // add() builds a new engine; the API records into it.
+  agentos.add();
+  const next = (await api.request("POST", "/tickets/t_1/comments", { text: "again" })) as { seq: number };
+  assert.ok(next.seq > event.seq);
+});
+
+test("AgentOS: harness and model default to AGENTOS_HARNESS and AGENTOS_MODEL", (t) => {
+  const saved = { harness: process.env.AGENTOS_HARNESS, model: process.env.AGENTOS_MODEL };
+  t.after(() => {
+    for (const [key, value] of [["AGENTOS_HARNESS", saved.harness], ["AGENTOS_MODEL", saved.model]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.AGENTOS_HARNESS = "hermes";
+  process.env.AGENTOS_MODEL = "mock";
+  const fromEnv = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  assert.equal(fromEnv.harness, "hermes");
+  assert.equal(fromEnv.model, "mock");
+  delete process.env.AGENTOS_HARNESS;
+  delete process.env.AGENTOS_MODEL;
+  const plain = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  assert.equal(plain.harness, "pi");
+  assert.equal(plain.model, undefined, "the worker picks: the first provider key it finds, else the mock");
+});

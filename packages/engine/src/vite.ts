@@ -179,8 +179,11 @@ export function agentos(options: AgentosViteOptions): Plugin {
         server.middlewares.use((req, res, next) => {
           server
             .ssrLoadModule(api)
-            .then((mod: { api?: (req: unknown, res: unknown, next: () => void) => Promise<void> }) => {
+            .then(async (mod: { api?: AppApi }) => {
               if (!mod.api) throw new Error(`${api} must export \`api\`: export const api = appApi({ ... }).`);
+              // Its routes record into the engine this dev server serves.
+              await load(server);
+              if (current) mod.api.attach?.(current.engine);
               return mod.api(req, res, next);
             })
             .catch((err: Error) => {
