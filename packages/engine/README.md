@@ -27,6 +27,14 @@ await os.serve({ app: import.meta.dirname }); // pages, your API, the engine und
 
 In development, the first `@agent` on a change nothing handles gets a *starter*: the agent reads the item through your API and may use every tool in `tools`. Your own interaction on the same change replaces it.
 
+## The `substation` command
+
+```bash
+npx substation check        # in an app's folder: is its agent wired correctly?
+```
+
+It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction the OS does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
+
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).

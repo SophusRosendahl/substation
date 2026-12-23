@@ -24,6 +24,7 @@
   "scripts": {
     "dev": "tsx watch --clear-screen=false server.ts",
     "build": "vite build",
-    "start": "NODE_ENV=production tsx server.ts"
+    "start": "NODE_ENV=production tsx server.ts",
+    "check": "substation check"
   }
 }

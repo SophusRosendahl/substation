@@ -69,7 +69,7 @@ Details and a worked example: [`docs/adding-an-interaction.md`](docs/adding-an-i
 Options and environment variables: [`docs/commands.md`](docs/commands.md).
 
 - `npm install`: also builds `packages/*`.
-- `npm run check`: typecheck, then validate every app's interactions. JSON on stdout, exit 1 on errors, each with its fix.
+- `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation/engine`, so an app outside this repo has it too.
 - `npm test`: unit tests. `npm run e2e`: the demos end to end, mocked model, no network.
 - `npm run dev`: the shifts demo on http://localhost:5173, with the mocked model unless the app's `.env` has a key.
 - `npm run build`: after changing `packages/*`, so the examples pick it up.
