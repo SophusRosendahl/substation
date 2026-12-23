@@ -24,7 +24,7 @@ cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
    - `denied`: the policy refused it, or the tool is not in this interaction; `reason` says why.
    - `error`: bad input, a failing `check` or an exception in `execute`; `message` states the fix. With `code: "run_ended"` the run is over (finished, cancelled or timed out): stop the agent and do not call `finish`.
 
-   Every call goes in the run's detail (`GET /runs/:runId`). `report_progress` adds a progress line there instead, which the UI shows live. In React, `useRun(runId)` returns the run and its detail, live; the demo's **Steps** view (`examples/contract-review/src/components/RunTimeline.tsx`) renders it, marking each call `read`, `applied`, `proposal`, `denied` or `error`.
+   Every call goes in the run's detail (`GET /runs/:runId`). `report_progress` adds a progress line there instead, which the UI shows live. In React, `useRun(runId)` returns the run and its detail, live; the demo's **Steps** view (`examples/documents/src/components/RunTimeline.tsx`) renders it, marking each call `read`, `applied`, `proposal`, `denied` or `error`.
 4. **End.** The agent (or the harness on its behalf) calls the built-in `finish` with `{ outcome: "done" | "needs_input" | "failed", summary }`. A human can cancel with `POST /runs/:runId/cancel`. A run that ends `done`, `failed` or `cancelled` takes its open approval requests with it (they expire); after `needs_input` they stay open, and the answer continues the work.
 5. **Lease.** A claimed run whose harness goes quiet (no claim, heartbeat, tool call or approval long-poll) for `runTimeoutMs` (a `createEngine` option, default 2 minutes) is ended: `failed`, or `needs_input` if it was waiting for an answer, so the answer still continues the work. `workLoop` and `work_loop` send `POST /runs/:runId/heartbeat` every 30 s while a handler works, so a long model call keeps its run, and a crashed worker frees the run's group within the lease.
 6. **Continuations.** An agent that needs a human asks with an approval request and, unless its harness can wait, finishes `needs_input`. When the human answers, the engine queues a continuation run of the same interaction: `run.continues` links it to the earlier run, and its package has `continuation: { previousRun, approval }` with the answer. An answer that reaches a harness still long-polling for it goes to that run instead, and starts no new run.
@@ -163,7 +163,7 @@ const fail = (message: string, status: number): never => { throw new HttpError(m
 
 `body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list. `api.request(method, path, body)` calls a route in process (starters read items this way).
 
-The app's OS and its server are two short files (as in `examples/contract-review` and `examples/quotes`):
+The app's OS and its server are two short files (as in `examples/documents` and `examples/quotes`):
 
 ```ts
 // agent/os.ts
@@ -274,7 +274,7 @@ Every response carries `x-substation: <contract version>` (`CONTRACT_VERSION` in
 | `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step actions, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
 
 ```ts
-// agent/actions.ts
+// agent/tools.ts
 export const comments = commentThreads(db.comments, { documents: db.documents });
 export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId), fallback: comments.editMode });
 
@@ -282,7 +282,7 @@ export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: 
 await comments.post(engine, input, user);
 ```
 
-`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal (`docs/BRIEF-approvals.md`). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your action: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_offer_lines` and `make_pdf`, in `examples/quotes/agent/actions.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
+`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal (`docs/BRIEF-approvals.md`). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your action: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_offer_lines` and `make_pdf`, in `examples/quotes/agent/tools.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
 
 `fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the action with `defineAction`; there is no other way to extend one.
 

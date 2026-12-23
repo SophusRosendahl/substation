@@ -11,11 +11,6 @@
  *   ends the run to wait (Pi), finish needs_input and the continuation run
  *   follows the answer; with one that waits in the run (the Claude Agent SDK's
  *   AskUserQuestion), follow the answer in the tool result.
- * - tasks: "@agent take this one" on the ticket "Check the Northwind MSA…":
- *   move it to In progress, read both documents, move it to Ready for review back to
- *   the requester, comment with the findings;
- * - "@agent create the follow-ups and assign them" on the same ticket: create
- *   three follow-ups (two for Sam, one for Alex) and say so.
  * - a follow-up in a document thread ("@agent also …"): acknowledge it.
  * - quotes (examples/quotes), for the example email from Nordlys Design: fill
  *   the intake (no delivery address), offer desks at 18% off (so the sales
@@ -68,7 +63,6 @@ const FOLLOW_UP = /^\s*@agent\s+also\b/i;
 const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
 
 const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
-const TASK_SCRIPTED = "\"@agent take this one\" or \"@agent create the follow-ups and assign them\" on the task \"Check the Northwind MSA against our playbook\"";
 const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in the app's .env (or pass apiKey to AgentOS) and restart it";
 
 /** A string field of the context JSON in the system prompt, e.g. thread.request (JSON escapes, quotes included, are decoded). */
@@ -322,51 +316,6 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   const stepId = field(prompt, "stepId");
   if (tools.includes("submit_step") && stepId) return quoteStep(stepId, prompt, request, turn);
 
-  const taskId = field(prompt, "taskId");
-  if (tools.includes("comment_on_task") && taskId) {
-    const requestedBy = field(prompt, "requestedBy") ?? "u_demo";
-    const work = [
-      [call("report_progress", { message: "Picking up the ticket…" }), call("update_task", { taskId, status: "in_progress", assignee: "agent" })],
-      [
-        call("report_progress", { message: "Reading the contract and the playbook…" }),
-        call("read_document", { docId: "contract" }),
-        call("read_document", { docId: "playbook" }),
-      ],
-      [call("report_progress", { message: "Updating the ticket…" }), call("update_task", { taskId, status: "in_review", assignee: requestedBy })],
-      [
-        call("comment_on_task", {
-          taskId,
-          body: "Checked the MSA against the playbook. Two clauses need Legal: §7 caps liability at 2x fees over 24 months (playbook: 12 months' fees, no multiples), and §12 gives indemnities a separate 3x cap \"notwithstanding Section 7\" (playbook: same cap as §7). Everything else matches. I've moved this to Ready for review and assigned it back to you.",
-        }),
-      ],
-      [call("finish", { outcome: "done", summary: "Checked the MSA against the playbook: §7 and §12 need Legal. Ticket moved to Ready for review." })],
-    ];
-    const followUp = (title: string, body: string, assignee: string) => call("create_task", { parentId: taskId, title, body, assignee });
-    const assign = [
-      [call("report_progress", { message: "Reading the contract…" }), call("read_document", { docId: "contract" })],
-      [
-        call("report_progress", { message: "Creating follow-ups…" }),
-        followUp("Approve the §7 liability cap change", "§7 caps liability at 2x fees over 24 months; the playbook allows 12 months' fees. Decide whether to send Northwind the playbook wording.", requestedBy),
-        followUp("Bring §12 indemnities under the general cap", "§12 has a separate 3x indemnity cap \"notwithstanding Section 7\". The playbook says indemnities sit under the §7 cap.", requestedBy),
-        followUp("Check the revenue impact of a 12-month cap", "If Northwind accepts the playbook cap, our exposure drops from 2x fees over 24 months to 12 months' fees. Confirm Finance is fine with that.", "u_alex"),
-      ],
-      [call("report_progress", { message: "Updating the ticket…" }), call("update_task", { taskId, status: "in_review", assignee: requestedBy })],
-      [call("comment_on_task", { taskId, body: "I've created three follow-ups under this ticket: two for you (§7 and §12) and one for Alex (Finance), on the revenue impact of the new cap. I've moved this to Ready for review so you can check the split." })],
-      [call("finish", { outcome: "done", summary: "Created three follow-ups (two for Sam, one for Alex). Ticket moved to Ready for review." })],
-    ];
-    const unknownTask = [
-      [call("comment_on_task", { taskId, body: `I'm the mocked model, so I only know the scripted demo: ${TASK_SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
-      [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
-    ];
-    const taskScript = taskId !== "t_check" || isQuestion(request)
-      ? unknownTask
-      : /assign|follow.?up|split|break|hand out|delegate/i.test(request)
-        ? assign
-        : /take|check|review|look|handle|pick|do (this|it)/i.test(request)
-          ? work
-          : unknownTask;
-    return taskScript[Math.min(turn, taskScript.length - 1)]!;
-  }
 
   // A follow-up comment in a thread: acknowledge it.
   if (threadId && tools.includes("reply_to_thread") && FOLLOW_UP.test(request)) {

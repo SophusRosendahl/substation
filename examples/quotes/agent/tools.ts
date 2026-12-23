@@ -5,8 +5,8 @@
 import { defineAction } from "@substation/core";
 import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation/kits";
 import { z } from "zod";
-import { flows } from "./db.js";
-import { catalogue, people, pricing } from "./seed.js";
+import { flows } from "../server/db.js";
+import { catalogue, people, pricing } from "../server/seed.js";
 
 export interface OfferLine { sku: string; name: string; qty: number; price: number; discount: number; net: number; why?: string }
 export interface Offer { lines: OfferLine[]; list: number; net: number }

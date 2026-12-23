@@ -1,17 +1,17 @@
 /**
  * The app's own API: ordinary app traffic, not mediated by Substation. People's
- * comments and task changes go through the agent modules' doors (`post`,
- * `create`, `update`, `comment`), which store them and record their events;
+ * comments go through the comment kit's door (`comments.post`), which stores
+ * them and records their events;
  * rule changes are recorded here with `meta.target = doc:<docId>`, so a page
  * watching the document sees them live.
  */
 import type { Principal } from "@substation/core";
 import { appApi, HttpError } from "@substation/engine";
-import { commentInput, sectionName, taskChange, taskCommentInput, taskInput } from "@substation/kits";
+import { commentInput, sectionName } from "@substation/kits";
 import { z } from "zod";
-import { comments, tasks } from "../agent/actions.js";
-import { documents, rules, setRule, taskStore, threads } from "../agent/db.js";
-import { people, seed } from "../agent/seed.js";
+import { comments } from "../agent/tools.js";
+import { documents, rules, setRule, threads } from "./db.js";
+import { people, seed } from "./seed.js";
 
 /** v0 has no auth: one demo user. */
 export const user: Principal = { kind: "human", id: "u_demo", name: "Sam (Legal)" };
@@ -54,9 +54,4 @@ export const api = appApi({
     await os.record({ artifact: `rule:${id}`, change: "deleted", actor: user, meta: { target: `doc:${rule.docId}` } });
     return { ok: true };
   },
-  "GET /tasks": () => taskStore.list(),
-  "POST /tasks": async ({ body, os }) => tasks.create(os, await body(taskInput), user),
-  "PATCH /tasks/:id": async ({ params, body, os }) => tasks.update(os, params.id!, await body(taskChange), user),
-  "GET /tasks/:id/activity": ({ params }) => (taskStore.get(params.id!) ? taskStore.activity(params.id!) : fail(`No task ${params.id}. List tasks with GET /api/tasks.`, 404)),
-  "POST /tasks/:id/comments": async ({ params, body, os }) => tasks.comment(os, params.id!, (await body(taskCommentInput)).body, user),
 });

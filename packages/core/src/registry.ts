@@ -93,7 +93,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           severity: "error",
           code: "not_an_action",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/actions.ts) or take it from a kit (@substation/kits).`,
+          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/tools.ts) or take it from a kit (@substation/kits).`,
         });
         continue;
       }

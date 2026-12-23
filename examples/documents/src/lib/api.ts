@@ -1,7 +1,7 @@
 /** The app's own API (server/api.ts). Errors carry the server's message, which states the fix. */
-import type { Activity, EditRule, Person, Task, TaskStatus, TextDoc, ThreadComment } from "@substation/kits";
+import type { EditRule, Person, TextDoc, ThreadComment } from "@substation/kits";
 
-export type { Activity, Person, Task, TaskStatus, ThreadComment as Comment };
+export type { Person, ThreadComment as Comment };
 export type Rule = EditRule & { id: string; note: string; section: string | null };
 
 async function call<T>(method: string, url: string, body?: object): Promise<T> {
@@ -24,8 +24,4 @@ export const api = {
   setRule: (input: { docId: string; blockId?: string; decision: Rule["decision"]; note: string }) => call<Rule>("POST", at("rules"), input),
   deleteRule: (id: string) => call<unknown>("DELETE", at("rules", id)),
   people: () => call<Person[]>("GET", at("people")),
-  tasks: () => call<Task[]>("GET", at("tasks")),
-  updateTask: (id: string, change: { status?: TaskStatus; assignee?: string }) => call<Task>("PATCH", at("tasks", id), change),
-  activity: (taskId: string) => call<Activity[]>("GET", at("tasks", taskId, "activity")),
-  commentOnTask: (taskId: string, body: string) => call<Activity>("POST", at("tasks", taskId, "comments"), { body }),
 };

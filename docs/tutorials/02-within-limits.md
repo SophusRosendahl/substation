@@ -50,6 +50,6 @@ The card on the page is one component ([`src/TicketPage.tsx`](../../examples/tic
 
 - **Tighten it.** Change `"propose"` to `"deny"` and ask the agent to close a ticket again. No card appears. The reason reaches the agent, which says it may not close tickets.
 - **Loosen it.** Return `{ decision: "auto" }` when the ticket is already *in review*. A policy is a function: it can read your data.
-- **Let your users decide.** A policy can read rules that people set in your app ("closing needs approval on billing tickets"). The contract-review demo does this for document edits: `npm run dev:contract`, then the Rules page.
+- **Let your users decide.** A policy can read rules that people set in your app ("closing needs approval on billing tickets"). The documents demo does this for document edits: `npm run dev:documents`, then the Rules page.
 
 Next: [When it needs to ask](03-ask-first.md).

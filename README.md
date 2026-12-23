@@ -27,7 +27,7 @@ Connect the agent harness you already use to ready-made UI and agent modules, an
 
 Under the hood, every agent action goes through tools the engine checks against policy and lands in one event log. Your users' approval rules decide what the agent may do on its own. Four harnesses work today (Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit), with more coming.
 
-![The contract-review demo: someone selects §7 and tags the agent in a comment. The thread shows the agent's steps live, its edits to §7 and §12 appear as tracked changes, and Accept applies both.](docs/assets/demo.gif)
+![The documents demo: someone selects §7 and tags the agent in a comment. The thread shows the agent's steps live, its edits to §7 and §12 appear as tracked changes, and Accept applies both.](docs/assets/demo.gif)
 
 In the demo, someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
@@ -110,7 +110,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 ## More to build
 
 - **A ticket tracker where tagging the agent on a ticket makes it do the work.** `npm run dev:tickets`, the shortest complete app. Three short walkthroughs build on it: [tag the agent](docs/tutorials/01-tag-the-agent.md), [let it act within limits](docs/tutorials/02-within-limits.md), [when it needs to ask](docs/tutorials/03-ask-first.md). [`examples/tickets`](examples/tickets)
-- **A document editor where the agent's edits are tracked changes** (the recording above). `npm run dev:contract`, select text in §7 and comment `@agent align this with our liability cap in the playbook`. The people using the app set which edits need approval, on the Rules page. [`examples/contract-review`](examples/contract-review)
+- **A document editor where the agent's edits are tracked changes** (the recording above). `npm run dev:documents`, select text in §7 and comment `@agent align this with our liability cap in the playbook`. The people using the app set which edits need approval, on the Rules page. [`examples/documents`](examples/documents)
 - **Work in steps that people sign off.** `npm run dev:quotes`: the agent fills in a quote from an email, a person approves each step, and the agent makes the PDF. [`examples/quotes`](examples/quotes)
 - **Story 1 as a notebook**, from an empty folder, cell by cell: [`demos/build-an-agentic-app.ipynb`](demos/build-an-agentic-app.ipynb). It reads on GitHub with its outputs saved; `npm run demo` runs it (needs Deno and uv).
 

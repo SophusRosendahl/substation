@@ -1,6 +1,6 @@
 /**
  * `substation check`: is an app's agent wired correctly? Loads the app's
- * agent/interactions.ts, its tools (agent/tools.ts or agent/actions.ts) and
+ * agent/interactions.ts, its tools (agent/tools.ts) and
  * agent/os.ts, and reports what is wrong, each issue with its fix.
  */
 import { existsSync } from "node:fs";
@@ -25,9 +25,8 @@ export async function checkApp(dir: string): Promise<AppReport> {
   const load = async (file: string): Promise<Record<string, unknown>> => (existsSync(path.join(agent, file)) ? await import(pathToFileURL(path.join(agent, file)).href) : {});
   const interactions = Object.values(await load("interactions.ts")).filter((v): v is InteractionDefinition => (v as InteractionDefinition)?.kind === "interaction");
 
-  // The app's tools: exports of agent/tools.ts (or agent/actions.ts), and those of the kits it exports (e.g. `docs.proposeEdit`).
-  const toolsFile = ["tools.ts", "actions.ts"].find((f) => existsSync(path.join(agent, f)));
-  const tools = Object.entries(toolsFile ? await load(toolsFile) : {}).flatMap(([name, v]) =>
+  // The app's tools: exports of agent/tools.ts, and those of the kits it exports (e.g. `docs.proposeEdit`).
+  const tools = Object.entries(await load("tools.ts")).flatMap(([name, v]) =>
     isAction(v) ? [{ action: v, from: name }] : v && typeof v === "object" ? Object.entries(v).filter(([, a]) => isAction(a)).map(([key, a]) => ({ action: a as ActionDefinition, from: `${name}.${key}` })) : [],
   );
 
@@ -38,7 +37,7 @@ export async function checkApp(dir: string): Promise<AppReport> {
   const used = new Set(interactions.flatMap((i) => i.actions));
   for (const { action, from } of tools) {
     if (!used.has(action)) {
-      issues.push({ severity: "warning", code: "unused_action", action: action.name, message: `Tool "${action.name}" (${from} in agent/${toolsFile}) is not listed by any interaction. Add ${from} to an interaction's actions, or delete it.` });
+      issues.push({ severity: "warning", code: "unused_action", action: action.name, message: `Tool "${action.name}" (${from} in agent/tools.ts) is not listed by any interaction. Add ${from} to an interaction's actions, or delete it.` });
     }
   }
   if (!interactions.length) {

@@ -1,14 +1,14 @@
 /**
- * The app's own data: documents, comments, approval rules, tasks and their
- * activity, each a JSON record in SQLite (node:sqlite), seeded on first boot.
- * The agent modules in actions.ts read and write it through these stores. Set
+ * The app's own data: documents, comments and approval rules, each a JSON
+ * record in SQLite (node:sqlite), seeded on first boot. The agent's modules
+ * in agent/tools.ts read and write it through these stores. Set
  * SUBSTATION_DATA_DIR to change where the files live (replay and CI use a temp copy).
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { newId, type Activity, type CommentStore, type DocumentStore, type EditRule, type Task, type TaskStore, type TextDoc, type ThreadComment } from "@substation/kits";
-import { seed, seedRules, seedTasks } from "./seed.js";
+import { newId, type CommentStore, type DocumentStore, type EditRule, type TextDoc, type ThreadComment } from "@substation/kits";
+import { seed, seedRules } from "./seed.js";
 
 /** An approval rule your users set on the Rules page; one per document or section. */
 export type Rule = EditRule & { id: string; note: string };
@@ -35,14 +35,11 @@ function table<T extends { id: string }>(kind: string) {
 
 const docs = table<TextDoc>("doc");
 const comments = table<ThreadComment>("comment");
-const tasks = table<Task>("task");
-const activity = table<Activity>("activity");
 export const rules = table<Rule>("rule");
 
 if (!docs.all().length) {
   seed.forEach(docs.save);
   seedRules.forEach(rules.save);
-  seedTasks.forEach(tasks.save);
 }
 
 export const documents: DocumentStore = {
@@ -59,7 +56,6 @@ export const threads: CommentStore & { ofDoc(docId: string): ThreadComment[] } =
   add: comments.save,
   ofDoc: (docId) => comments.where((c) => c.docId === docId),
 };
-export const taskStore: TaskStore = { get: tasks.get, list: tasks.all, save: tasks.save, activity: (taskId) => activity.where((a) => a.taskId === taskId), activityItem: activity.get, addActivity: activity.save };
 
 /** Sets the rule for a document or one section of it, replacing the one that scope has. */
 export function setRule(rule: Omit<Rule, "id">): { rule: Rule; replaced: boolean } {

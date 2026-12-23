@@ -18,8 +18,7 @@ export const ticketMention = defineInteraction({
     'A person tagged you on this ticket. Their request is the newest comment in "ticket" that tags @agent.',
     'Take the ticket: move it to in_progress and assign it to "Agent". Do what the comment asks, as far as your tools allow.',
     "Then comment on the ticket with what you did or found, move it to in_review and assign it back to the person who tagged you.",
-    "If the comment leaves open something only they can decide, ask them before you act.",
-    "If you cannot do what they ask, say so in a comment and hand the ticket back the same way. Closing a ticket (done) waits for a person's approval.",
+    "If you cannot do what they ask, say so in a comment and hand the ticket back the same way.",
   ].join("\n"),
   actions: [updateTicket, commentOnTicket],
 });

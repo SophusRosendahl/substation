@@ -7,7 +7,7 @@
  */
 import { AgentOS } from "@substation/engine";
 import { api } from "../server/api.js";
-import { dataDir } from "./db.js";
+import { dataDir } from "../server/db.js";
 import * as interactions from "./interactions.js";
 
 export const os = new AgentOS({ interactions: Object.values(interactions), api, data: dataDir });

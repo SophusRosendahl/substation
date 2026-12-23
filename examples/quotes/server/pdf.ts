@@ -1,8 +1,8 @@
 /** The quote as a one-page PDF (pdf-lib): customer, lines, totals with VAT, terms. */
 import type { Flow } from "@substation/kits";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import type { Offer, PdfVersion } from "../agent/actions.js";
-import { pricing } from "../agent/seed.js";
+import type { Offer, PdfVersion } from "../agent/tools.js";
+import { pricing } from "./seed.js";
 
 const eur = (n: number) => `${pricing.currency} ${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const NAVY = rgb(0.09, 0.16, 0.33);

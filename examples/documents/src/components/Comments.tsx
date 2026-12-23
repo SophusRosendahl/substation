@@ -4,8 +4,6 @@ import { MentionText, MentionTextarea, Questions, type TextQuote, type TextSelec
 import { nameOf } from "@substation/kits";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { api, type Comment } from "@/lib/api";
 
 /** A new comment on the selected quote, or a reply in `threadId`. */
@@ -42,7 +40,7 @@ function CommentForm({ docId, threadId, at, onPosted }: { docId: string; threadI
           Let the agent edit directly (approval rules still apply)
         </label>
       )}
-      <Button size="sm" type="submit" disabled={!ready || add.isPending}>{threadId ? "Reply" : "Comment"}</Button>
+      <button className="btn" type="submit" disabled={!ready || add.isPending}>{threadId ? "Reply" : "Comment"}</button>
       {add.error && <p className="text-xs text-red-700 wrap-anywhere" role="alert">Not posted: {add.error.message}</p>}
     </form>
   );
@@ -53,8 +51,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
   const thread: ArtifactRef = `thread:${first.threadId}`;
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
   return (
-    <Card data-testid="thread" data-substation-artifact={thread} tabIndex={-1}>
-      <CardContent className="flex flex-col gap-3 pt-3">
+    <div className="card flex flex-col gap-3 p-4 pt-3" data-testid="thread" data-substation-artifact={thread} tabIndex={-1}>
         {first.anchorText && <p className="line-clamp-2 border-l-2 border-amber-300 pl-2 text-xs text-muted-foreground">{first.anchorText}</p>}
         {comments.map((c) => (
           <div key={c.id}>
@@ -67,8 +64,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
         ))}
         <Questions target={thread} />
         <CommentForm docId={docId} threadId={first.threadId} />
-      </CardContent>
-    </Card>
+    </div>
   );
 }
 
@@ -77,14 +73,12 @@ export function Comments({ docId, comments, selection, onPosted }: { docId: stri
   for (const c of comments) threads.set(c.threadId, [...(threads.get(c.threadId) ?? []), c]);
   return (
     <>
-      <Card>
-        <CardContent className="flex flex-col gap-2 pt-3">
+      <div className="card flex flex-col gap-2 p-4 pt-3">
           <p className="line-clamp-3 text-xs text-muted-foreground" data-testid="selection-quote">
             {selection.at ? `“${selection.at.quote}”` : (selection.problem ?? "Select text in the document to comment on it.")}
           </p>
           <CommentForm docId={docId} at={selection.at} onPosted={onPosted} />
-        </CardContent>
-      </Card>
+      </div>
       {[...threads.values()].reverse().map((t) => (
         <Thread key={t[0]!.threadId} docId={docId} comments={t} />
       ))}

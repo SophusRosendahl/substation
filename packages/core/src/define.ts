@@ -1,7 +1,7 @@
 /**
  * The three things a developer writes, one helper each (or takes from a kit
  * in @substation/kits, built with the same helpers):
- *   agent/actions.ts       -> defineAction
+ *   agent/tools.ts       -> defineAction
  *   agent/resolvers.ts     -> defineResolver
  *   agent/interactions.ts  -> defineInteraction
  *

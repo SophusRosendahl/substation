@@ -8,9 +8,9 @@ import type { IncomingMessage } from "node:http";
 import type { Principal } from "@substation/core";
 import { appApi, HttpError } from "@substation/engine";
 import { flowInput, stepCommentInput } from "@substation/kits";
-import { quotes, type PdfVersion } from "../agent/actions.js";
-import { flows } from "../agent/db.js";
-import { catalogue, exampleRequest, people, pricing } from "../agent/seed.js";
+import { quotes, type PdfVersion } from "../agent/tools.js";
+import { flows } from "./db.js";
+import { catalogue, exampleRequest, people, pricing } from "./seed.js";
 import { quotePdf } from "./pdf.js";
 
 function userOf(req: IncomingMessage): Principal {

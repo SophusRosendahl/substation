@@ -18,7 +18,7 @@ export const commentMention = defineInteraction({
 });
 ```
 
-The exact options and part names are in each file's header and in [`examples/contract-review/agent/actions.ts`](../../examples/contract-review/agent/actions.ts), which uses three of the kits.
+The exact options and part names are in each file's header and in [`examples/documents/agent/tools.ts`](../../examples/documents/agent/tools.ts), which uses the first two. [`examples/quotes`](../../examples/quotes/agent/tools.ts) uses `workflowSteps`.
 
 ## The kits
 

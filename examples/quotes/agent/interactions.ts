@@ -1,8 +1,8 @@
 /** One interaction per step of a quote. Every export is registered (agent/os.ts). */
 import { defineInteraction, defineResolver } from "@substation/core";
 import { nameOf } from "@substation/kits";
-import { makePdf, quotes, setOfferLines } from "./actions.js";
-import { catalogue, people, pricing } from "./seed.js";
+import { makePdf, quotes, setOfferLines } from "./tools.js";
+import { catalogue, people, pricing } from "../server/seed.js";
 
 /** The rules every step works under: currency, VAT, discounts and who signs them off, the default terms. */
 const terms = defineResolver({

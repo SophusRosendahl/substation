@@ -2,7 +2,7 @@
 
 Measures how well a coding agent can extend a Substation app from what the repo teaches it (`AGENTS.md`, loaded by Claude Code through `CLAUDE.md`). Each task in `tasks/` is a prompt plus a "Done when" checklist for the scorer.
 
-Tasks 01 to 03 extend the contract-review demo; 04 adds a tool to the tickets demo; 05 builds a new app from nothing. The docs an agent reads (`AGENTS.md`, `docs/`, the package READMEs) must not contain a task's answer: their examples use other names on purpose. Scored runs are recorded in [`BASELINE.md`](BASELINE.md), so a change to the docs can be compared with what came before.
+Tasks 01 and 04 extend the tickets demo; 02 and 03 extend the documents demo; 05 builds a new app from nothing. The docs an agent reads (`AGENTS.md`, `docs/`, the package READMEs) must not contain a task's answer: their examples use other names on purpose. Scored runs are recorded in [`BASELINE.md`](BASELINE.md), so a change to the docs can be compared with what came before.
 
 ```bash
 npm run eval                   # every task; needs the `claude` CLI, or set AGENT_CMD

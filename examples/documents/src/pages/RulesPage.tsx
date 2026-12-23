@@ -9,8 +9,6 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { decisionLabel, RuleBadge } from "@/components/RuleBadge";
 import { Sidebar } from "@/components/Sidebar";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { api, type Rule } from "@/lib/api";
 
 const field = "h-9 rounded-md border border-border bg-card px-2 text-sm";
@@ -47,7 +45,7 @@ function NewRule() {
         {Object.entries(decisionLabel).map(([d, label]) => <option key={d} value={d}>{label}</option>)}
       </select>
       <input className={field} aria-label="Note for the agent" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the agent, e.g. Indemnities need a lawyer" />
-      <Button type="submit" size="sm" className="w-fit" disabled={add.isPending}>Save rule</Button>
+      <button type="submit" className="btn w-fit" disabled={add.isPending}>Save rule</button>
       {add.error && <p className="text-xs text-red-700" role="alert">{add.error.message}</p>}
     </form>
   );
@@ -73,8 +71,7 @@ export function RulesPage() {
           </p>
         </div>
         {docs.data?.map((d) => <WatchRules key={d.id} docId={d.id} />)}
-        <Card>
-          <CardContent className="divide-y divide-border pt-2">
+        <div className="card divide-y divide-border p-4 pt-2">
             {problem && <p className="py-3 text-sm text-red-700" role="alert">{problem.message}</p>}
             {rules.data?.length === 0 && <p className="py-3 text-sm text-muted-foreground">No rules: every edit asks for approval.</p>}
             {rules.data?.map((r) => (
@@ -84,13 +81,12 @@ export function RulesPage() {
                   {title(r.docId)} · {r.section ?? "Whole document"}
                   {r.note && <span className="text-muted-foreground"> · {r.note}</span>}
                 </div>
-                <Button size="xs" variant="ghost" onClick={() => remove.mutate(r.id)} aria-label={`Delete the rule for ${r.section ?? "the whole document"}`}>
+                <button className="btn-ghost" onClick={() => remove.mutate(r.id)} aria-label={`Delete the rule for ${r.section ?? "the whole document"}`}>
                   <Trash2 />
-                </Button>
+                </button>
               </div>
             ))}
-          </CardContent>
-        </Card>
+        </div>
         <NewRule />
       </main>
     </div>

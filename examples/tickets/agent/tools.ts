@@ -11,13 +11,13 @@ const ticketId = z.string().describe("ticket.id from the context.");
 
 export const updateTicket = defineAction({
   name: "update_ticket",
-  description: "Move the ticket to another status (todo, in_progress, in_review, done) or assign it. Moving it to done needs a person's approval: send that in a call of its own, and tell them it is waiting.",
+  description: "Move the ticket to another status (todo, in_progress, in_review, done) or assign it.",
   input: ticketChange.extend({ ticketId }),
   target: ({ ticketId }) => `ticket:${ticketId}`,
   label: ({ status, assignee }) => [status && `Moved to ${status.replace("_", " ")}`, assignee && `assigned to ${assignee}`].filter(Boolean).join(", ") || "No change",
-  // The agent works on tickets without asking. Closing one is a person's call: the engine holds that change as a
-  // proposal until someone accepts it on the ticket.
-  policy: ({ status }) => (status === "done" ? { decision: "propose", reason: "Closing a ticket needs a person's approval." } : { decision: "auto" }),
+  // "auto": the agent's change applies at once. "propose" would hold it until a person accepts it, "deny" refuses it,
+  // and a function can decide per call (docs/tutorials/02-within-limits.md).
+  policy: "auto",
   execute: ({ ticketId, ...change }) => changeTicket(ticketId, change),
 });
 

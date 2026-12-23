@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import type { Rule } from "@/lib/api";
 
 export const decisionLabel: Record<Rule["decision"], string> = {
@@ -8,6 +7,5 @@ export const decisionLabel: Record<Rule["decision"], string> = {
 };
 
 export function RuleBadge({ decision }: { decision: Rule["decision"] }) {
-  const variant = decision === "auto" ? "success" : decision === "deny" ? "destructive" : "warning";
-  return <Badge variant={variant}>{decisionLabel[decision]}</Badge>;
+  return <span className={`badge badge-${decision}`}>{decisionLabel[decision]}</span>;
 }

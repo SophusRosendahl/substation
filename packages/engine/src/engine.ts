@@ -659,7 +659,7 @@ export function createEngine(options: EngineOptions): Engine {
   // --- tool calls -----------------------------------------------------------
   /** Evaluates an action's policy. Fails closed: a policy that throws or returns no decision denies. */
   function decide(action: ActionDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
-    const fix = `Fix the policy of ${action.name} in agent/actions.ts, or, for a kit's action, the rules and fallback you gave the kit.`;
+    const fix = `Fix the policy of ${action.name} in agent/tools.ts, or, for a kit's action, the rules and fallback you gave the kit.`;
     if (typeof action.policy !== "function") {
       if (DECISIONS.has(action.policy)) return { decision: action.policy };
       return { decision: "deny", reason: `The policy for ${action.name} is ${JSON.stringify(action.policy)}, not "auto", "propose", "deny" or a function, so the call was denied. ${fix}` };

@@ -15,7 +15,7 @@ if (!runId) {
   console.error("Usage: npm run replay <runId>. Find run ids in the thread's run status or GET /substation/runs?target=comment:<id>.");
   process.exit(2);
 }
-const source = path.resolve(process.env.SUBSTATION_DATA_DIR ?? fileURLToPath(new URL("../examples/contract-review/data", import.meta.url)));
+const source = path.resolve(process.env.SUBSTATION_DATA_DIR ?? fileURLToPath(new URL("../examples/documents/data", import.meta.url)));
 if (!existsSync(path.join(source, "substation.db"))) {
   console.error(`No log at ${source}/substation.db. Run the app first (npm run dev), or set SUBSTATION_DATA_DIR.`);
   process.exit(2);
@@ -25,7 +25,7 @@ cpSync(source, copy, { recursive: true });
 process.env.SUBSTATION_DATA_DIR = copy;
 process.env.SUBSTATION_MOCK_DELAY_MS ??= "0";
 
-const { engine } = (await import("../examples/contract-review/agent/os.js")).os;
+const { engine } = (await import("../examples/documents/agent/os.js")).os;
 const { createHandler } = await import("@substation/engine");
 const { createClient } = await import("@substation/client");
 const { runWithPi } = await import("@substation/client/pi");

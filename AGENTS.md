@@ -27,7 +27,7 @@ There is no other entry point: no Vite plugin to add, no server to write, no fil
 - `packages/kits`: ready-made agent modules (text documents, comment threads, tasks, workflow steps). Use one before writing your own. [README](packages/kits/README.md)
 - `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
 - `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
-- `examples/shifts`: the lead demo (`npm run dev`): a week's shift schedule with a chat, notes that tag the agent, and one policy that applies, proposes or refuses. `examples/tickets` (`npm run dev:tickets`): the shortest app. `examples/contract-review` (`npm run dev:contract`): documents, approval rules, tasks, on the kits. `examples/quotes` (`npm run dev:quotes`): work in steps.
+- `examples/shifts`: the lead demo (`npm run dev`): a week's shift schedule with a chat, notes that tag the agent, and one policy that applies, proposes or refuses. `examples/tickets` (`npm run dev:tickets`): the shortest app. `examples/documents` (`npm run dev:documents`): documents, approval rules, tasks, on the kits. `examples/quotes` (`npm run dev:quotes`): work in steps.
 - `docs/tutorials`: the shifts story, and four short ones on the ticket tracker. `docs/guide.md`: runs, harness adapters, authentication, approvals. `demos/`: story 1 as a Deno notebook.
 - `e2e/`: drives each demo over HTTP with the mocked model. `evals/agent-dx`: tasks for measuring coding agents; not a spec for your work.
 

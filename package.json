@@ -12,11 +12,11 @@
   "scripts": {
     "postinstall": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
     "build": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
-    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/shifts examples/tickets examples/contract-review examples/quotes && tsc -p tsconfig.test.json && tsc -p e2e && substation check examples/*",
+    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/shifts examples/tickets examples/documents examples/quotes && tsc -p tsconfig.test.json && tsc -p e2e && substation check examples/*",
     "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
     "dev": "npm run dev -w shifts",
     "dev:tickets": "npm run dev -w tickets",
-    "dev:contract": "npm run dev -w contract-review",
+    "dev:documents": "npm run dev -w documents",
     "dev:quotes": "npm run dev -w quotes",
     "demo": "uvx --from jupyterlab jupyter lab demos/build-an-agentic-app.ipynb",
     "replay": "node --import tsx --no-warnings e2e/replay.ts",

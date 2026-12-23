@@ -1,41 +1,11 @@
 /** Seed data: a contract whose §7 and §12 disagree on the liability cap, and the playbook that settles it. */
-import type { Person, Task, TextDoc } from "@substation/kits";
+import type { Person, TextDoc } from "@substation/kits";
 import type { Rule } from "./db.js";
 
 /** The demo's people. v0 has no auth: you are Sam. */
 export const people: Person[] = [
   { id: "u_demo", name: "Sam (Legal)" },
   { id: "u_alex", name: "Alex (Finance)" },
-];
-
-/** The deal's tickets. Tag @agent on "Check the Northwind MSA…" to hand it over. */
-export const seedTasks: Task[] = [
-  {
-    id: "t_check",
-    title: "Check the Northwind MSA against our playbook",
-    body: "Northwind wants to sign this week. Before it goes to signature, check the liability and indemnity terms against the playbook and flag anything Legal must look at.",
-    status: "todo",
-    assignee: "u_demo",
-    docId: "contract",
-    createdBy: "u_alex",
-  },
-  {
-    id: "t_signer",
-    title: "Confirm who signs for Northwind",
-    body: "Northwind's procurement contact says their COO signs. Get it in writing.",
-    status: "in_progress",
-    assignee: "u_alex",
-    createdBy: "u_alex",
-  },
-  {
-    id: "t_dpa",
-    title: "Attach the Data Processing Addendum",
-    body: "§6 refers to the DPA; it must be attached before signature.",
-    status: "done",
-    assignee: "u_demo",
-    docId: "contract",
-    createdBy: "u_demo",
-  },
 ];
 
 /** Default approval rules: the playbook is owned by Legal Ops; the agent may never edit it. */

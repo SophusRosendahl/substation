@@ -19,6 +19,16 @@
 
 body { @apply bg-background text-foreground antialiased; }
 
+/* The app's own few parts. */
+.btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50; }
+.btn-ghost { @apply inline-flex h-7 items-center rounded-md px-2 text-xs hover:bg-muted; }
+.btn-ghost svg { @apply size-4 shrink-0; }
+.card { @apply rounded-lg border border-border bg-card shadow-sm; }
+.badge { @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium; }
+.badge-auto { @apply bg-emerald-100 text-emerald-800; }
+.badge-propose { @apply bg-amber-100 text-amber-800; }
+.badge-deny { @apply bg-red-100 text-red-800; }
+
 /* @substation/react components (agent status, questions, suggestions, steps) in this app's theme. */
 [data-substation] {
   --substation-border: var(--color-border);
