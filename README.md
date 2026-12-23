@@ -128,7 +128,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 
 | | |
 | --- | --- |
-| Building with a coding agent | [`AGENTS.md`](AGENTS.md) (Claude Code loads it through `CLAUDE.md`) and [`llms.txt`](llms.txt) |
+| Building with a coding agent | [`AGENTS.md`](AGENTS.md) (Claude Code loads it through `CLAUDE.md`) |
 | Runs, harness adapters, authentication, approvals | [`docs/guide.md`](docs/guide.md) |
 | Commands and environment variables | [`docs/commands.md`](docs/commands.md) |
 | The packages | [`core`](packages/core/README.md) (define helpers), [`engine`](packages/engine/README.md) (`AgentOS`), [`react`](packages/react/README.md) (`useAgentic`, components), [`kits`](packages/kits/README.md) (ready-made modules), [`client`](packages/client/README.md) and [`client-py`](packages/client-py/README.md) (harnesses) |
