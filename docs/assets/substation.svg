@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="t d" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">Substation: your Agent OS in a box</title>
+<desc id="d">The model is the power plant. The harness is the line that brings its power in. Substation steps it down into work on your app's own objects, checks every tool call against your policy, and distributes it to the outlets in your app: a chat, a comment box, a shift.</desc>
+<rect width="1200" height="420" rx="20" fill="#0f172a"/>
+<text x="48" y="86" font-size="46" font-weight="700" fill="#f8fafc">Substation</text>
+<text x="48" y="128" font-size="24" fill="#fbbf24">Your Agent OS in a Box</text>
+<text x="48" y="166" font-size="17" fill="#94a3b8">Plug any model and any agent harness into your app, safely.</text>
+<rect x="48" y="210" width="240" height="150" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+<text x="68" y="244" font-size="13" font-weight="700" letter-spacing="1.5" fill="#94a3b8">POWER PLANT</text>
+<text x="68" y="280" font-size="21" font-weight="700" fill="#f8fafc">The model</text>
+<text x="68" y="310" font-size="14" fill="#cbd5e1">Claude, GPT, Gemini, Qwen</text>
+<path d="M294 285.0 h32 m-8 -6 l8 6 l-8 6" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="336" y="210" width="240" height="150" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+<text x="356" y="244" font-size="13" font-weight="700" letter-spacing="1.5" fill="#94a3b8">LINE</text>
+<text x="356" y="280" font-size="21" font-weight="700" fill="#f8fafc">The harness</text>
+<text x="356" y="310" font-size="14" fill="#cbd5e1">Pi · Claude Agent SDK</text>
+<text x="356" y="332" font-size="14" fill="#cbd5e1">Hermes · NeMo Agent Toolkit</text>
+<path d="M582 285.0 h32 m-8 -6 l8 6 l-8 6" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="624" y="210" width="240" height="150" rx="14" fill="#fbbf24" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="644" y="244" font-size="13" font-weight="700" letter-spacing="1.5" fill="#0f172a">SUBSTATION</text>
+<text x="644" y="278" font-size="17" font-weight="700" fill="#0f172a">Steps down, protects,</text>
+<text x="644" y="302" font-size="17" font-weight="700" fill="#0f172a">distributes</text>
+<text x="644" y="334" font-size="14" fill="#0f172a">a policy on every call · one log</text>
+<path d="M870 285.0 h32 m-8 -6 l8 6 l-8 6" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="912" y="210" width="240" height="150" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+<text x="932" y="244" font-size="13" font-weight="700" letter-spacing="1.5" fill="#94a3b8">OUTLETS</text>
+<text x="932" y="280" font-size="21" font-weight="700" fill="#f8fafc">Your app</text>
+<text x="932" y="310" font-size="14" fill="#cbd5e1">a chat · a comment · a shift</text>
+</svg>
