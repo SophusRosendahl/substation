@@ -44,7 +44,7 @@ agentos is not an agent loop. A harness runs the agent; agentos is the plumbing 
 
 ## Try it in a minute
 
-Needs Node 22.13 or newer (the engine uses `node:sqlite`). No API key and no cloud service: a mocked model plays the scripted requests, and everything runs on your machine.
+Needs Node 22.13 or newer (the engine uses `node:sqlite`). No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine. A key that is only exported in your shell is not used.
 
 ```bash
 git clone https://github.com/SophusRosendahl/Dialogue.git agentos && cd agentos
@@ -52,7 +52,13 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, select text in §7, and try these:
+Open http://localhost:5173: a small ticket tracker ([`examples/tickets`](examples/tickets), about 300 lines). Open a ticket and comment **`@agent take this one`**. The agent moves the ticket to *in progress* and assigns it to itself, comments with what it did, then moves it to *in review* and assigns it back to you. Its progress shows on the ticket while it works. It never closes a ticket: the engine refuses `done`, so only a person moves it there.
+
+That is the whole idea: tag the agent on a piece of work and it does the work, through tools the engine checks, with every change in one log.
+
+### Documents, approval rules and tasks: contract review
+
+`npm run dev:contract` starts the larger demo. Open http://localhost:5173, select text in §7, and try these:
 
 | Comment | What happens |
 | --- | --- |
@@ -77,7 +83,7 @@ Then open **Tasks** and use the ticket *Check the Northwind MSA against our play
 3. The agent picks products and offers the desks at 18% off. Over 15%, so the offer needs Lena (sales manager) too: switch to her under **You are**. Or comment `@agent make the desk discount 15%`, and only you sign off.
 4. The agent makes the quote PDF (pdf-lib) and drafts the email to the customer. Approve, and the quote is done.
 
-To use a real model, copy the demo's `.env.example` (in `examples/contract-review` or `examples/quotes`) to `.env` there and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
+To use a real model, copy the demo's `.env.example` (in `examples/tickets`, `examples/contract-review` or `examples/quotes`) to `.env` there and add one API key (Anthropic, OpenAI, Gemini or Alibaba Cloud for Qwen). Without a key, the mocked model knows only these scripted requests, and it says so for anything else. `AGENTOS_HARNESS=claude-agent` runs the same demos on the Claude Agent SDK instead of Pi, `AGENTOS_HARNESS=hermes` on Hermes Agent and `AGENTOS_HARNESS=nat` on the NVIDIA NeMo Agent Toolkit, both in Python (they need [uv](https://docs.astral.sh/uv/)).
 
 ## Build your first agentic app: the notebook
 
@@ -173,27 +179,29 @@ The engine, not the harness, writes everything the model reads: the system promp
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the demo app with the engine and the ready worker (`@agentos/client/worker`: the harness in `AGENTOS_HARNESS`, a real model when `examples/contract-review/.env` has a key, else the mocked one), in one process tree |
+| `npm run dev` | Runs the tickets demo (`examples/tickets`) with the engine and the ready worker (`@agentos/client/worker`: the harness in `AGENTOS_HARNESS`, a real model when `examples/tickets/.env` has a key, else the mocked one), in one process tree |
+| `npm run dev:contract` | The same for the contract-review demo (`examples/contract-review`) |
 | `npm run dev:quotes` | The same for the quotes demo (`examples/quotes`) |
 | `npm run notebook` | The notebook in JupyterLab (needs Deno with `deno jupyter --install`, and uv) |
 | Tag @agent on a new kind of change in dev | The dev server writes a starter agent setup into `agent/` (what the agent reads, the interaction, `agent/tools.ts` for its tools) and the agent answers |
 | `npm run check` | Typechecks, then validates the registry: JSON on stdout and a one-line summary. Exits 1 on errors, for example an interaction the engine doesn't register |
 | `npm test` | Runs the core, engine, client, kits and React tests. The Python tests: `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` (or `--extra nat`) |
-| `npm run e2e` | Starts the app with the mocked model and runs the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
+| `npm run e2e` | Starts each demo with the mocked model: the tickets demo (@agent on a ticket takes it and hands it back), then contract review with the approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios over HTTP, then the quotes demo's intake, offer and PDF steps. With `AGENTOS_HARNESS=claude-agent`, `hermes` or `nat`, the same scenarios on that harness |
 | `npm run replay <runId>` | Re-runs a run's interaction against the mocked model, on a copy of the current data |
 | `npm run eval` | Runs the agent-DX eval (see `evals/agent-dx`) |
-| `npm run build -w contract-review && npm start -w contract-review` | Runs the demo in production (`NODE_ENV=production`): the build, the API, the engine and the worker on one server. `AGENTOS_WORKER=off` starts no worker, for one run elsewhere with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker` |
+| `npm run build -w contract-review && npm start -w contract-review` | Runs the demo in production (`NODE_ENV=production`): the build, the API, the engine and the worker on one server, on localhost only. Before `HOST` lets anyone else reach it, give `new AgentOS({ identify })` who is calling: without it the engine trusts every request. `AGENTOS_WORKER=off` starts no worker, for one run elsewhere with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker` |
 
 | Variable | Effect |
 | --- | --- |
 | `AGENTOS_HARNESS` | `pi` (default), `claude-agent` (the Claude Agent SDK; models that speak the Anthropic Messages API: `anthropic/<id>`, `alibaba/<id>` or `mock`) `hermes` (Hermes Agent) or `nat` (the NVIDIA NeMo Agent Toolkit); the last two are Python, need uv, and take OpenAI-compatible models: `alibaba/<id>`, `openai/<id>` or `mock` |
-| `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in the app's `.env`, else the mock |
+| `AGENTOS_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6` or `alibaba/qwen3-max`. The default is the first API key set in the app's `.env`, else the mock. A key that is only in your shell is used only when `AGENTOS_MODEL` names its provider |
 | `DASHSCOPE_API_KEY` | Alibaba Cloud Model Studio key (Qwen). `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick the region; the default is Singapore |
 | `AGENTOS_URL` | Where a worker finds the engine, including the mount path, e.g. `http://localhost:3000/agentos`. The Vite plugin sets it |
 | `AGENTOS_WORKER` | `off`: `os.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere |
 | `AGENTOS_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |
-| `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files. The default is `data/` in the working directory, which is `examples/contract-review/data` with the npm scripts |
+| `AGENTOS_DATA_DIR` | Where the demo keeps its SQLite files. The default is `data/` in the working directory, which is the demo's own folder with the npm scripts (`examples/tickets/data`) |
 | `PORT` | Port for `npm run dev` and `npm start` (default 5173) and `npm run e2e` (default: a free one) |
+| `HOST` | The address `os.serve()` listens on (default `localhost`: only this machine). agentos warns when it is another address and the OS has no `identify` |
 
 </details>
 

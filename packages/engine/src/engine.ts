@@ -126,6 +126,14 @@ export interface Engine {
    * agent/engine.ts is reloaded.
    */
   close(): void;
+  /**
+   * Hands over to a newer engine on the same log: ends live streams and long
+   * polls at once (browsers and workers reconnect to the new engine), lets
+   * the calls in progress finish, then closes. AgentOS uses it when `add()`
+   * or `tools()` replaces the engine, so a tool call that is running is not
+   * cut off and run again on its retry.
+   */
+  retire(): Promise<void>;
 }
 
 const ENDED = new Set<RunStatus>(["done", "failed", "cancelled"]);
@@ -223,6 +231,19 @@ export function createEngine(options: EngineOptions): Engine {
   const byName = new Map(interactions.map((i) => [i.name, i]));
   storageUsers.set(storage, (storageUsers.get(storage) ?? 0) + 1);
   let closed = false;
+  // Retiring: no more waiting (long polls, streams, sweeps), but calls in progress finish before close().
+  let retiring = false;
+  let active = 0;
+  let idle: (() => void) | undefined;
+  /** Counts a call in progress, so retire() can wait for it. */
+  const tracked = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    active++;
+    try {
+      return await fn(...args);
+    } finally {
+      if (!--active) idle?.();
+    }
+  };
 
   function assertOpen() {
     if (closed) throw new EngineError(503, "This engine was closed (the dev server reloaded agent/engine.ts). Retry the request.");
@@ -598,7 +619,7 @@ export function createEngine(options: EngineOptions): Engine {
       }
     }
     const deadline = Date.now() + claimWaitMs;
-    while (!signal?.aborted && !closed) {
+    while (!signal?.aborted && !closed && !retiring) {
       const seen = wakes;
       const run = await storage.claimRun(body.harness, body.interactions, { midRun: body.midRun === true });
       if (run) {
@@ -1129,7 +1150,7 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   const sweeper = setInterval(() => {
-    if (closed) return;
+    if (closed || retiring) return;
     void expireDue().then(expireStaleRuns).then(releaseStuckProposals).catch((err) => log(`Sweep failed: ${(err as Error).message}`));
   }, 1000);
   sweeper.unref?.();
@@ -1172,7 +1193,7 @@ export function createEngine(options: EngineOptions): Engine {
         signal?.addEventListener("abort", done);
       });
       // Closed meanwhile (dev reload): return what we had; the harness polls again.
-      if (closed) return current;
+      if (closed || retiring) return current;
       current = await requireApproval(approvalId);
     }
     // Delivered to the harness that is waiting: the asking run consumes it.
@@ -1227,9 +1248,8 @@ export function createEngine(options: EngineOptions): Engine {
     return answered;
   }
 
-  function close() {
-    if (closed) return;
-    closed = true;
+  /** Ends everything that waits: the sweeper, long polls and live streams. */
+  function stopWaiting() {
     clearInterval(sweeper);
     wakeClaimers();
     for (const set of approvalWaiters.values()) for (const w of [...set]) w();
@@ -1241,6 +1261,28 @@ export function createEngine(options: EngineOptions): Engine {
         // ignore
       }
     }
+  }
+
+  let retired: Promise<void> | undefined;
+  function retire(): Promise<void> {
+    return (retired ??= (async () => {
+      if (closed) return;
+      retiring = true;
+      stopWaiting();
+      if (active) {
+        // A call that hangs (an execute that never returns) does not keep the old engine open for ever.
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([new Promise<void>((resolve) => (idle = resolve)), new Promise<void>((resolve) => (timer = setTimeout(resolve, runTimeoutMs)).unref?.())]);
+        clearTimeout(timer);
+      }
+      close();
+    })());
+  }
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    stopWaiting();
     const users = (storageUsers.get(storage) ?? 1) - 1;
     if (users > 0) storageUsers.set(storage, users);
     else {
@@ -1252,27 +1294,27 @@ export function createEngine(options: EngineOptions): Engine {
   return {
     storage,
     interactions,
-    replay,
-    requestApproval,
-    approval,
+    replay: tracked(replay),
+    requestApproval: tracked(requestApproval),
+    approval: tracked(approval),
     approvals: async (target) => {
       assertOpen();
       assertArtifact(target, "target");
       await expireDue();
       return storage.approvalsFor(target);
     },
-    answer,
-    record,
-    claim,
-    callTool,
-    heartbeat,
+    answer: tracked(answer),
+    record: tracked(record),
+    claim: tracked(claim),
+    callTool: tracked(callTool),
+    heartbeat: tracked(heartbeat),
     proposals: async (target) => {
       assertOpen();
       assertArtifact(target, "target");
       return storage.proposalsFor(target);
     },
-    approve,
-    reject,
+    approve: tracked(approve),
+    reject: tracked(reject),
     runs: async (target) => {
       assertOpen();
       assertArtifact(target, "target");
@@ -1283,7 +1325,7 @@ export function createEngine(options: EngineOptions): Engine {
       const run = await requireRun(runId);
       return { run: await view(run), detail: await storage.detail(runId) };
     },
-    cancel,
+    cancel: tracked(cancel),
     subscribe(targets, fn, onClose) {
       assertOpen();
       targets.forEach((t) => assertArtifact(t, "target"));
@@ -1295,7 +1337,8 @@ export function createEngine(options: EngineOptions): Engine {
       unmatchedListeners.add(listener);
       return () => unmatchedListeners.delete(listener);
     },
-    retrigger,
+    retrigger: tracked(retrigger),
     close,
+    retire,
   };
 }

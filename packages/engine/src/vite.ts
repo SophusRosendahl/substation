@@ -34,7 +34,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import type { LogEvent } from "@agentos/core";
 import type { AppApi } from "./app.js";
 import type { Engine } from "./engine.js";
-import { createHandler, type NodeHandler } from "./http.js";
+import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 import { scaffoldAgent, scaffoldEngine } from "./scaffold.js";
 
 export interface AgentosViteOptions {
@@ -50,6 +50,8 @@ export interface AgentosViteOptions {
    * package's worker such as `@agentos/client/worker`. Omit, or set AGENTOS_WORKER=off, to start no worker.
    */
   worker?: string;
+  /** Who is calling the engine (see `createHandler`). */
+  identify?: HandlerOptions["identify"];
   /** Mount path. Default `/agentos`. */
   basePath?: string;
   /** Write a starter agent setup for a change no interaction handles, the first time a person tags @agent on it. Default true. */
@@ -90,7 +92,11 @@ export function agentos(options: AgentosViteOptions): Plugin {
     for (const [trigger, seq] of waiting) {
       if (!engine.interactions.some((i) => i.trigger.on === trigger)) continue;
       waiting.delete(trigger);
-      await engine.retrigger(seq).catch((err: Error) => devServer?.config.logger.warn(`[agentos] Could not start the agent on ${trigger}: ${err.message}`));
+      await engine.retrigger(seq).catch((err: Error) => {
+        // Still waiting: the next engine load tries again.
+        waiting.set(trigger, seq);
+        devServer?.config.logger.warn(`[agentos] Could not start the agent on ${trigger} yet: ${err.message}`);
+      });
     }
   }
 
@@ -110,8 +116,9 @@ export function agentos(options: AgentosViteOptions): Plugin {
   async function use(server: ViteDevServer, engine: Engine): Promise<NodeHandler> {
     if (current?.engine !== engine) {
       const previous = current?.engine;
-      current = { engine, handler: createHandler(engine, { basePath }) };
-      previous?.close();
+      current = { engine, handler: createHandler(engine, { basePath, ...(options.identify ? { identify: options.identify } : {}) }) };
+      // Calls in progress on the previous engine (another load starting a waiting change, a tool call) finish before it closes.
+      void previous?.retire();
       if (!engineOf && options.scaffold !== false && process.env.AGENTOS_SCAFFOLD !== "off") {
         engine.onUnmatched((event) => void scaffold(server, event).catch((err: Error) => server.config.logger.error(`[agentos] Could not write a starter agent setup: ${err.message}`)));
         await startWaiting(engine);
@@ -194,7 +201,7 @@ export function agentos(options: AgentosViteOptions): Plugin {
         });
       }
       server.middlewares.use((req, res, next) => {
-        if (!req.url?.startsWith(basePath)) return next();
+        if (req.url !== basePath && !req.url?.startsWith(`${basePath}/`) && !req.url?.startsWith(`${basePath}?`)) return next();
         load(server)
           .then((handle) => handle(req, res, next))
           .catch((err: Error) => {

@@ -111,5 +111,78 @@ test("AgentOS: harness and model default to AGENTOS_HARNESS and AGENTOS_MODEL", 
   delete process.env.AGENTOS_MODEL;
   const plain = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
   assert.equal(plain.harness, "pi");
-  assert.equal(plain.model, undefined, "the worker picks: the first provider key it finds, else the mock");
+  assert.equal(plain.model, undefined, "the worker picks: the first provider key in the app's .env, else the mock");
+});
+
+test("AgentOS: tools() while a tool call runs lets it finish, and the worker's retry does not run it again", async (t) => {
+  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
+  let executed = 0;
+  const slow = defineAction({
+    name: "slow_tool",
+    description: "Takes a while.",
+    input: z.object({}),
+    target: () => "ticket:t_1",
+    policy: "auto",
+    execute: async () => {
+      executed++;
+      await sleep(150);
+      return { ok: true };
+    },
+  });
+  const agentos = new AgentOS({ data, api, tools: [slow] });
+  t.after(async () => (await agentos.stop(), rmSync(data, { recursive: true, force: true })));
+  await agentos.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
+  // Until the starter is set up and its run queued (the wait then times out: nothing works on it yet).
+  await agentos.waitForAgent("ticket:t_1", 50).catch(() => undefined);
+  const pkg = await agentos.engine.claim({ harness: "test" });
+  assert.ok(pkg);
+
+  const call = agentos.engine.callTool(pkg.run.id, "slow_tool", { input: {}, idempotencyKey: "k" });
+  await sleep(30);
+  const other = defineAction({ name: "other_tool", description: "Another.", input: z.object({}), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
+  agentos.tools(other);
+  assert.equal((await call).status, "executed");
+  // The same call again, as a worker retries it, now on the new engine.
+  assert.equal((await agentos.engine.callTool(pkg.run.id, "slow_tool", { input: {}, idempotencyKey: "k" })).status, "executed");
+  assert.equal(executed, 1);
+});
+
+test("AgentOS: waitForAgent sees the run of a starter that is still being set up", async (t) => {
+  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
+  const agentos = new AgentOS({ data, api });
+  t.after(async () => (await agentos.stop(), rmSync(data, { recursive: true, force: true })));
+  await agentos.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
+  // Until the starter is set up and its run queued (the wait then times out: nothing works on it yet).
+  await agentos.waitForAgent("ticket:t_1", 50).catch(() => undefined);
+  const first = await agentos.engine.claim({ harness: "test" });
+  assert.ok(first);
+  await agentos.engine.callTool(first.run.id, "finish", { input: { outcome: "done", summary: "first" }, idempotencyKey: "f" });
+  assert.equal((await agentos.waitForAgent("ticket:t_1")).summary, "first");
+
+  // A new kind of change: its starter is set up after record() returns.
+  await agentos.record({ artifact: "ticket:t_1", change: "reopened", actor: sam, meta: { mentionsAgent: true } });
+  await assert.rejects(agentos.waitForAgent("ticket:t_1", 200), /still working on ticket:t_1/, "it waits for the new run instead of returning the finished one");
+});
+
+test("AgentOS: no starters in production, or for a change that is not a plain word", async (t) => {
+  const saved = process.env.NODE_ENV;
+  t.after(() => (saved === undefined ? delete process.env.NODE_ENV : (process.env.NODE_ENV = saved)));
+  const mention = (change: string) => ({ artifact: "ticket:t_1" as const, change, actor: sam, meta: { mentionsAgent: true } });
+
+  process.env.NODE_ENV = "production";
+  const live = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  t.after(() => live.stop());
+  await live.record(mention("commented"));
+  await sleep(50);
+  assert.deepEqual(live.interactions, []);
+
+  delete process.env.NODE_ENV;
+  const dev = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  t.after(() => dev.stop());
+  await dev.record(mention('x"+process.exit(1)+"'));
+  await dev.record(mention("commented"));
+  await until(() => dev.interactions.length);
+  assert.deepEqual(dev.interactions.map((i) => i.name), ["ticket.commented"]);
 });

@@ -10,6 +10,8 @@
  *    no proposal, and the reply says so;
  * 4. a ticket: @agent on a task moves it to Ready for review, back to the requester,
  *    with a comment; then @agent creates follow-ups assigned to people.
+ * With E2E_APP=tickets it runs the tickets demo (examples/tickets): @agent on a
+ * ticket takes it, comments and hands it back; a plain comment starts nothing.
  * With E2E_APP=quotes it runs the quotes demo instead (examples/quotes): intake
  * with a missing field, an @agent comment that fills it, an offer whose
  * discount needs a second sign-off, a comment that lowers it, and the PDF.
@@ -337,8 +339,30 @@ async function quoteScenarios() {
   console.log("E2E: quote PDF passed (make_pdf -> PDF v1 -> approved: quote done)");
 }
 
+/** The tickets demo: a comment that tags @agent makes the agent take the ticket, comment and hand it back. */
+async function ticketScenarios() {
+  type Ticket = { id: string; status: string; assignee: string; comments: { id: string; author: string; body: string }[] };
+  await until("the dev server", () => json("/api/tickets"));
+  // What the page does: save the comment through the app's API, then record it in the event log (useAgentic).
+  const comment = (await post("/api/tickets/t_1/comments", { body: "@agent take this one" })) as { id: string };
+  await post("/agentos/events", { artifact: "ticket:t_1", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: comment.id, meta: { mentionsAgent: true } });
+  const ticket = await until("the ticket handed back in review", async () => {
+    const t = (await json("/api/tickets/t_1")) as Ticket;
+    return t.status === "in_review" ? t : undefined;
+  });
+  if (ticket.assignee !== "Sam" || !ticket.comments.some((c) => c.author === "Agent")) fail(`expected the ticket back with Sam and a comment by the agent, got: ${JSON.stringify(ticket)}`);
+  const run = await until("the run done", async () => ((await json("/agentos/runs?target=ticket:t_1")) as Run[]).find((r) => r.status === "done"));
+  const calls = (await detailOf(run.id)).filter((d) => d.kind === "tool_call").map((d) => `${d.tool}:${d.result?.status}`);
+  if (calls.filter((c) => c === "update_ticket:executed").length !== 2) fail(`expected the agent to take the ticket and hand it back, got: ${calls.join(", ")}`);
+  // A comment that does not tag the agent starts nothing.
+  const plain = (await post("/api/tickets/t_2/comments", { body: "Any news?" })) as { id: string };
+  await post("/agentos/events", { artifact: "ticket:t_2", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: plain.id });
+  if (((await json("/agentos/runs?target=ticket:t_2")) as Run[]).length) fail("a comment without @agent must not start a run");
+  console.log("E2E: tickets passed (@agent on a ticket -> in progress -> comment -> in review, back to Sam)");
+}
+
 try {
-  await (app === "quotes" ? quoteScenarios() : scenarios());
+  await (app === "quotes" ? quoteScenarios() : app === "tickets" ? ticketScenarios() : scenarios());
 } catch (err) {
   fail((err as Error).stack ?? String(err));
 }

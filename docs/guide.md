@@ -134,7 +134,7 @@ os.tools(updateTicket, commentOnTicket);   // tools every starter offers
 os.add(ticketMention);                     // your own interactions
 ```
 
-- **Starters.** The first time a person tags @agent on a change nothing handles (`ticket.commented`), AgentOS sets up a starter in memory: a resolver that reads the item through your API's `GET /tickets/:id`, the starter instructions, and every tool given to `tools()`. It then starts the agent on that change. An interaction you `add()` on the same change replaces it. (The Vite plugin alone writes the same starter as files: see "The starter agent setup".)
+- **Starters.** The first time a person tags @agent on a change nothing handles (`ticket.commented`), AgentOS sets up a starter in memory: a resolver that reads the item through your API's `GET /tickets/:id`, the starter instructions, and every tool given to `tools()`. It then starts the agent on that change. An interaction you `add()` on the same change replaces it. Starters are for development: with `NODE_ENV=production` only the interactions you gave run, unless you pass `starters: true`. (The Vite plugin alone writes the same starter as files: see "The starter agent setup".)
 - **Live changes.** `add()` and `tools()` build a new engine on the same log at once. The browser and the worker reconnect to it, so a notebook cell or a reload of your server changes what the agent does without losing anything.
 - **Reading runs.** `os.record(event)` records a person's change from server code. `os.runs("ticket:t_1")` lists the agent's runs, and `os.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await os.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `os`, a run and `os.view()` show themselves.
 - **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
@@ -250,7 +250,7 @@ await engine.record({
 
 and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. AgentOS (above) does all of this for you; this is for an app that keeps its own server.
 
-Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost. Anywhere else, pass `identify`, which says who is calling:
+Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` and `serveApp()` listen unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new AgentOS({ identify })`, `serveApp` or `createHandler`), which says who is calling:
 
 ```ts
 createHandler(engine, {

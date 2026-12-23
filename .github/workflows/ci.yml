@@ -18,7 +18,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      # The demo's production web build (vite build).
+      # The demos' production web builds (vite build).
+      - run: npm run build -w tickets
       - run: npm run build -w contract-review
       # Dev server with the mocked model: every e2e scenario over HTTP, on Pi.
       - run: npm run e2e

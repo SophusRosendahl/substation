@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -86,7 +86,7 @@ test("serveApp: the engine, the app's API and the web build on one server", asyn
   writeFileSync(path.join(dist, "assets", "app.js"), "console.log(1)");
   const engine = createEngine({ interactions: [], storage: sqliteStorage(":memory:") });
   const log = t.mock.method(console, "log", () => {});
-  const base = await listening(t, serveApp({ engine, api, dist, port: 0 }), () => {
+  const base = await listening(t, serveApp({ engine, api, dist, port: 0, host: "127.0.0.1" }), () => {
     engine.close();
     rmSync(dist, { recursive: true, force: true });
   });
@@ -107,6 +107,12 @@ test("serveApp: the engine, the app's API and the web build on one server", asyn
     assert.equal(page.headers.get("cache-control"), "no-cache");
   }
   assert.equal((await fetch(`${base}/docs`, { method: "POST" })).status, 405);
+
+  // A request line that is not a URL ("//") gets the page, and the server keeps running.
+  const { port, hostname } = new URL(base);
+  const status = await new Promise<number>((resolve, reject) => request({ host: hostname, port, path: "//" }, (res) => (res.resume(), resolve(res.statusCode ?? 0))).on("error", reject).end());
+  assert.equal(status, 200);
+  assert.equal((await fetch(`${base}/api/notes/n1`)).status, 200);
 });
 
 test("serveApp: says to build first when there is no web build", () => {

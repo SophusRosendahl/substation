@@ -18,7 +18,7 @@ import path from "node:path";
 import type { z } from "zod";
 import { formatZodError, type EventInput, type LogEvent } from "@agentos/core";
 import type { Engine } from "./engine.js";
-import { createHandler, readJson } from "./http.js";
+import { createHandler, readJson, type HandlerOptions } from "./http.js";
 
 /** Where an API records people's changes: the AgentOS serving it (or an engine). */
 export interface EventLog {
@@ -96,7 +96,14 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
     void res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(body ?? null));
 
   const api = async (req: IncomingMessage, res: ServerResponse, next?: () => void) => {
-    const url = new URL(req.url ?? "/", "http://local");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://local");
+    } catch {
+      // Not a URL this API could have a route for (e.g. "//").
+      if (next) return next();
+      return send(res, 400, { error: `${req.url} is not a valid path. Routes: ${listed}.` });
+    }
     if (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) {
       return next ? next() : send(res, 404, { error: `Not found. The app's API is under ${prefix}: ${listed}.` });
     }
@@ -172,6 +179,10 @@ export interface ServeAppOptions {
   dist: string;
   /** Default: PORT, else 3000. */
   port?: number;
+  /** The address to listen on. Default: HOST, else "localhost", so only this machine reaches the server. */
+  host?: string;
+  /** Who is calling the engine (see `createHandler`). Set it before `host` lets anyone else reach the server. */
+  identify?: HandlerOptions["identify"];
 }
 
 /**
@@ -179,20 +190,29 @@ export interface ServeAppOptions {
  * web build, in one `node:http` server. Run the harness worker separately,
  * pointing AGENTOS_URL at `http://<host>:<port>/agentos`.
  */
-export function serveApp({ engine, api, dist, port = Number(process.env.PORT ?? 3000) }: ServeAppOptions): Server {
+export function serveApp({ engine, api, dist, port = Number(process.env.PORT ?? 3000), host = process.env.HOST || "localhost", identify }: ServeAppOptions): Server {
   const root = path.resolve(dist);
   const index = path.join(root, "index.html");
   if (!existsSync(index)) throw new Error(`No web build in ${root}. Run npm run build first (or npm run dev for development).`);
-  const agentos = createHandler(engine);
+  const agentos = createHandler(engine, identify ? { identify } : {});
+  warnIfOpen(host, identify);
   api?.attach(engine);
   const assets = staticFiles(root);
   const server = createServer((req, res) => {
     void agentos(req, res, () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res))).catch(() => res.headersSent || res.writeHead(500).end());
   });
-  return server.listen(port, () => {
+  return server.listen(port, host, () => {
     const { port: actual } = server.address() as { port: number };
     console.log(`On http://localhost:${actual}; start the worker with AGENTOS_URL=http://localhost:${actual}/agentos`);
   });
+}
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
+
+/** Says so when the engine is reachable from other machines with no `identify`: anyone could then approve, claim runs and call tools. */
+export function warnIfOpen(host: string, identify: unknown): void {
+  if (identify || LOOPBACK.has(host)) return;
+  console.warn(`[agentos] Listening on ${host} with no identify: anyone who can reach this server can approve proposals, claim runs and call tools as the agent. Pass identify (who is calling, from your session cookie and AGENTOS_TOKEN), or listen on localhost.`);
 }
 
 /** Serves a web build: files from `root`, and its index.html for any other path, so client-side routes work. */
@@ -210,6 +230,7 @@ export function staticFiles(root: string) {
     const immutable = path.relative(root, file).startsWith(`assets${path.sep}`);
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache" });
     if (req.method === "HEAD") return void res.end();
-    createReadStream(file).pipe(res);
+    // A file that cannot be read after all (removed, no permission) ends the response instead of the process.
+    createReadStream(file).on("error", () => res.destroy()).pipe(res);
   };
 }

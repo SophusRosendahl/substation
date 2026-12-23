@@ -1,13 +1,31 @@
 /**
  * Picks the model: $AGENTOS_MODEL as "provider/model-id" or "mock"; otherwise
- * the first provider with an API key set; otherwise the mocked model.
+ * the first provider with an API key in the app's .env; otherwise the mocked
+ * model. A key that is only in the shell's environment is used when
+ * AGENTOS_MODEL names its provider, never by default: starting a demo does
+ * not spend on a key that happens to be exported.
  */
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 import { getEnvApiKey, getModel, type Model } from "@mariozechner/pi-ai";
 import { mockModel } from "./mock.js";
 
 /** The app's .env: the worker runs in the app's folder. */
 export const envFile = path.resolve(".env");
+
+/** The variables the app's .env sets: only a key from there picks a real model by default. */
+const inEnvFile = new Set(existsSync(envFile) ? Object.entries(parseEnv(readFileSync(envFile, "utf8"))).filter(([, v]) => v).map(([k]) => k) : []);
+const KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DASHSCOPE_API_KEY"];
+/** Whether the app's .env sets this key (and it is in the environment, as the worker loads the file). */
+const chosen = (key: string) => inEnvFile.has(key) && Boolean(process.env[key]);
+/** Why the mocked model plays the agent, with the keys that were left alone. */
+function whyMock(): string {
+  const ignored = KEYS.filter((k) => process.env[k] && !inEnvFile.has(k));
+  return ignored.length
+    ? `no model API key in ${envFile} (${ignored.join(", ")} is set in your shell, and not used unless you ask: put it in that file, or set AGENTOS_MODEL to "provider/model-id")`
+    : `no model API key in ${envFile} (${KEYS.join(", ")})`;
+}
 
 /** A model, and its API key when Pi does not read it from the environment itself. */
 export interface ModelChoice {
@@ -80,16 +98,16 @@ export function pickModel(log: (line: string) => void): ModelChoice {
     return { model };
   }
   for (const [key, provider, id] of builtIn) {
-    if (process.env[key]) {
+    if (chosen(key)) {
       log(`using ${provider}/${id} (from ${key})`);
       return { model: (getModel as any)(provider, id) };
     }
   }
-  if (process.env[ALIBABA_KEY]) {
+  if (chosen(ALIBABA_KEY)) {
     log(`using alibaba/${ALIBABA_DEFAULT} (from ${ALIBABA_KEY})`);
     return alibabaModel(ALIBABA_DEFAULT);
   }
-  log(`no model API key found (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or ${ALIBABA_KEY} in ${envFile}); using the mocked model`);
+  log(`using the mocked model: ${whyMock()}`);
   return { model: mockModel() };
 }
 
@@ -109,15 +127,15 @@ const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropi
  * The model for AGENTOS_HARNESS=claude-agent. It speaks the Anthropic Messages
  * API, so: "anthropic/<id>", "alibaba/<id>" (Qwen behind Alibaba's
  * Anthropic-compatible endpoint), or "mock" (the scripted scenarios served
- * over HTTP by mock-server.ts). Default: ANTHROPIC_API_KEY, then
+ * over HTTP by mock-server.ts). Default, from the app's .env: ANTHROPIC_API_KEY, then
  * DASHSCOPE_API_KEY, then the mock.
  */
 export async function pickClaudeAgentModel(log: (line: string) => void): Promise<ClaudeAgentChoice> {
-  const choice = process.env.AGENTOS_MODEL ?? (process.env.ANTHROPIC_API_KEY ? `anthropic/${CLAUDE_DEFAULT}` : process.env[ALIBABA_KEY] ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
+  const choice = process.env.AGENTOS_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
-    log(`using the mocked model, served at ${url} (AGENTOS_MODEL=mock or no API key)`);
+    log(`using the mocked model, served at ${url}: ${process.env.AGENTOS_MODEL ? "AGENTOS_MODEL=mock" : whyMock()}`);
     return { model: CLAUDE_DEFAULT, env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "mock" }, close: () => server.close() };
   }
   const [provider = "", ...rest] = choice.split("/");
@@ -153,14 +171,14 @@ export interface OpenAIChoice {
  * The model for the Python harnesses (Hermes, the NeMo Agent Toolkit). Both
  * speak the OpenAI Chat Completions API, so: "alibaba/<id>" (Qwen, DASHSCOPE_BASE_URL picks the
  * region), "openai/<id>", or "mock" (the scripted scenarios served over HTTP
- * by mock-server.ts). Default: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
+ * by mock-server.ts). Default, from the app's .env: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
  */
 export async function pickOpenAIModel(harness: string, log: (line: string) => void): Promise<OpenAIChoice> {
-  const choice = process.env.AGENTOS_MODEL ?? (process.env[ALIBABA_KEY] ? `alibaba/${ALIBABA_DEFAULT}` : process.env.OPENAI_API_KEY ? "openai/gpt-5.4-mini" : "mock");
+  const choice = process.env.AGENTOS_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
-    log(`using the mocked model, served at ${url} (AGENTOS_MODEL=mock or no API key)`);
+    log(`using the mocked model, served at ${url}: ${process.env.AGENTOS_MODEL ? "AGENTOS_MODEL=mock" : whyMock()}`);
     return { model: "mock-scripted", baseUrl: `${url}/v1`, apiKey: "mock", close: () => server.close() };
   }
   const [provider = "", ...rest] = choice.split("/");

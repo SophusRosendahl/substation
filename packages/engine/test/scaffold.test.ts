@@ -3,7 +3,7 @@
  * loaded into a real engine, so the test runs the code it generates.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { InteractionDefinition, LogEvent } from "@agentos/core";
@@ -93,4 +93,14 @@ test("onUnmatched and retrigger: a change nothing handled starts the interaction
   assert.equal((await later.retrigger(recorded.seq)).length, 1);
   assert.equal((await later.retrigger(recorded.seq)).length, 0, "runs once per change");
   await assert.rejects(later.retrigger(999), /No event 999/);
+});
+
+test("scaffoldAgent: a change that is not a plain word writes no code", (t) => {
+  const root = mkdtempSync(path.join(import.meta.dirname, ".app-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const hostile = 'x//"+(globalThis.pwned=1)+"\\\n';
+  const result = scaffoldAgent({ root, event: event("ticket:t_1", hostile) });
+  assert.deepEqual(result.written, []);
+  assert.match(result.skipped ?? "", /not a snake_case word/);
+  assert.equal(existsSync(path.join(root, "agent")), false);
 });

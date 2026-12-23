@@ -39,6 +39,9 @@ export interface ScaffoldResult {
 const camel = (word: string) => word.replace(/[_-](\w)/g, (_, c: string) => c.toUpperCase());
 const pascal = (word: string) => camel(word).replace(/^\w/, (c) => c.toUpperCase());
 
+/** What a starter is set up for: an artifact type or a change that is one snake_case word (`ticket`, `commented`). */
+export const WORD = /^[a-z][a-z0-9_]*$/;
+
 /** The app's `GET /<type>s/:id` (or `/<type>/:id`) route, if it has one: the route, and the path before the id. */
 export function readRoute(type: string, routes: readonly string[]): { route: string; base: string } | undefined {
   const plural = type.endsWith("s") ? `${type}es` : `${type}s`;
@@ -67,6 +70,8 @@ export function scaffoldAgent({ root, event, api }: ScaffoldOptions): ScaffoldRe
   const toolsFile = path.join(agentDir, "tools.ts");
   const interactionsFile = path.join(agentDir, "interactions.ts");
   if (!/^[a-z][a-z0-9_]*$/.test(type)) return { written: [], skipped: `the artifact type "${type}" is not a snake_case word, so it cannot name a file.` };
+  // The change goes into the code written below (a name, a string): only a plain word may.
+  if (!WORD.test(event.change)) return { written: [], skipped: `the change "${event.change.slice(0, 40)}" is not a snake_case word (e.g. "commented"), so no code is written for it.` };
   if (existsSync(itemFile)) {
     return { written: [], skipped: `agent/${type}.ts exists. Add an interaction on "${trigger}" there and export it from agent/interactions.ts.` };
   }

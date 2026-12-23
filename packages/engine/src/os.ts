@@ -36,10 +36,10 @@ import {
   type RunView,
 } from "@agentos/core";
 import type { ViteDevServer } from "vite";
-import { staticFiles, type AppApi } from "./app.js";
+import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
-import { createHandler, type NodeHandler } from "./http.js";
-import { readRoute, starterInstructions } from "./scaffold.js";
+import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
+import { readRoute, starterInstructions, WORD } from "./scaffold.js";
 import { sqliteStorage } from "./storage.js";
 
 /** The harnesses AgentOS runs the agent on. */
@@ -59,7 +59,8 @@ export interface AgentOSOptions {
   harness?: Harness;
   /**
    * The model, as "provider/model-id" (e.g. "anthropic/claude-sonnet-4-6"), or "mock": a scripted stand-in that needs no key.
-   * Default: AGENTOS_MODEL; else the worker takes the first provider whose key is set (in the environment or the app's .env); else "mock".
+   * Default: AGENTOS_MODEL; else the worker takes the first provider with a key in the app's .env; else "mock".
+   * A key that is only in the shell's environment is not used unless the model names its provider.
    */
   model?: string;
   /** The model provider's API key. It goes to the agent's worker only, never into the event log or the page. */
@@ -72,6 +73,17 @@ export interface AgentOSOptions {
   interactions?: InteractionDefinition[];
   /** Tools to start with; `tools()` adds more. */
   tools?: ActionDefinition[];
+  /**
+   * Set up a starter the first time a person tags @agent on a change nothing handles. Default: on in development,
+   * off with NODE_ENV=production, where only the interactions you gave run.
+   */
+  starters?: boolean;
+  /**
+   * Who is calling the engine: the person behind a browser request (from your session cookie) and the agent's worker
+   * (`AGENTOS_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
+   * request, so set it before anyone but you can reach the server.
+   */
+  identify?: HandlerOptions["identify"];
 }
 
 export interface ServeOptions {
@@ -79,6 +91,8 @@ export interface ServeOptions {
   app: string;
   /** Default: PORT, else 5173. */
   port?: number;
+  /** The address to listen on. Default: HOST, else "localhost", so only this machine reaches the server. */
+  host?: string;
 }
 
 /** How a notebook shows a value: Jupyter frontends (Deno's kernel included) call this symbol. */
@@ -88,7 +102,7 @@ const displayed = <T extends object>(value: T, bundle: () => Record<string, stri
 
 export class AgentOS {
   readonly harness: Harness;
-  /** The model; undefined when the worker picks it (the first provider key it finds, else the mock). */
+  /** The model; undefined when the worker picks it (the first provider key in the app's .env, else the mock). */
   readonly model: string | undefined;
   /** The dev server's address once `serve()` has started it. */
   url: string | undefined;
@@ -98,6 +112,12 @@ export class AgentOS {
   readonly #tools: ActionDefinition[];
   /** Changes AgentOS set up a starter for: `ticket.commented` → `ticket`. */
   readonly #starters = new Map<EventType, { type: string; change: string }>();
+  readonly #startersOn: boolean;
+  /** Starters being set up: `waitForAgent()` waits for them, so it sees the run they start. */
+  readonly #settingUp = new Set<Promise<void>>();
+  readonly #identify: HandlerOptions["identify"];
+  #onSigterm: (() => void) | undefined;
+  #onExit: (() => void) | undefined;
   #engine: Engine | undefined;
   readonly #api: AppApi | undefined;
   #vite: ViteDevServer | undefined;
@@ -123,6 +143,8 @@ export class AgentOS {
     this.#data = path.resolve(options.data ?? (process.env.AGENTOS_DATA_DIR || "data"));
     this.#interactions = [...(options.interactions ?? [])];
     this.#tools = [...(options.tools ?? [])];
+    this.#startersOn = options.starters ?? process.env.NODE_ENV !== "production";
+    this.#identify = options.identify;
   }
 
   /** The engine that keeps the event log, built on first use and again after `add()` or `tools()`. */
@@ -168,6 +190,8 @@ export class AgentOS {
   async waitForAgent(target: ArtifactRef, timeoutMs = 120_000): Promise<Displayed<RunView>> {
     const end = Date.now() + timeoutMs;
     for (;;) {
+      // A starter being set up for the change just recorded queues its run when it is ready.
+      while (this.#settingUp.size) await Promise.all(this.#settingUp);
       const runs = await this.runs(target);
       const busy = runs.some((r) => r.status === "queued" || r.status === "running");
       if (!busy && runs[0]) {
@@ -187,44 +211,45 @@ export class AgentOS {
    * it shows the app. AGENTOS_WORKER=off starts no worker, for one you run
    * elsewhere (`agentos-worker` with AGENTOS_URL).
    */
-  async serve({ app, port = Number(process.env.PORT) || 5173 }: ServeOptions) {
+  async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost" }: ServeOptions) {
     if (this.#vite || this.#server) await this.stop();
     const root = path.resolve(app);
-    if (process.env.NODE_ENV === "production") await this.#serveBuild(root, port);
-    else await this.#serveDev(root, port);
+    warnIfOpen(host, this.#identify);
+    if (process.env.NODE_ENV === "production") await this.#serveBuild(root, port, host);
+    else await this.#serveDev(root, port, host);
     this.url = `http://localhost:${port}`;
     console.log(`[agentos] Serving ${path.basename(root)} on ${this.url}`);
     if (process.env.AGENTOS_WORKER !== "off") this.#startWorker(root, `${this.url}/agentos`);
     return this.view();
   }
 
-  async #serveDev(root: string, port: number) {
+  async #serveDev(root: string, port: number, host: string) {
     const api = this.#api;
     const { createServer: createVite } = await import("vite");
     const { agentos } = await import("./vite.js");
     this.#vite = await createVite({
       root,
-      server: { port, strictPort: true },
+      server: { port, host, strictPort: true },
       logLevel: "warn",
-      plugins: [agentos({ engine: () => this.engine, ...(api ? { api } : {}), scaffold: false })],
+      plugins: [agentos({ engine: () => this.engine, ...(api ? { api } : {}), ...(this.#identify ? { identify: this.#identify } : {}), scaffold: false })],
     });
     await this.#vite.listen();
   }
 
-  async #serveBuild(root: string, port: number) {
+  async #serveBuild(root: string, port: number, host: string) {
     const api = this.#api;
     const assets = staticFiles(path.join(root, "dist"));
     // One handler per engine: add() and tools() replace it.
     let handler: { engine: Engine; handle: NodeHandler } | undefined;
     const engineHandler = () => {
-      if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine) };
+      if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine, this.#identify ? { identify: this.#identify } : {}) };
       return handler.handle;
     };
     const server = createServer((req, res) => {
       const next = () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res));
       void engineHandler()(req, res, next).catch(() => res.headersSent || res.writeHead(500).end());
     });
-    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, resolve));
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, host, resolve));
     this.#server = server;
   }
 
@@ -241,18 +266,22 @@ export class AgentOS {
     );
   }
 
-  /** Stops the worker and the server, and closes the engine. */
+  /** Stops the worker and the server, and closes the engine once the calls in progress have finished. */
   async stop(): Promise<void> {
     this.#worker?.kill("SIGTERM");
     this.#worker = undefined;
+    if (this.#onSigterm) process.off("SIGTERM", this.#onSigterm);
+    if (this.#onExit) process.off("exit", this.#onExit);
+    this.#onSigterm = this.#onExit = undefined;
     await this.#vite?.close();
     this.#vite = undefined;
     const server = this.#server;
     this.#server = undefined;
     if (server) await new Promise((resolve) => server.close(resolve));
     this.url = undefined;
-    this.#engine?.close();
+    const engine = this.#engine;
     this.#engine = undefined;
+    await engine?.retire();
   }
 
   /** How the OS shows in a notebook: its setup at a glance (never the key). */
@@ -260,7 +289,7 @@ export class AgentOS {
     const names = (list: readonly { name: string }[]) => (list.length ? list.map((x) => `\`${x.name}\``).join(", ") : "none yet");
     const rows = [
       ["Harness", this.harness],
-      ["Model", !this.model ? "picked by the worker: the first provider key it finds, else the mock" : this.model === "mock" ? "mock (a scripted stand-in, no key needed)" : this.model],
+      ["Model", !this.model ? "picked by the worker: the first provider key in the app's .env, else the mock" : this.model === "mock" ? "mock (a scripted stand-in, no key needed)" : this.model],
       ["API key", this.#apiKey ? "set" : this.model === "mock" ? "not needed" : "from the environment or .env"],
       ["Serving", this.url ?? "not yet: `await os.serve(...)`"],
       ["Interactions", names(this.interactions)],
@@ -277,15 +306,26 @@ export class AgentOS {
     const covered = new Set<string>(this.#interactions.map((i) => i.trigger.on));
     const starters = [...this.#starters.entries()].filter(([on]) => !covered.has(on)).map(([, s]) => this.#starter(s.type, s.change));
     const engine = createEngine({ interactions: [...this.#interactions, ...starters], storage: sqliteStorage(path.join(this.#data, "agentos.db")) });
-    engine.onUnmatched((event) => void this.#setUpStarter(event));
+    if (this.#startersOn) {
+      engine.onUnmatched((event) => {
+        const setUp = this.#setUpStarter(event)
+          .catch((err: Error) => console.warn(`[agentos] Could not set up a starter for ${event.artifact} ${event.change}: ${err.message}`))
+          .finally(() => this.#settingUp.delete(setUp));
+        this.#settingUp.add(setUp);
+      });
+    }
     return engine;
   }
 
-  /** A new engine on the same log; the old one closes, so the browser and the worker reconnect to the new one. */
+  /**
+   * A new engine on the same log. The old one ends its streams and long polls, so the browser and the worker
+   * reconnect to the new one, and closes once the calls it is in the middle of have finished: a tool call that is
+   * running is not cut off (and run again when the worker retries it).
+   */
   #rebuild(): Engine {
     const previous = this.#engine;
     this.#engine = this.#build();
-    previous?.close();
+    void previous?.retire();
     return this.#engine;
   }
 
@@ -316,8 +356,10 @@ export class AgentOS {
     const { type } = parseArtifact(event.artifact);
     const trigger: EventType = `${type}.${event.change}`;
     if (this.#starters.has(trigger)) return;
+    // A starter is for an ordinary kind of change (ticket.commented), not for whatever text a request carries.
+    if (!WORD.test(type) || !WORD.test(event.change)) return;
     this.#starters.set(trigger, { type, change: event.change });
-    // Let the engine finish recording this change before it is replaced.
+    // After the engine has finished recording this change.
     await new Promise((r) => setTimeout(r, 0));
     const engine = this.#rebuild();
     const read = this.#api?.routes ? readRoute(type, this.#api.routes) : undefined;
@@ -335,6 +377,8 @@ export class AgentOS {
     const env: Record<string, string | undefined> = { ...process.env, AGENTOS_URL: url, AGENTOS_HARNESS: this.harness };
     if (this.model) env.AGENTOS_MODEL = this.model;
     if (this.#apiKey) env[KEY_VARIABLES[provider]!] = this.#apiKey;
+    // The data folder may not exist yet: the engine creates it on first use, which can be after the worker starts.
+    mkdirSync(this.#data, { recursive: true });
     const log = createWriteStream(path.join(this.#data, "worker.log"), { flags: "a" });
     // Under Deno (a notebook kernel), process.execPath is deno: the worker runs on Node.
     const node = "deno" in process.versions ? "node" : process.execPath;
@@ -351,13 +395,22 @@ export class AgentOS {
     worker.on("exit", (code, signal) => {
       if (this.#worker === worker && signal !== "SIGTERM") console.error(`[agentos] The agent's worker stopped (${code ?? signal}). See ${path.join(this.#data, "worker.log")}.`);
     });
-    process.once("exit", () => worker.kill("SIGTERM"));
-    // A server stopped with SIGTERM (a process manager, a test run) takes its worker with it.
-    process.once("SIGTERM", () => {
-      worker.kill("SIGTERM");
-      process.exit(143);
-    });
     this.#worker = worker;
+    // One pair of listeners per OS, removed by stop(): serving again does not add more.
+    if (!this.#onExit) process.once("exit", (this.#onExit = () => this.#worker?.kill("SIGTERM")));
+    // A server stopped with SIGTERM (a process manager, a test run) stops its worker and closes the engine first.
+    // Only when nothing else handles SIGTERM: an app with its own handler decides when to exit.
+    if (!this.#onSigterm && !process.listenerCount("SIGTERM")) {
+      process.once(
+        "SIGTERM",
+        (this.#onSigterm = () => {
+          this.#onSigterm = undefined;
+          const exit = () => process.exit(143);
+          setTimeout(exit, 5_000).unref();
+          void this.stop().then(exit, exit);
+        }),
+      );
+    }
   }
 }
 
