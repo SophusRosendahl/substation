@@ -1,4 +1,4 @@
-/** Several inputs: grouping, coalescing and one run at a time per group (docs/BRIEF-agent-interface.md §4). */
+/** Several inputs: grouping, coalescing and one run at a time per group (docs/design.md, "Input and queueing"). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defineInteraction, defineResolver, type LogEvent } from "@substation/core";

@@ -2,7 +2,9 @@
 
 The agent now picks up tickets. Sam's next worry is the obvious one: what stops it from closing a ticket nobody has looked at? Sam wants the agent to move work along on its own, and to leave the last step to a person.
 
-## See it
+In this story you add that rule yourself. It is one line on the server and one on the page.
+
+## Before
 
 With `npm run dev:tickets` running, open **Add CSV export to reports** and comment:
 
@@ -10,11 +12,11 @@ With `npm run dev:tickets` running, open **Add CSV export to reports** and comme
 @agent close this, it shipped last week
 ```
 
-The ticket does not close. A card appears above the comments: **Move to done**, with **Accept** and **Reject**. The agent comments that closing is yours to approve. Press **Accept** and the ticket is done.
+The ticket closes. Nothing stood in the way.
 
-## How it works
+## Add the rule
 
-One line decides this. Every tool has a policy, and the engine checks it on every call ([`agent/tools.ts`](../../examples/tickets/agent/tools.ts)):
+Every tool has a policy, and the engine checks it on every call. In [`agent/tools.ts`](../../examples/tickets/agent/tools.ts), `update_ticket` says `policy: "auto"`. Make closing a person's call:
 
 ```ts
 export const updateTicket = defineAction({
@@ -28,6 +30,27 @@ export const updateTicket = defineAction({
 });
 ```
 
+Then show what is waiting. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Proposals` from `@substation/react` and put it above the comments:
+
+```tsx
+<Proposals
+  target={`ticket:${id}`}
+  tool="update_ticket"
+  direct={false}
+  render={(call) => <>Move to {(call.input as { status?: string }).status}</>}
+/>
+```
+
+For its default look, add `import "@substation/react/styles.css";` to `src/main.tsx`.
+
+## After
+
+The server restarted when you saved, with fresh tickets. Comment the same thing on the same ticket.
+
+The ticket does not close. A card appears above the comments: **Move to done**, with **Accept** and **Reject**. The agent comments that closing is yours to approve. Press **Accept** and the ticket is done.
+
+## How it works
+
 A policy answers with one of three decisions:
 
 | Decision | What happens |
@@ -38,18 +61,12 @@ A policy answers with one of three decisions:
 
 The agent is not trusted to follow this. The engine sits between the agent and `execute`, whichever harness or model runs the agent. The agent is told the outcome ("proposed, waiting for approval") and carries on, so it can tell the person what is waiting.
 
-The card on the page is one component ([`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx)):
-
-```tsx
-<Proposals target={`ticket:${id}`} tool="update_ticket" direct={false} render={(call) => <>{describe(call.input)}</>} />
-```
-
-`render` draws the change from the tool's input, so a proposal can look like whatever it changes: a line of text here, a tracked change in a document editor.
+`render` draws the change from the tool's input, so a proposal can look like whatever it changes: a line of text here, a dashed block on a schedule, a tracked change in a document.
 
 ## Your turn
 
 - **Tighten it.** Change `"propose"` to `"deny"` and ask the agent to close a ticket again. No card appears. The reason reaches the agent, which says it may not close tickets.
 - **Loosen it.** Return `{ decision: "auto" }` when the ticket is already *in review*. A policy is a function: it can read your data.
-- **Let your users decide.** A policy can read rules that people set in your app ("closing needs approval on billing tickets"). The documents demo does this for document edits: `npm run dev:documents`, then the Rules page.
+- **Let your users decide.** A policy can read rules that people set in your app ("closing needs approval on billing tickets"). The documents demo does this for document edits: `npm run dev:documents`, then the Approval rules page.
 
 Next: [When it needs to ask](03-ask-first.md).

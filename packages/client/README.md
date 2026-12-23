@@ -20,4 +20,4 @@ SUBSTATION_URL=http://localhost:5173/substation SUBSTATION_HARNESS=pi npx substa
 | Which model runs: `SUBSTATION_MODEL`, or the first key in the app's `.env`, else the mock | `src/worker/model.ts` |
 | The mocked model's scripts, shared by every harness | `src/worker/script.ts` |
 
-Writing an adapter: "Writing a harness adapter" in the [guide](../../docs/guide.md).
+Writing an adapter, the run lifecycle and the HTTP routes: [`docs/harnesses.md`](../../docs/harnesses.md).

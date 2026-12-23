@@ -45,7 +45,7 @@ export function inputJsonSchema(name: string, schema: z.ZodType): Record<string,
   return json;
 }
 
-/** The model-facing notes added to an action's description, by policy (BRIEF-agent-interface.md §2). */
+/** The model-facing notes added to an action's description, by policy (docs/design.md, "Tools"). */
 export const POLICY_NOTES: Record<ToolSpec["policy"], string> = {
   auto: "",
   propose: "Calling this creates a proposal: nothing changes until a person approves it.",

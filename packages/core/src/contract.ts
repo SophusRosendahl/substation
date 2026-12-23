@@ -5,9 +5,9 @@
  * engine <-> frontend) is defined here. The engine, the TypeScript client and
  * the React package follow these types; the HTTP contract at the bottom is
  * what harnesses in any language and a future standalone engine use.
- * docs/guide.md walks through the lifecycle these types describe.
+ * docs/harnesses.md walks through the lifecycle these types describe.
  *
- * Design rules (docs/BRIEF.md):
+ * Design rules (docs/design.md):
  * - An event is a change to an artifact. Reads, progress and tool calls are
  *   not events; they live in the run's own detail.
  * - The log references details; it does not copy them.
@@ -188,7 +188,7 @@ export interface Run extends RunRef {
   trigger: number;
   /**
    * The events this run handles, oldest first. More than one when events of
-   * the same group arrived while the run was still queued (BRIEF-agent-interface.md §4).
+   * the same group arrived while the run was still queued (docs/design.md, "Input and queueing").
    */
   inputs: number[];
   /** The interaction's `trigger.group` for the first input (default: its artifact). One run per interaction and group is active at a time. */
@@ -207,7 +207,7 @@ export interface Run extends RunRef {
   /**
    * Events of this run's group that arrived while it was running and that the
    * agent has not seen yet. Delivered when the agent calls finish (outcome
-   * done); then they join `inputs` (BRIEF-agent-interface.md §4).
+   * done); then they join `inputs` (docs/design.md, "Input and queueing").
    */
   pending?: number[];
 }
@@ -360,7 +360,7 @@ export interface PromptCut {
 }
 
 /**
- * The prompt, compiled by the engine (BRIEF-agent-interface.md §1). Harnesses
+ * The prompt, compiled by the engine (docs/design.md, "The prompt"). Harnesses
  * use `system` as the system prompt and `user` as the first user message.
  */
 export interface CompiledPrompt {

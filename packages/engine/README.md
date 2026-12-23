@@ -38,6 +38,6 @@ It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).
-- `createEngine`, `createHandler`, `sqliteStorage`: what AgentOS is built on, for a server that cannot use `os.serve()`. See "The engine on its own" in the [guide](../../docs/guide.md).
+- `createEngine`, `createHandler`, `sqliteStorage`: what AgentOS is built on, for a server that cannot use `os.serve()`. See ["Keeping your own server" in the guide](../../docs/guide.md#keeping-your-own-server).
 
 Source: `src/os.ts` (AgentOS), `src/engine.ts` (runs, policy, proposals, approval requests), `src/http.ts` (the HTTP contract harnesses speak), `src/storage.ts` (SQLite, `node:sqlite`).

@@ -3,7 +3,7 @@
 Walkthroughs for developers: what you can build with Substation, and how little it takes. They run with no API key: a mocked model plays the agent.
 
 ```bash
-git clone https://github.com/SophusRosendahl/Dialogue.git Substation && cd Substation
+git clone https://github.com/SophusRosendahl/Dialogue.git substation && cd substation
 npm install
 npm run dev        # http://localhost:5173
 ```
@@ -14,7 +14,7 @@ npm run dev        # http://localhost:5173
 
 ## The parts, one at a time
 
-Four short ones on a smaller app, a ticket tracker (`npm run dev:tickets`, about 300 lines):
+Four short ones on the smallest app, a ticket tracker (`npm run dev:tickets`). Story 1 reads it; stories 2 and 3 have you add to it, a few lines each:
 
 | | Story | You type | What you learn |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Four short ones on a smaller app, a ticket tracker (`npm run dev:tickets`, about
 | 3 | [When it needs to ask](03-ask-first.md) | `@agent take this one, and ask me who should review it` | Questions: the agent asks, and the answer continues the work |
 | 4 | [Bring it to your own app](04-your-own-app.md) | | The same four changes in an app you already have, or in a new one |
 
-`npm run e2e` plays the shifts story and the three ticket stories on every change to the repo, so what you read here is what the code does.
+`npm run e2e` plays the shifts story and the first ticket story on every change to the repo, so what you read there is what the code does.
 
 ## More to build
 

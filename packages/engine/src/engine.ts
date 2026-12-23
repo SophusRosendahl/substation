@@ -141,7 +141,7 @@ const DECISIONS = new Set(["auto", "propose", "deny"]);
 const MAX_WAIT_MS = 60_000;
 const MAX_META_STRING = 200;
 const SYSTEM: Actor = { kind: "system", id: "engine" };
-/** Most events one run handles; more start another run in the same group (BRIEF-agent-interface.md §4). */
+/** Most events one run handles; more start another run in the same group (docs/design.md, "Input and queueing"). */
 const MAX_INPUTS = 10;
 
 const harnessApprovalInput = requestApprovalInput.extend({ expiresAt: z.iso.datetime().optional() });
@@ -333,7 +333,7 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- record ---------------------------------------------------------------
-  /** The group an event belongs to for an interaction (BRIEF-agent-interface.md §4); its artifact by default. */
+  /** The group an event belongs to for an interaction (docs/design.md, "Input and queueing"); its artifact by default. */
   function groupOf(interaction: InteractionDefinition, event: LogEvent): ArtifactRef {
     if (!interaction.trigger.group) return event.artifact;
     try {

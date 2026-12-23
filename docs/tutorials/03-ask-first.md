@@ -2,9 +2,27 @@
 
 Some tickets cannot be finished from what is written in them. A person would ask. Sam wants the agent to do the same: stop, ask on the ticket, and carry on with the answer, instead of guessing.
 
+## Add it
+
+Asking is built in: every agent can ask the person a question, with options, and the engine keeps the question until someone answers. The app decides two things.
+
+Where the question shows. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Questions` from `@substation/react` and put it above the comments:
+
+```tsx
+<Questions target={`ticket:${id}`} />
+```
+
+And when the agent should ask. Add a line to its instructions in [`agent/interactions.ts`](../../examples/tickets/agent/interactions.ts):
+
+```ts
+"If the comment leaves open something only they can decide, ask them before you act.",
+```
+
+If you skipped story 2, also add `import "@substation/react/styles.css";` to `src/main.tsx`.
+
 ## See it
 
-With `npm run dev:tickets` running, open **Update the onboarding email** and comment:
+Open **Update the onboarding email** and comment:
 
 ```
 @agent take this one, and ask me who should review it
@@ -13,20 +31,6 @@ With `npm run dev:tickets` running, open **Update the onboarding email** and com
 The agent takes the ticket, then a question appears above the comments: **Who should review this when I'm done?** with **Sam** and **Alex** as buttons. Press **Alex**. The agent finishes the work and the ticket lands *in review* with Alex.
 
 ## How it works
-
-You wrote nothing for this. Asking is built in: every agent can ask the person a question, with options, and the engine keeps the question until someone answers.
-
-The agent's instructions say when to use it ([`agent/interactions.ts`](../../examples/tickets/agent/interactions.ts)):
-
-```ts
-"If the comment leaves open something only they can decide, ask them before you act.",
-```
-
-The page shows open questions with one component ([`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx)):
-
-```tsx
-<Questions target={`ticket:${id}`} />
-```
 
 What happens between the question and the answer depends on the harness, and you do not need to care. Some harnesses wait inside the run. Others end the run, and the answer starts a new one that continues where the first stopped. A question can wait for a minute or a week: it is in the log, not in a process's memory.
 

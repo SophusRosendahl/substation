@@ -1,5 +1,5 @@
 /**
- * The prompt compiler (docs/BRIEF-agent-interface.md §1, §3). The engine runs
+ * The prompt compiler (docs/design.md, "The prompt"). The engine runs
  * it when a run is claimed and sends the result in the context package, so
  * every harness, in any language, gives the model the same text.
  */
