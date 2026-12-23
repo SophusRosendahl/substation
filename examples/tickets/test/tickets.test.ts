@@ -1,7 +1,7 @@
 /**
  * The tickets demo's agent side on a real engine: a comment that tags @agent
  * starts a run with the ticket as context; the agent may move and comment on
- * the ticket, and the engine refuses to let it close one.
+ * the ticket, and closing one waits for a person's approval.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -13,7 +13,7 @@ const sam = { kind: "human", id: "u_sam", name: "Sam" } as const;
 const engine = createEngine({ interactions: Object.values(interactions), storage: sqliteStorage(":memory:") });
 after(() => engine.close());
 
-test("@agent on a ticket: the agent works on it, and only a person closes it", async () => {
+test("@agent on a ticket: the agent works on it, and closing it waits for a person", async () => {
   // A comment that does not tag the agent starts nothing.
   await engine.record({ artifact: "ticket:t_1", change: "commented", actor: sam });
   assert.equal(await engine.claim({ harness: "test" }, AbortSignal.timeout(50)), null);
@@ -29,10 +29,14 @@ test("@agent on a ticket: the agent works on it, and only a person closes it", a
   assert.equal((await call("update_ticket", { ticketId: "t_1", status: "in_progress", assignee: "Agent" }, "a")).status, "executed");
   assert.equal(getTicket("t_1").status, "in_progress");
 
-  const closed = await call("update_ticket", { ticketId: "t_1", status: "done" }, "b");
-  assert.equal(closed.status, "denied");
-  assert.match(closed.text ?? "", /Only a person closes a ticket/);
+  // Closing waits for a person: a proposal, and nothing changes until someone accepts it.
+  const closing = await call("update_ticket", { ticketId: "t_1", status: "done" }, "b");
+  assert.equal(closing.status, "proposed");
   assert.equal(getTicket("t_1").status, "in_progress");
+  const [proposal] = await engine.proposals("ticket:t_1");
+  assert.equal(proposal?.status, "pending");
+  await engine.approve(proposal!.id, sam);
+  assert.equal(getTicket("t_1").status, "done");
 
   assert.equal((await call("comment_on_ticket", { ticketId: "t_1", body: "Done; please review." }, "c")).status, "executed");
   assert.equal(getTicket("t_1").comments.at(-1)?.author, "Agent");

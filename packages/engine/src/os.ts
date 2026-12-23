@@ -3,7 +3,7 @@
  * the event log (the engine), runs the agent on the harness and model you
  * pick, and serves your app with agentos connected.
  *
- *   const os = new AgentOS({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
+ *   const os = agentos({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
  *   await os.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
  *   os.tools(updateTicket);                      // what the agent may do
  *   os.add(myInteraction);                       // when it wakes and what it reads
@@ -39,7 +39,7 @@ import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
-import { readRoute, starterInstructions, WORD } from "./scaffold.js";
+import { readRoute, starterInstructions, WORD } from "./starter.js";
 import { sqliteStorage } from "./storage.js";
 
 /** The harnesses AgentOS runs the agent on. */
@@ -226,12 +226,12 @@ export class AgentOS {
   async #serveDev(root: string, port: number, host: string) {
     const api = this.#api;
     const { createServer: createVite } = await import("vite");
-    const { agentos } = await import("./vite.js");
+    const { mount } = await import("./vite.js");
     this.#vite = await createVite({
       root,
       server: { port, host, strictPort: true },
       logLevel: "warn",
-      plugins: [agentos({ engine: () => this.engine, ...(api ? { api } : {}), ...(this.#identify ? { identify: this.#identify } : {}), scaffold: false })],
+      plugins: [mount({ engine: () => this.engine, ...(api ? { api } : {}), ...(this.#identify ? { identify: this.#identify } : {}) })],
     });
     await this.#vite.listen();
   }
@@ -329,7 +329,7 @@ export class AgentOS {
     return this.#engine;
   }
 
-  /** The starter for a person's @agent on a change nothing handles: what files agentos writes in an app, here in memory. */
+  /** The starter for a person's @agent on a change nothing handles. */
   #starter(type: string, change: string): InteractionDefinition {
     const trigger: EventType = `${type}.${change}`;
     const api = this.#api;
@@ -430,4 +430,14 @@ function resolveWorker(root: string): string {
     }
   }
   throw new Error("AgentOS runs the agent with @agentos/client's worker: npm install @agentos/client.");
+}
+
+/**
+ * Starts agentos for an app: the one way in.
+ *
+ *   const os = agentos({ interactions, api });
+ *   await os.serve({ app: import.meta.dirname });
+ */
+export function agentos(options: AgentOSOptions = {}): AgentOS {
+  return new AgentOS(options);
 }

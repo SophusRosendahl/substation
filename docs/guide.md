@@ -117,12 +117,12 @@ work_loop(client, handle)
 
 ## AgentOS: one object for your app
 
-`new AgentOS()` is where an app starts with agentos. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with agentos connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+`agentos()` is where an app starts with agentos. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with agentos connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
 
 ```ts
-import { AgentOS } from "@agentos/engine";
+import { agentos } from "@agentos/engine";
 
-const os = new AgentOS({
+const os = agentos({
   harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
   model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
   apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
@@ -134,12 +134,12 @@ os.tools(updateTicket, commentOnTicket);   // tools every starter offers
 os.add(ticketMention);                     // your own interactions
 ```
 
-- **Starters.** The first time a person tags @agent on a change nothing handles (`ticket.commented`), AgentOS sets up a starter in memory: a resolver that reads the item through your API's `GET /tickets/:id`, the starter instructions, and every tool given to `tools()`. It then starts the agent on that change. An interaction you `add()` on the same change replaces it. Starters are for development: with `NODE_ENV=production` only the interactions you gave run, unless you pass `starters: true`. (The Vite plugin alone writes the same starter as files: see "The starter agent setup".)
+- **Starters.** The first time a person tags @agent on a change nothing handles (`ticket.commented`), AgentOS sets up a starter in memory: a resolver that reads the item through your API's `GET /tickets/:id`, the starter instructions, and every tool given to `tools()`. It then starts the agent on that change. An interaction you `add()` on the same change replaces it. Starters are for development: with `NODE_ENV=production` only the interactions you gave run, unless you pass `starters: true`.
 - **Live changes.** `add()` and `tools()` build a new engine on the same log at once. The browser and the worker reconnect to it, so a notebook cell or a reload of your server changes what the agent does without losing anything.
 - **Reading runs.** `os.record(event)` records a person's change from server code. `os.runs("ticket:t_1")` lists the agent's runs, and `os.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await os.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `os`, a run and `os.view()` show themselves.
 - **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
 
-`createEngine` and the Vite plugin below are what AgentOS is built on; use them directly when you need a part on its own.
+AgentOS is the one way to start an app. It is built on `createEngine` and `createHandler`, which a server that cannot use `os.serve()` mounts itself: see "The engine on its own".
 
 ## The app's API and its server
 
@@ -167,11 +167,11 @@ The app's OS and its server are two short files (as in `examples/contract-review
 
 ```ts
 // agent/os.ts
-import { AgentOS } from "@agentos/engine";
+import { agentos } from "@agentos/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
-export const os = new AgentOS({ interactions: Object.values(interactions), api });
+export const os = agentos({ interactions: Object.values(interactions), api });
 ```
 
 ```ts
@@ -183,7 +183,7 @@ await os.serve({ app: import.meta.dirname });
 
 `tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no agentos plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/agentos` and the worker come with it, on `PORT` (default 5173). The worker is `@agentos/client/worker`: the harness in `AGENTOS_HARNESS` (default Pi), the model in `AGENTOS_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `AGENTOS_WORKER=off` and start them with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker`.
 
-AgentOS is built on parts you can also use alone: `createEngine` (the engine), `createHandler` (its HTTP handler), `serveApp({ engine, api, dist })` (a production server for one engine) and the Vite plugin, `agentos({ engine, api, worker })` from `@agentos/engine/vite`, which serves an engine module (`./agent/engine.ts`, written when missing) in Vite's dev server, starts a worker and writes starter setups as files (see below).
+`os.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `agentos({ identify })` who is calling (see "Authentication" below).
 
 ## Connecting an item in React
 
@@ -201,19 +201,17 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 
 The engine sets the signed-in person as the actor when the handler has `identify` (see below); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `os.record()` (`ctx.os` in an API route).
 
-## The starter agent setup
+## The starter
 
-React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, the dev server writes it. (AgentOS sets up the same starter in memory instead: see "AgentOS: one object for your app".)
+React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together to see something work: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, AgentOS sets up a starter for it, in memory, and starts the agent on that change.
 
-- `agent/engine.ts` and `agent/interactions.ts`, if the app has no engine yet: written when the page or the worker first reaches the engine.
+- The agent reads the item through your API's `GET /tickets/:id`, when that route exists. Without one, the run fails with a message that says which route to add.
+- It may use every tool you gave `os.tools()`.
+- The starter lasts while the server runs, in development only. When you know what the agent should do, write the interaction yourself (`defineInteraction`, in `agent/interactions.ts`) and pass it to `agentos({ interactions })`: one on the same change replaces the starter. `examples/tickets/agent/interactions.ts` is a complete one in 25 lines.
 
-- `agent/ticket.ts` holds the `ticket` resolver, which reads the item through your API's `GET /tickets/:id` (`api.request`, in process) when that route exists. Without one, it holds a line to fill in, and until then the run fails with that instruction. It also holds the `ticket.commented` interaction, which wakes the agent when the change tags @agent and offers every tool in `agent/tools.ts`.
-- `agent/tools.ts` (if missing): what the agent can do. Every export is a tool, made with `defineAction`, whether or not people can do the same in the UI.
-- One line in `agent/interactions.ts` registers the interaction.
+## The engine on its own
 
-The engine reloads and starts the agent on the change that was waiting, so the first tag gets an answer (from the mocked model when no key is set). The files are yours: they are never overwritten. `agentos({ scaffold: false })` or `AGENTOS_SCAFFOLD=off` turns this off. Outside Vite, `scaffoldAgent({ root, event, api })` writes the same files, and `engine.onUnmatched(listener)` tells you which changes no interaction handles.
-
-## Adding agentos to a Node app without Vite
+For a server that cannot use `os.serve()` (another framework's server, a process that only runs the engine). Everything else in this guide works the same.
 
 The engine runs inside your app's process; harnesses reach it over HTTP.
 
@@ -250,7 +248,7 @@ await engine.record({
 
 and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. AgentOS (above) does all of this for you; this is for an app that keeps its own server.
 
-Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` and `serveApp()` listen unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new AgentOS({ identify })`, `serveApp` or `createHandler`), which says who is calling:
+Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `agentos({ identify })` or `createHandler`), which says who is calling:
 
 ```ts
 createHandler(engine, {

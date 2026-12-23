@@ -1,24 +1,20 @@
 /**
- * The app's own HTTP API and production server, so an app writes routes, not
- * a router. agentos does not mediate this traffic: it is the app's API, next
- * to the engine's.
+ * The app's own HTTP API, so an app writes routes, not a router. agentos does
+ * not mediate this traffic: it is the app's API, next to the engine's.
+ * `agentos({ api })` serves it.
  *
  *   // server/api.ts
  *   export const api = appApi({
- *     "GET /quotes/:id": ({ params }) => flows.get(params.id),
- *     "POST /quotes": async ({ req, body }) => quotes.start(engine, await body(flowInput), userOf(req)),
+ *     "GET /tickets/:id": ({ params }) => getTicket(params.id),
+ *     "POST /quotes": async ({ req, body, os }) => quotes.start(os, await body(flowInput), userOf(req)),
  *   });
- *
- *   // server.ts
- *   serveApp({ engine, api, dist: path.join(import.meta.dirname, "dist") });
  */
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { z } from "zod";
 import { formatZodError, type EventInput, type LogEvent } from "@agentos/core";
-import type { Engine } from "./engine.js";
-import { createHandler, readJson, type HandlerOptions } from "./http.js";
+import { readJson } from "./http.js";
 
 /** Where an API records people's changes: the AgentOS serving it (or an engine). */
 export interface EventLog {
@@ -88,7 +84,7 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
   let attached: EventLog | undefined;
   const os: EventLog = {
     record: (event) => {
-      if (!attached) throw new HttpError("This API is not served by agentos yet, so its routes cannot record changes: pass it to new AgentOS({ api }).", 500);
+      if (!attached) throw new HttpError("This API is not served by agentos yet, so its routes cannot record changes: pass it to agentos({ api }).", 500);
       return attached.record(event);
     },
   };
@@ -171,42 +167,6 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-export interface ServeAppOptions {
-  engine: Engine;
-  /** The app's API (`appApi`), if it has one. */
-  api?: AppApi;
-  /** The web build (`vite build` output). Paths that are not files get its index.html, so client-side routes work. */
-  dist: string;
-  /** Default: PORT, else 3000. */
-  port?: number;
-  /** The address to listen on. Default: HOST, else "localhost", so only this machine reaches the server. */
-  host?: string;
-  /** Who is calling the engine (see `createHandler`). Set it before `host` lets anyone else reach the server. */
-  identify?: HandlerOptions["identify"];
-}
-
-/**
- * The production server: the engine under `/agentos`, the app's API and the
- * web build, in one `node:http` server. Run the harness worker separately,
- * pointing AGENTOS_URL at `http://<host>:<port>/agentos`.
- */
-export function serveApp({ engine, api, dist, port = Number(process.env.PORT ?? 3000), host = process.env.HOST || "localhost", identify }: ServeAppOptions): Server {
-  const root = path.resolve(dist);
-  const index = path.join(root, "index.html");
-  if (!existsSync(index)) throw new Error(`No web build in ${root}. Run npm run build first (or npm run dev for development).`);
-  const agentos = createHandler(engine, identify ? { identify } : {});
-  warnIfOpen(host, identify);
-  api?.attach(engine);
-  const assets = staticFiles(root);
-  const server = createServer((req, res) => {
-    void agentos(req, res, () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res))).catch(() => res.headersSent || res.writeHead(500).end());
-  });
-  return server.listen(port, host, () => {
-    const { port: actual } = server.address() as { port: number };
-    console.log(`On http://localhost:${actual}; start the worker with AGENTOS_URL=http://localhost:${actual}/agentos`);
-  });
-}
-
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
 
 /** Says so when the engine is reachable from other machines with no `identify`: anyone could then approve, claim runs and call tools. */
@@ -218,6 +178,7 @@ export function warnIfOpen(host: string, identify: unknown): void {
 /** Serves a web build: files from `root`, and its index.html for any other path, so client-side routes work. */
 export function staticFiles(root: string) {
   const index = path.join(root, "index.html");
+  if (!existsSync(index)) throw new Error(`No web build in ${root}. Run npm run build first (or npm run dev for development).`);
   return (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
     let file = index;

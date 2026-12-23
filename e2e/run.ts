@@ -10,6 +10,8 @@
  *    no proposal, and the reply says so;
  * 4. a ticket: @agent on a task moves it to Ready for review, back to the requester,
  *    with a comment; then @agent creates follow-ups assigned to people.
+ * With E2E_APP=shifts it runs the shifts demo (examples/shifts): the chat covers a day off,
+ * a note asks for a swap (a proposal), and a note asks for someone over their hours (refused).
  * With E2E_APP=tickets it runs the tickets demo (examples/tickets): @agent on a
  * ticket takes it, comments and hands it back; a plain comment starts nothing.
  * With E2E_APP=quotes it runs the quotes demo instead (examples/quotes): intake
@@ -339,6 +341,53 @@ async function quoteScenarios() {
   console.log("E2E: quote PDF passed (make_pdf -> PDF v1 -> approved: quote done)");
 }
 
+/**
+ * The shifts demo: a café's week. The chat covers a day off (applied at once), a note on a shift asks for a swap
+ * (a proposal the manager accepts), and a note asks for someone over their hours (refused, with who could take it).
+ */
+async function shiftScenarios() {
+  type Shift = { id: string; person: string | null; notes: { author: string; body: string }[] };
+  type Week = { shifts: Shift[]; people: { name: string; hours: number; off: string[] }[]; chat: { author: string; body: string }[] };
+  const sam = { kind: "human", id: "u_sam", name: "Sam" };
+  const week = () => json("/api/schedule") as Promise<Week>;
+  const shift = async (id: string) => (await week()).shifts.find((s) => s.id === id)!;
+  // What the page does: save through the app's API, then record the change in the event log (useAgentic).
+  const say = async (path: string, change: string, body: string, tags = false) => {
+    const saved = (await post(path, { body })) as { id: string };
+    await post("/agentos/events", { artifact: "schedule:week", change, actor: sam, ref: saved.id, ...(tags ? { meta: { mentionsAgent: true } } : {}) });
+  };
+  await until("the dev server", week);
+
+  await say("/api/chat", "messaged", "Maria is out Thursday, cover her shift");
+  const reply = await until("the agent's reply in the chat", async () => (await week()).chat.find((m) => m.author === "Agent"));
+  const covered = await week();
+  if (!covered.people.find((p) => p.name === "Maria")?.off.includes("thu")) fail("expected Maria off on Thursday");
+  if ((await shift("thu_morning_counter")).person !== "Jonas") fail(`expected Jonas on Thursday morning, got: ${reply.body}`);
+  const run = await until("the chat's run done", async () => ((await json("/agentos/runs?target=schedule:week")) as Run[]).find((r) => r.status === "done"));
+  const calls = (await detailOf(run.id)).filter((d) => d.kind === "tool_call").map((d) => `${d.tool}:${d.result?.status}`);
+  for (const expected of ["set_time_off:executed", "find_available:executed", "assign_shift:executed", "reply_in_chat:executed"]) {
+    if (!calls.includes(expected)) fail(`expected ${expected} in the run, got: ${calls.join(", ")}`);
+  }
+  console.log("E2E: shifts chat passed (Maria is out Thursday -> time off -> find cover -> Jonas takes the shift -> reply)");
+
+  // Taking a shift from someone who can work it waits for the manager.
+  await say("/api/shifts/tue_evening_counter/notes", "noted", "Jonas asked about this one");
+  await say("/api/shifts/tue_evening_counter/notes", "noted", "@agent find someone to swap", true);
+  const proposal = await until("a proposal for the swap", async () => ((await json("/agentos/proposals?target=schedule:week")) as { id: string; status: string; input: { person?: string } }[]).find((p) => p.status === "pending"));
+  if ((await shift("tue_evening_counter")).person !== "Jonas") fail("the shift must stay with Jonas until the manager accepts");
+  await post(`/agentos/proposals/${proposal.id}/approve`, { by: sam });
+  if ((await shift("tue_evening_counter")).person !== proposal.input.person) fail("accepting the proposal should move the shift");
+  console.log(`E2E: shifts swap passed (@agent find someone to swap -> proposal -> accepted -> ${proposal.input.person} has the shift)`);
+
+  // Nobody goes over their hours: refused, and the agent says who could take it.
+  await say("/api/shifts/sat_evening_counter/notes", "noted", "@agent give this one to Lena anyway", true);
+  const note = await until("the agent's note on the refusal", async () => (await shift("sat_evening_counter")).notes.find((n) => n.author === "Agent"));
+  if (!/over their 32/.test(note.body)) fail(`expected the hours rule as the reason, got: ${note.body}`);
+  if ((await shift("sat_evening_counter")).person !== null) fail("the refused shift must stay open");
+  if (((await json("/agentos/runs?target=schedule:week")) as Run[]).length !== 3) fail("expected three runs: the note without @agent starts none");
+  console.log("E2E: shifts refusal passed (@agent give this one to Lena anyway -> refused: over her hours -> says who could)");
+}
+
 /** The tickets demo: a comment that tags @agent makes the agent take the ticket, comment and hand it back. */
 async function ticketScenarios() {
   type Ticket = { id: string; status: string; assignee: string; comments: { id: string; author: string; body: string }[] };
@@ -359,10 +408,36 @@ async function ticketScenarios() {
   await post("/agentos/events", { artifact: "ticket:t_2", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: plain.id });
   if (((await json("/agentos/runs?target=ticket:t_2")) as Run[]).length) fail("a comment without @agent must not start a run");
   console.log("E2E: tickets passed (@agent on a ticket -> in progress -> comment -> in review, back to Sam)");
+
+  // Story 2: closing a ticket is a person's call. The agent's change waits as a proposal until someone accepts it.
+  const tag = async (ticketId: string, body: string) => {
+    const saved = (await post(`/api/tickets/${ticketId}/comments`, { body })) as { id: string };
+    await post("/agentos/events", { artifact: `ticket:${ticketId}`, change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: saved.id, meta: { mentionsAgent: true } });
+  };
+  type Pending = { id: string; status: string; input: { status?: string } };
+  await tag("t_2", "@agent close this, it shipped last week");
+  const proposal = await until("a proposal to close the ticket", async () => ((await json("/agentos/proposals?target=ticket:t_2")) as Pending[]).find((p) => p.status === "pending"));
+  if (proposal.input.status !== "done") fail(`expected a proposal to move the ticket to done, got: ${JSON.stringify(proposal.input)}`);
+  if (((await json("/api/tickets/t_2")) as Ticket).status === "done") fail("the ticket must not be closed before a person accepts");
+  await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "u_sam", name: "Sam" } });
+  if (((await json("/api/tickets/t_2")) as Ticket).status !== "done") fail("accepting the proposal should close the ticket");
+  console.log("E2E: tickets approval passed (@agent close this -> proposal -> a person accepts -> done)");
+
+  // Story 3: the agent asks before it acts, and the answer continues the work.
+  await tag("t_3", "@agent take this one, and ask me who should review it");
+  const question = await until("the agent's question", async () => ((await json("/agentos/approvals?target=ticket:t_3")) as { id: string; status: string; options?: string[] }[]).find((a) => a.status === "pending"));
+  if (question.options?.join() !== "Sam,Alex") fail(`expected the reviewers as options, got: ${JSON.stringify(question.options)}`);
+  await post(`/agentos/approvals/${question.id}/answer`, { choice: "Alex", by: { kind: "human", id: "u_sam", name: "Sam" } });
+  const reviewed = await until("the ticket in review with the reviewer the person chose", async () => {
+    const t = (await json("/api/tickets/t_3")) as Ticket;
+    return t.status === "in_review" ? t : undefined;
+  });
+  if (reviewed.assignee !== "Alex") fail(`expected the ticket with Alex, as answered, got: ${reviewed.assignee}`);
+  console.log("E2E: tickets question passed (@agent ... ask me -> question -> answer -> in review with Alex)");
 }
 
 try {
-  await (app === "quotes" ? quoteScenarios() : app === "tickets" ? ticketScenarios() : scenarios());
+  await (app === "quotes" ? quoteScenarios() : app === "tickets" ? ticketScenarios() : app === "shifts" ? shiftScenarios() : scenarios());
 } catch (err) {
   fail((err as Error).stack ?? String(err));
 }

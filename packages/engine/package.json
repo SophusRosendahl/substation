@@ -6,8 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./vite": { "types": "./dist/vite.d.ts", "default": "./dist/vite.js" }
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
   },
   "engines": { "node": ">=22.13" },
   "dependencies": {

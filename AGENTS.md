@@ -1,91 +1,79 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repo. Needs Node 22.13+. How runs, harnesses and approvals work: `docs/guide.md`.
+For coding agents working in this repo. Needs Node 22.13+. Run `npm run check` before you finish.
 
 ## What this is
 
-agentos is the plumbing between an app's objects (documents, comments, tasks) and the agent harness that does the work. It is not an agent loop: harnesses (Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit today; LangGraph, QM later) run the agent; agentos gives them context and policy-checked tools, records every change in an event log, and streams agent activity to the app's UI.
+agentos connects an app's items (tickets, documents, comments) to an agent harness. It is not an agent loop: a harness (Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit) runs the agent. agentos turns people's changes into runs, gives the agent context and policy-checked tools, and keeps every change in one event log.
 
-## Layout
+## The one path
 
-- `packages/core` — the contract (`src/contract.ts`), the three define helpers (`src/define.ts`), tool specs, `describeResult` and `formatZodError` (`src/tools.ts`), the prompt compiler `compilePrompt` (`src/prompt.ts`), `validateRegistry` (`src/registry.ts`). Start here.
-- `packages/engine` — `AgentOS` (`src/os.ts`): the one entry point, `new AgentOS({ harness, model, apiKey, api })` with `serve()`, `tools()`, `add()`, `record()`, `runs()`, `waitForAgent()`, and the starter it sets up in memory (in development; `starters` turns it on or off); `identify` says who is calling, and `serve({ host })` listens on localhost unless told otherwise; `add()` and `tools()` replace the engine, and the old one finishes the calls it is in the middle of before it closes (`engine.retire()`); built on `createEngine` (`src/engine.ts`), storage adapter + SQLite (`src/storage.ts`), HTTP handler and SSE (`src/http.ts`), the app's own API and production server (`appApi`, `HttpError`, `serveApp` in `src/app.ts`), Vite plugin (`src/vite.ts`: engine, app API and worker in dev), the starter agent setup it writes for a change no interaction handles (`scaffoldAgent`, `src/scaffold.ts`), and the engine module it writes for an app with none (`scaffoldEngine`).
-- `packages/client` — harness client: `createClient`, `workLoop` (`src/index.ts`), `runSession`, which every adapter uses to call tools and end runs (`src/session.ts`); the Pi adapter `runWithPi` (`src/pi.ts`); the Claude Agent SDK adapter `runWithClaudeAgent` (`src/claude-agent.ts`); the ready worker for all four harnesses (`src/worker/index.ts`: `@agentos/client/worker` for AgentOS and the Vite plugin, the `agentos-worker` command in production; `AGENTOS_HARNESS` picks the harness, Python ones run `agentos_client.worker` with uv) with a real model when a key is set, else the mocked one (`src/worker/model.ts`; the mock is `@agentos/client/mock`, its scenarios in `src/worker/script.ts`, served by `mock.ts` for Pi and `mock-server.ts` for the Anthropic and OpenAI APIs).
-- `packages/client-py` — the Python client `agentos_client` (`Client`, `work_loop`, `RunSession`; standard library only), its worker `agentos_client.worker`, the Hermes adapter `run_with_hermes` (`agentos_client/hermes.py`) and the NeMo Agent Toolkit adapter `run_with_nat` (`agentos_client/nat.py`). A uv project; `--extra hermes` or `--extra nat` installs one harness (not both: their dependencies conflict).
-- `packages/kits` — ready-made agent modules on the app's own data (the app passes a store). Use one before writing these yourself; no app UI.
-  - `textDocuments` (`src/text.ts`): `read_document`, `propose_edit` (quote checks; approval rules as policy), resolvers `document`, `related`.
-  - `commentThreads` (`src/threads.ts`): @agent trigger, `thread` resolver, `reply_to_thread`, instructions, `post` (a person's comment).
-  - `taskTracker` (`src/tasks.ts`): trigger, `task` and `people` resolvers, `update_task`, `comment_on_task`, `create_task`, instructions, `create` / `update` / `comment` (people's changes).
-  - `workflowSteps` (`src/steps.ts`): work in steps that people sign off (`signOff`) before the next starts. `trigger(name)` and `instructions(name)` per step, `step` resolver, `set_field`, `submit_step`, `own` / `saveData` / `flowOf` (as `within`) for the app's own step actions, `start` / `comment` / `approve` (people's changes). A sign-off is a person's change, not a proposal.
-- `packages/react` — the React connector: browser client (`src/client.ts`, no React), hooks (`src/hooks.tsx`; `useAgentic` connects an item: records people's changes after the app's save, refreshes on changes, shows the agent's activity), components for the agent's work (`src/components.tsx`), mentions (`src/mention.tsx`), a text document with tracked changes (`src/text.tsx`), fields an agent fills (`src/fields.tsx`, `AgentFields`), a run's effects (`src/effects.ts`) and the default look (`styles.css`). Use its components before writing your own UI for any of these.
-- `examples/tickets` — the default demo (`npm run dev`): a small ticket tracker where a comment that tags @agent makes the agent take the ticket, comment and hand it back in review. The shortest complete app; start here.
-  - `server/tickets.ts` — the data (in memory) and the two changes anyone makes, each one zod schema and one function for people and the agent; `server/api.ts` — the routes the page calls.
-  - `agent/tools.ts` — `update_ticket` (policy: `done` is denied, only a person closes a ticket) and `comment_on_ticket`; `agent/interactions.ts` — the `ticket` resolver and `ticket.mention`; `agent/os.ts` — `new AgentOS({ interactions, api })`.
-  - `src/TicketPage.tsx` — the page's saves in `useAgentic`, which records them and shows the agent's run. `test/tickets.test.ts` — the agent side on a real engine.
-- `examples/contract-review` — the larger demo (`npm run dev:contract`): documents with tracked changes, approval rules, and a task board.
-  - `agent/interactions.ts` — what triggers the agent, what context it gets, what it may do. Every export is registered, so export only interactions from it.
-  - `agent/actions.ts` — the kits, created on the app's stores. Approval rules decide `propose_edit`; where none applies, a comment that asked for direct edits applies them (`fallback`). Your own actions (`defineAction`) go here too; your own resolvers (`defineResolver`) go in `agent/resolvers.ts` (the demo has none, so create it).
-  - `agent/db.ts`, `agent/seed.ts` — the app's own data (SQLite, one JSON record per row): documents, comments, approval rules, people, and tasks with their activity, as the stores the kits take
-  - `agent/os.ts` — wiring: `new AgentOS({ interactions, api, data })` with every export of `interactions.ts` and the app's API; the harness and model come from the environment. You don't need to edit it.
-  - `server/api.ts` — the app's own API, routes in `appApi({ "POST /comments": ... })` (`body(schema)` validates, `HttpError` answers 4xx, `os` records into the AgentOS serving the API). People's comments and task changes go through the kits' doors (`comments.post(os, input, user)`), which store them and record the event:
-    - `comment.created` (`meta.target = doc:<docId>`, `meta.thread`), from `comments.post`;
-    - `task.created` / `task.updated` (`meta.target = board:tasks`) and `task_comment.created` (`meta.target = task:<taskId>`), from `tasks.create` / `update` / `comment`;
-    - `rule.created` / `rule.updated` / `rule.deleted` (`meta.target = doc:<docId>`), recorded here. `POST /api/docs/:id/reset` puts a document back to its seed text.
-  - `server.ts` — `await os.serve({ app: import.meta.dirname })`: pages (Vite in `npm run dev`, which runs `tsx watch`; the `dist` build with `NODE_ENV=production`, `npm start`), the API, the engine under `/agentos` and the worker, on one port
-  - `vite.config.ts` — React, Tailwind and the `@` alias; no agentos plugin (AgentOS serves the rest). The worker runs the harness in `AGENTOS_HARNESS`, with a real model when the app's `.env` has a key (`ANTHROPIC_API_KEY`, or `AGENTOS_MODEL` with its key), else the mocked one
-  - `src/` — React UI (document page, Rules page, Tasks page), the agent's part from `@agentos/react`
-- `examples/quotes` — the second demo: a quote in three steps (intake, products and prices, PDF) on `workflowSteps`, with its own actions `set_offer_lines` and `make_pdf` (`agent/actions.ts`), a PDF made with pdf-lib (`server/pdf.ts`) and one React page (`src/QuotePage.tsx`). Same layout as contract-review. `npm run dev:quotes` from the root, with its own `.env`.
-- `notebooks/build-an-agentic-app.ipynb` — the developer demo: a notebook in Deno's Jupyter kernel that installs what it needs, writes a plain React ticket tracker into `notebooks/my-tickets` (git-ignored), and connects it with `new AgentOS()`, `useAgentic`, the starter and `os.tools()`. Only the framework's public API: no helper files or patches. Its outputs and the screenshots in `notebooks/images` are saved, so it reads on GitHub; re-run it and re-save them when its steps change. CI executes it with `jupyter nbconvert --execute` on each harness. `npm run notebook`.
-- `e2e/` — agentos's end-to-end test bed, driving the demo through its HTTP API only. Runs with no network: the model is mocked.
-  - It starts each app's `server.ts`, so the worker is the shipped one (`@agentos/client/worker`), with `AGENTOS_MODEL=mock`.
-  - `run.ts`: the scenarios; `replay.ts`: re-runs a run on a copy of the data.
-- `evals/agent-dx` — tasks for measuring coding agents, and a runner. Not a spec for your work.
+An app meets agentos in four places. `examples/tickets` is the shortest complete app (about 300 lines): read it first. `examples/shifts` is the lead demo, with more tools and a policy function.
+
+| Where | What | In `examples/tickets` |
+| --- | --- | --- |
+| Server | `agentos({ interactions, api })`, then `os.serve({ app })` | `agent/os.ts`, `server.ts` |
+| API | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls | `server/api.ts` |
+| Agent | `defineAction` (a tool), `defineResolver` (what it reads), `defineInteraction` (what wakes it) | `agent/tools.ts`, `agent/interactions.ts` |
+| Page | `useAgentic(ref, saves)` records people's changes; `<Proposals>` and `<Questions>` show the agent's | `src/TicketPage.tsx` |
+
+There is no other entry point: no Vite plugin to add, no server to write, no files generated for you.
+
+## Map
+
+- `packages/core`: the contract and the three define helpers. [README](packages/core/README.md)
+- `packages/engine`: `AgentOS`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
+- `packages/react`: `useAgentic`, hooks and components for the agent's work. [README](packages/react/README.md)
+- `packages/kits`: ready-made agent modules (text documents, comment threads, tasks, workflow steps). Use one before writing your own. [README](packages/kits/README.md)
+- `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
+- `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
+- `examples/shifts`: the lead demo (`npm run dev`): a week's shift schedule with a chat, notes that tag the agent, and one policy that applies, proposes or refuses. `examples/tickets` (`npm run dev:tickets`): the shortest app. `examples/contract-review` (`npm run dev:contract`): documents, approval rules, tasks, on the kits. `examples/quotes` (`npm run dev:quotes`): work in steps.
+- `docs/tutorials`: the shifts story, and four short ones on the ticket tracker. `docs/guide.md`: runs, harness adapters, authentication, approvals. `notebooks/`: story 1 as a Deno notebook.
+- `e2e/`: drives each demo over HTTP with the mocked model. `evals/agent-dx`: tasks for measuring coding agents; not a spec for your work.
 
 ## Rules
 
-1. One way to do each thing. Use `defineInteraction`, `defineAction`, `defineResolver`; do not add alternatives.
+Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md), same numbers. Read the full rule before you work on what it covers.
+
+1. One way to do each thing: `defineInteraction`, `defineAction`, `defineResolver`. Do not add alternatives.
 2. Interactions reference action and resolver objects, never names as strings.
-3. Action names are snake_case; they are tool names the agent sees.
-4. An event is a change to an artifact. Reads, progress and tool calls are not events; they go in the run's detail. A tool that only reads is `defineAction({ readOnly: true, ... })`: the engine records the call but logs no event.
-5. Policy is enforced by the engine, never by the harness. Use `propose` for anything that changes user content unless told otherwise.
-6. Errors must state the fix. Errors thrown in `check` or `execute` reach the agent as tool errors, so write them for the agent. Validate your API's request bodies with zod and word the failures with `formatZodError` from `@agentos/core`.
-7. Do not add dependencies on Vercel products.
-8. Edits target exact quotes, not positions. When an action's input can go out of date, give it a `check` that throws an error stating the fix: it runs before the call is applied or proposed, and again on approval, where a failure marks the proposal `stale` with the message as `staleReason`. In `execute`, throw `StaleError` for the same case.
-9. Events whose actor is an agent never trigger interactions (no loops), nor do the engine's own `run`, `proposal` and `approval` events. People's changes are recorded from the React UI with `useAgentic` (`@agentos/react`); server code records with `os.record()` (`os` in an API route's context).
-10. Keep `meta` to small scalars (strings up to 200 characters). Use `meta.target` to route an event to the artifact it concerns. An action's `target` is the artifact it changes, where the UI shows the result (`doc:<docId>` for edits, `thread:<threadId>` for replies); its `within` is the artifact the target belongs to, which the engine writes into the change event's `meta.target` (a reply is within `doc:<docId>`), so a page needs one watch for people's changes and the agent's. Split refs with `parseArtifact(ref)`, not `split(":")`.
-11. Two kinds of approval, never mixed (see `docs/BRIEF-approvals.md`): policy approval of an action's effect is `propose` (a proposal); the agent asking first is an approval request (`approval:<id>`). The engine owns requests; the harness owns pausing and resuming. A harness with its own "ask the user" tool (the Claude Agent SDK's AskUserQuestion, Hermes's clarify) names it at claim (`ask`) and its adapter maps it to `client.requestApproval()`; only harnesses without one (Pi, the NeMo Agent Toolkit) get the built-in `request_approval` tool. Never let an agentos tool trigger the harness's own approval prompt.
-12. Rules your users set (e.g. "edits to §12 need approval") belong in a policy function that reads app data and returns `{ decision, reason }`; see `policy` in `packages/kits/src/text.ts`, which the demo feeds its rules through `textDocuments({ rules, fallback })`. User rules override the app's defaults: put a default in the branch where no rule applies. Never enforce rules in the harness or the UI.
-13. An answer to a run that ended `needs_input` starts a continuation run with `continuation` in its context package. Don't add another way to resume. New input for a running run reaches its agent only through a refused `finish` (`code: "new_input"`), and only for a harness that claimed with `midRun`; never interrupt a running agent with it.
-14. The engine compiles the prompt, the tool descriptions and the result text the model sees (`docs/BRIEF-agent-interface.md`). Adapters pass `pkg.prompt`, `pkg.tools` and `result.text` on unchanged; they never word prompts, policy notes or results of their own. To change what the model reads, change `packages/core/src/prompt.ts` or `tools.ts`, for every harness at once.
-15. Policy functions are synchronous and fail closed: one that throws or returns no decision denies the call. They run on every call and again on approval (`ctx.approvedBy` is set). One verdict covers the whole call: when parts of one input need different outcomes, say in the action's description that the agent should send them in separate calls. Tool specs and `npm run check` show such tools as `dynamic`; the `reason` goes back to the agent with the result.
+3. Action names are snake_case: they are the tool names the agent sees.
+4. An event is a change to an artifact. Reads, progress and tool calls are not events. A tool that only reads has `readOnly: true`.
+5. Policy is enforced by the engine, never by the harness or the UI. Use `propose` for anything that changes user content unless told otherwise.
+6. Errors state the fix. Errors from `check` and `execute` reach the agent, so write them for the agent. Word request-body failures with `formatZodError`.
+7. No dependencies on Vercel products.
+8. Edits target exact quotes, not positions. An input that can go out of date gets a `check`; `execute` throws `StaleError`.
+9. Events whose actor is an agent never trigger interactions. People's changes are recorded with `useAgentic` in the page, or `os.record()` on the server.
+10. Keep `meta` to small scalars. `meta.target` routes an event to the artifact it concerns; an action's `target` is what it changes, `within` what that belongs to. Split refs with `parseArtifact(ref)`, not `split(":")`.
+11. Two kinds of approval, never mixed: a policy's `propose` (a proposal), and the agent asking first (an approval request). See `docs/BRIEF-approvals.md`.
+12. Rules your users set belong in a policy function that reads app data. Never in the harness or the UI.
+13. An answer to a run that ended `needs_input` starts a continuation run. Do not add another way to resume.
+14. The engine compiles the prompt, the tool descriptions and the result text. Adapters pass them on unchanged.
+15. Policy functions are synchronous and fail closed. One verdict covers the whole call.
 
 ## Adding an interaction
 
-The quickest start: connect the item in React (`useAgentic`), run the dev server and tag @agent on it. agentos writes `agent/<type>.ts` (what the agent reads, and the interaction) and `agent/tools.ts` (every export is a tool the interaction offers), and registers it in `agent/interactions.ts`; edit them from there. By hand, in `examples/contract-review` (any app with the same `agent/` files works the same way):
+Details and a worked example: [`docs/adding-an-interaction.md`](docs/adding-an-interaction.md).
 
-0. **A kit first** — if `@agentos/kits` covers the artifact (text documents, comment threads, tasks), give it a store for your data in `agent/db.ts`, create it in `agent/actions.ts` and list its parts in an interaction (step 5); its doors replace step 2 and its tests are in `packages/kits/test`. Otherwise:
-1. **App data** — the table and its functions in `agent/db.ts`.
-2. **The human change** — in `server/api.ts`, validate the body, write the data, then record it with the route's `os`: `os.record({ artifact: "task:<id>", change: "created", actor: user, meta: { mentionsAgent: mentionsAgent(title), target: "doc:<docId>" } })` (`mentionsAgent` from `@agentos/core`; the UI uses the same rule). `meta.mentionsAgent` is what the trigger filters on; `meta.target` lets a page watching the document see it live.
-3. **Resolver** — in `agent/resolvers.ts`, fetch what the agent needs from the trigger (`parseArtifact(trigger.artifact).id`). Its `name` is the key in the context and the heading of its prompt section. A resolver listed by several interactions gets each one's trigger: check the artifact type. When the interaction groups events, a run can have several `inputs`: cover each (the demo's `request` joins every input comment). Give the agent what it needs to start, the artifact in full and its neighbours as a list to open with a read action; `render` sets how the result reads, `maxChars` its budget (default 12 000).
-4. **Action** — in `agent/actions.ts`: a zod `input` of JSON types (`.describe()` where the value comes from in the context), `target` = the artifact it changes (`task:<id>`), `within` when a page watches the artifact that one belongs to (`board:tasks`, so the agent's change reaches it like a person's), a `label` (how a call reads in the UI: `({ title }) => \`New task: ${title}\``), a `policy`, a `check` if the input can go stale, and `execute`, which runs only when applied or approved. A top-level `rationale: string` in the input becomes the proposal's `rationale`. When people can make the same change in the UI, both doors share one zod schema and one app function: the route validates with it, the action's input extends it (`taskChange` in `packages/kits/src/tasks.ts`, used by `PATCH /api/tasks/:id` and `update_task`).
-5. **Interaction** — `export const taskCreated = defineInteraction({ name: "task.created_mention", trigger: { on: "task.created", when: (e) => e.meta?.mentionsAgent === true }, context: [task, document], instructions, actions: [proposeSubtasks] })` (names are unique: the demo already has `task.mention`) in `agent/interactions.ts`. Exporting it registers it. Add `group: (e) => <artifact ref>` to the trigger when events about the same thing should be handled together and one run at a time (the demo groups comments by thread and task comments by ticket). Instructions route by intent first ("a question: answer it; a change: …"); when you add an intent, check the other actions' descriptions for "always" or "never" rules it would break.
-6. **Test** — in the app's `test/` folder, like `packages/kits/test/kits.test.ts` (add the folder to the `test` script's list for a new app): stores and an engine on `sqliteStorage(":memory:")`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and close the engine in `after()`.
-7. **Mock scenario** — the mocked model runs in dev when no API key is set, and always in e2e and replay. Its scenarios are in `packages/client/src/worker/script.ts`, shared by every harness; it only knows those and says so for anything else. Add a scenario for the new behaviour, and an e2e case in `e2e/run.ts` to guard it. A question the agent asks is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
-8. Run `npm run check`.
+1. A kit first, if `@agentos/kits` covers the artifact.
+2. The person's change: wrap the page's save in `useAgentic`, or call `os.record()` in the API route.
+3. A resolver for what the agent reads.
+4. An action for each thing it may do, with a `policy`.
+5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
+6. A test in the app's `test/` folder, on a real engine (`examples/tickets/test/tickets.test.ts`).
+7. A scenario for the mocked model (`packages/client/src/worker/script.ts`) and an e2e case (`e2e/run.ts`).
+8. `npm run check`.
 
 ## Commands
 
-- `npm install` — also builds `packages/*`. Fails on Node older than 22.13.
-- `npm run check` — typecheck (packages, the example, package tests, `scripts/`, `evals/`, `e2e/`), then registry validation: JSON on stdout, a one-line summary on stderr, exit 1 on errors. It loads `agent/os.ts` and reports `not_registered` for an exported interaction the OS does not run, plus `engine_trigger`, duplicate names and invalid input schemas; warnings include `unused_action`. It checks every app under `examples/` that has `agent/interactions.ts`; a new app also needs adding to the `check` script's `tsc -b` list to be typechecked. Run it before you finish.
-- `npm test` — core, engine, client, kits and React tests.
-- `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` — the Python client and the Hermes adapter, against a fake model; `--extra nat` for the NeMo Agent Toolkit adapter. Needs uv.
-- `npm run e2e` — the tickets demo's scenario (`E2E_APP=tickets` runs only that), then contract review's approval-rule, ask-first, hero, reads, edit-directly, ticket, assign-work and follow-up scenarios against the mocked model, then the quotes demo's (`E2E_APP=quotes` runs only those; `PORT` picks the port). `AGENTOS_HARNESS=claude-agent npm run e2e` runs them on the Claude Agent SDK, `AGENTOS_HARNESS=hermes` on Hermes and `AGENTOS_HARNESS=nat` on the NeMo Agent Toolkit (both need uv); CI runs all four. It starts its own dev server on its own data, so it can run next to `npm run dev`.
-- `npm run dev` — the tickets demo with the ready worker: any of the four harnesses (`AGENTOS_HARNESS`), a real model when the app's own `.env` has a key, else the mocked one (a key that is only in the shell is not used unless `AGENTOS_MODEL` names its provider). `AGENTOS_MODEL=mock` forces the mocked model; `AGENTOS_WORKER=off` starts no worker, so you can drive runs by hand over HTTP; `AGENTOS_MOCK_DELAY_MS` is the mock's pause per step (default 600).
-- `npm run dev:contract`, `npm run dev:quotes` — the contract-review and quotes demos, the same way.
-- `npm run notebook` — the notebook in JupyterLab. Needs Deno (`deno jupyter --install`) and uv.
-- `npm run replay <runId>` — re-runs a run against the mocked model on a copy of the data.
-- After changing `packages/*`, run `npm run build` (or `npm run check`) so the example picks it up.
+Options and environment variables: [`docs/commands.md`](docs/commands.md).
+
+- `npm install`: also builds `packages/*`.
+- `npm run check`: typecheck, then validate every app's interactions. JSON on stdout, exit 1 on errors, each with its fix.
+- `npm test`: unit tests. `npm run e2e`: the demos end to end, mocked model, no network.
+- `npm run dev`: the shifts demo on http://localhost:5173, with the mocked model unless the app's `.env` has a key.
+- `npm run build`: after changing `packages/*`, so the examples pick it up.
 
 ## Design briefs
 
-`docs/BRIEF.md`, `docs/BRIEF-approvals.md` and `docs/BRIEF-agent-interface.md` (prompt, tools, input, queueing) are binding for v0. When a change would break one of their decisions, stop and say so instead of working around it.
+`docs/BRIEF.md`, `docs/BRIEF-approvals.md` and `docs/BRIEF-agent-interface.md` are binding for v0. When a change would break one of their decisions, stop and say so instead of working around it.

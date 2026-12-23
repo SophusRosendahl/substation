@@ -47,7 +47,7 @@ for (const app of apps) {
     const os = (await load("os.ts")).os as AgentOS | undefined;
     const engine = os?.engine;
     if (!engine?.interactions) {
-      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/os.ts must export the OS: \`export const os = new AgentOS({ interactions: Object.values(interactions), api })\`. Without it no interaction runs.` });
+      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/os.ts must export the OS: \`export const os = agentos({ interactions: Object.values(interactions), api })\`. Without it no interaction runs.` });
     } else {
       const registered = new Set(engine.interactions.map((i) => i.name));
       for (const i of interactions.filter((i) => !registered.has(i.name))) {

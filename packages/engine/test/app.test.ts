@@ -1,6 +1,6 @@
 /**
- * The app's own API (appApi) and the production server (serveApp), on real
- * servers (port 0). Every test closes its server and engine.
+ * The app's own API (appApi), and AgentOS serving it in production with the
+ * engine and the web build, on real servers. Every test closes its server.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { z } from "zod";
-import { appApi, createEngine, HttpError, serveApp, sqliteStorage } from "../src/index.js";
+import { agentos, appApi, HttpError } from "../src/index.js";
 
 const notes = new Map([["n1", { id: "n1", title: "First" }]]);
 const api = appApi({
@@ -79,18 +79,43 @@ test("appApi: calls next for paths outside its prefix", async (t) => {
   assert.equal(await (await fetch(`${base}/apiary`)).text(), "next");
 });
 
-test("serveApp: the engine, the app's API and the web build on one server", async (t) => {
-  const dist = mkdtempSync(path.join(tmpdir(), "agentos-dist-"));
-  mkdirSync(path.join(dist, "assets"));
-  writeFileSync(path.join(dist, "index.html"), "<!doctype html><title>app</title>");
-  writeFileSync(path.join(dist, "assets", "app.js"), "console.log(1)");
-  const engine = createEngine({ interactions: [], storage: sqliteStorage(":memory:") });
-  const log = t.mock.method(console, "log", () => {});
-  const base = await listening(t, serveApp({ engine, api, dist, port: 0, host: "127.0.0.1" }), () => {
-    engine.close();
-    rmSync(dist, { recursive: true, force: true });
+/** A port nothing listens on. */
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
   });
-  assert.match(String(log.mock.calls[0]?.arguments[0]), new RegExp(`AGENTOS_URL=${base.replace("127.0.0.1", "localhost")}/agentos`));
+
+/** NODE_ENV=production and no worker, for this test only. */
+function production(t: TestContext) {
+  const saved = { NODE_ENV: process.env.NODE_ENV, AGENTOS_WORKER: process.env.AGENTOS_WORKER };
+  process.env.NODE_ENV = "production";
+  process.env.AGENTOS_WORKER = "off";
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+test("AgentOS in production: the engine, the app's API and the web build on one server, on localhost", async (t) => {
+  const app = mkdtempSync(path.join(tmpdir(), "agentos-app-"));
+  mkdirSync(path.join(app, "dist", "assets"), { recursive: true });
+  writeFileSync(path.join(app, "dist", "index.html"), "<!doctype html><title>app</title>");
+  writeFileSync(path.join(app, "dist", "assets", "app.js"), "console.log(1)");
+  production(t);
+  t.mock.method(console, "log", () => {});
+  const system = agentos({ api, data: path.join(app, "data") });
+  const port = await freePort();
+  t.after(async () => {
+    await system.stop();
+    rmSync(app, { recursive: true, force: true });
+  });
+  await system.serve({ app, port, host: "127.0.0.1" });
+  const base = `http://127.0.0.1:${port}`;
 
   assert.equal((await fetch(`${base}/agentos/runs?target=doc:d1`)).status, 200);
   assert.deepEqual(await (await fetch(`${base}/api/notes/n1`)).json(), { id: "n1", title: "First" });
@@ -109,17 +134,23 @@ test("serveApp: the engine, the app's API and the web build on one server", asyn
   assert.equal((await fetch(`${base}/docs`, { method: "POST" })).status, 405);
 
   // A request line that is not a URL ("//") gets the page, and the server keeps running.
-  const { port, hostname } = new URL(base);
-  const status = await new Promise<number>((resolve, reject) => request({ host: hostname, port, path: "//" }, (res) => (res.resume(), resolve(res.statusCode ?? 0))).on("error", reject).end());
+  const status = await new Promise<number>((resolve, reject) => request({ host: "127.0.0.1", port, path: "//" }, (res) => (res.resume(), resolve(res.statusCode ?? 0))).on("error", reject).end());
   assert.equal(status, 200);
   assert.equal((await fetch(`${base}/api/notes/n1`)).status, 200);
+
+  // In production an @agent on a change nothing handles starts nothing: only the app's own interactions run.
+  const event = { artifact: "note:n1", change: "commented", actor: { kind: "human", id: "u_1" }, meta: { mentionsAgent: true } };
+  assert.equal((await fetch(`${base}/agentos/events`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(event) })).status, 200);
+  assert.deepEqual(await (await fetch(`${base}/agentos/runs?target=note:n1`)).json(), []);
 });
 
-test("serveApp: says to build first when there is no web build", () => {
-  const engine = createEngine({ interactions: [], storage: sqliteStorage(":memory:") });
-  try {
-    assert.throws(() => serveApp({ engine, dist: path.join(tmpdir(), "agentos-no-such-dist") }), /Run npm run build first/);
-  } finally {
-    engine.close();
-  }
+test("AgentOS in production: says to build first when there is no web build", async (t) => {
+  production(t);
+  const app = mkdtempSync(path.join(tmpdir(), "agentos-app-"));
+  const system = agentos({ data: path.join(app, "data") });
+  t.after(async () => {
+    await system.stop();
+    rmSync(app, { recursive: true, force: true });
+  });
+  await assert.rejects(system.serve({ app, port: await freePort() }), /Run npm run build first/);
 });

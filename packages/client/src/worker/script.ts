@@ -108,6 +108,71 @@ const summaries: Record<string, [outcome: "done" | "failed", summary: string]> =
   error: ["failed", "The edits could not be applied: the quoted text is no longer in the contract."],
 };
 
+/**
+ * The shifts demo's script. In the chat: "Maria is out Thursday, cover her shift" (time off, then cover: applied at
+ * once). In a shift's note: "@agent find someone to swap" (taking a shift from someone who can work it: a proposal)
+ * and "@agent give this one to Lena anyway" (over her hours: refused, so it says who could take it instead).
+ */
+function shiftsStep(prompt: string, turn: number, results: ToolOutcome[]): ToolCall[] {
+  const text = field(prompt, "text") ?? "";
+  // Set when the request is a note on a shift; the answer goes where the request came from.
+  const noted = field(prompt, "shiftId");
+  const say = (body: string) => (noted ? call("note_on_shift", { shiftId: noted, body }) : call("reply_in_chat", { body }));
+  const finish = (summary: string) => [call("finish", { outcome: "done", summary })];
+  const at = (steps: ToolCall[][]) => steps[Math.min(turn, steps.length - 1)]!;
+  const title = (id: string) => id.replace(/_/g, " ");
+  // Who the tracker says can take the shift (fewest hours first), and what the policy decided about the change.
+  const free = [...(results.find((r) => r.name === "find_available")?.text ?? "").matchAll(/"name":"(\w+)"/g)].map((m) => m[1]!);
+  const change = results.find((r) => r.name === "assign_shift");
+  const decided = !change ? undefined : change.text.startsWith("Proposal") ? "proposed" : change.text.startsWith("Denied") || change.isError ? "denied" : "executed";
+  const holder = (id: string) => new RegExp(`"id":\\s*"${id}",[^}]*?"person":\\s*"(\\w+)"`).exec(prompt)?.[1];
+  const outcome = (id: string, person: string) =>
+    decided === "executed" ? `${person} takes ${title(id)}.`
+    : decided === "proposed" ? `I'd give ${title(id)} to ${person}, but ${holder(id) ?? "someone"} has it and can work it, so that waits for your approval.`
+    : `I could not give ${title(id)} to ${person}. ${(change?.text ?? "").replace(/^Denied: /, "").replace(/ Use find_available.*/, "")}`;
+
+  const out = /(\w+) is (?:out|off|sick|away)(?: on)? (\w+day)/i.exec(text);
+  if (out) {
+    const [person, day] = [out[1]!, out[2]!.slice(0, 3).toLowerCase()];
+    const shift = new RegExp(`"id":\\s*"(${day}_\\w+)",[^}]*?"person":\\s*"${person}"`).exec(prompt)?.[1];
+    if (!shift) {
+      return at([
+        [call("set_time_off", { person, day })],
+        [say(`Noted: ${person} is off on ${day}. They had no shift that day, so nothing needs cover.`)],
+        finish(`Recorded ${person}'s day off; nothing to cover.`),
+      ]);
+    }
+    return at([
+      [call("report_progress", { message: `Marking ${person} off on ${day}…` }), call("set_time_off", { person, day })],
+      [call("report_progress", { message: `Looking for cover for ${title(shift)}…` }), call("find_available", { shiftId: shift })],
+      free[0] ? [call("assign_shift", { shiftId: shift, person: free[0] })] : [say(`${person} is off on ${day}, but nobody can take ${title(shift)}: everyone else is off, working that day or at their hours.`)],
+      free[0] ? [say(`${person} is off on ${day}. ${outcome(shift, free[0])}`)] : finish(`Recorded ${person}'s day off; found nobody to cover ${title(shift)}.`),
+      finish(`Recorded ${person}'s day off and ${decided === "executed" ? "covered" : "tried to cover"} ${title(shift)}.`),
+    ]);
+  }
+  const anyway = /\bto (\w+) anyway/i.exec(text)?.[1];
+  if (noted && anyway) {
+    return at([
+      [call("assign_shift", { shiftId: noted, person: anyway })],
+      decided === "denied" ? [call("find_available", { shiftId: noted })] : [say(outcome(noted, anyway))],
+      decided === "denied" ? [say(`${outcome(noted, anyway)} ${free.length ? `${free.join(" or ")} could take it.` : "Nobody else can take it either."}`)] : finish(`Handled ${title(noted)}.`),
+      finish(decided === "denied" ? `Could not give ${title(noted)} to ${anyway}; said who could take it.` : `Handled ${title(noted)}.`),
+    ]);
+  }
+  if (noted && /\b(swap|cover|someone)\b/i.test(text)) {
+    return at([
+      [call("report_progress", { message: `Looking for someone for ${title(noted)}…` }), call("find_available", { shiftId: noted })],
+      free[0] ? [call("assign_shift", { shiftId: noted, person: free[0] })] : [say(`Nobody can take ${title(noted)}: everyone else is off, working that day or at their hours.`)],
+      free[0] ? [say(outcome(noted, free[0]))] : finish(`Found nobody for ${title(noted)}.`),
+      finish(decided === "proposed" ? `Proposed ${free[0]} for ${title(noted)}; it waits for approval.` : `Looked for someone for ${title(noted)}.`),
+    ]);
+  }
+  return at([
+    [say(`I'm the mocked model, so I only know three requests: "Maria is out Thursday, cover her shift" here in the chat, and on a shift's notes "@agent find someone to swap" and "@agent give this one to Lena anyway". For anything else, ${REAL_MODEL}.`)],
+    [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
+  ]);
+}
+
 /** The tool calls for the next model turn. */
 export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: ScriptInput): ToolCall[] {
   // New input came back from finish: handle its newest request as a run of its own, from the step reached since.
@@ -123,16 +188,62 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       results: results.slice(newAt + 1),
     });
   }
+  // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
+  if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
   // A starter setup agentos wrote for a new kind of change: answer straight away, honestly.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");
     const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
-    // The tickets notebook once its tools are in (notebooks/build-an-agentic-app.ipynb, step 4): take the ticket, then hand it back.
+    // The tickets demo (examples/tickets, and the notebook once its tools are in): take the ticket, then hand it back;
+    // or, by what the comment asks, propose closing it, or ask who reviews it first.
     if (tagged[1] === "ticket" && own.includes("update_ticket") && own.includes("comment_on_ticket")) {
       const ticketId = field(prompt, "id");
       // Back to whoever tagged the agent: the author of the last comment that tags it.
       const person = [...prompt.matchAll(/"author":\s*"([^"]+)",\s*"body":\s*"@agent/g)].at(-1)?.[1] ?? field(prompt, "assignee");
+      // What the person asked: the last comment that tags the agent.
+      const asked = [...prompt.matchAll(/"body":\s*"((?:[^"\\]|\\.)*@agent(?:[^"\\]|\\.)*)"/g)].at(-1)?.[1] ?? "";
+      // "@agent close this": closing is the person's call, so the engine holds it as a proposal.
+      if (/\bclose\b/i.test(asked)) {
+        // What the engine's policy decided about the change: proposed (the demo's), executed or denied.
+        // Read from the result text, which every harness passes on unchanged.
+        const result = results.find((r) => r.name === "update_ticket")?.text ?? "Proposal";
+        const decided = result.startsWith("Proposal") ? "proposed" : result.startsWith("Denied") || results.some((r) => r.name === "update_ticket" && r.isError) ? "denied" : "executed";
+        const [said, summary] =
+          decided === "executed" ? ["Closed, as you asked.", "Closed the ticket."]
+          : decided === "proposed" ? [`Closing a ticket is yours to approve, ${person}: I've proposed it. Accept it on the ticket and it is done.`, "Proposed closing the ticket; it waits for your approval."]
+          : [`I may not close tickets, ${person}, so I've left it as it is.`, "Could not close the ticket: the policy does not allow it."];
+        const closing = [
+          [call("report_progress", { message: "Asking to close the ticket…" }), call("update_ticket", { ticketId, status: "done" })],
+          [call("comment_on_ticket", { ticketId, body: said })],
+          [call("finish", { outcome: "done", summary })],
+        ];
+        return closing[Math.min(turn, closing.length - 1)]!;
+      }
+      // "@agent take this one, and ask me who should review it": ask first, then follow the answer.
+      if (/\bask\b/i.test(asked)) {
+        const REVIEWERS = ["Sam", "Alex"];
+        const continuation = prompt.split("## Continuation")[1];
+        // A harness that waits in the run gets the answer as the ask's result; one that ends the run gets it in a continuation run.
+        const askedAt = results.findIndex((r) => r.name === "request_approval" && !r.isError && REVIEWERS.some((n) => r.text.includes(n)));
+        const answer = askedAt >= 0 ? results[askedAt]!.text : continuation === undefined ? undefined : continuation.slice(Math.max(0, continuation.search(/answered/i)));
+        if (answer === undefined) {
+          const ask = [
+            [call("update_ticket", { ticketId, status: "in_progress", assignee: "Agent" })],
+            [call("request_approval", { question: "Who should review this when I'm done?", options: REVIEWERS })],
+            [call("finish", { outcome: "needs_input", summary: "Took the ticket and asked who should review it." })],
+          ];
+          return ask[Math.min(turn, ask.length - 1)]!;
+        }
+        const reviewer = REVIEWERS.find((n) => answer.includes(n)) ?? person;
+        const after = [
+          [call("comment_on_ticket", { ticketId, body: `I'm the mocked model, so this is scripted: a real model would do the work here. Handing it to ${reviewer} for review, as you said.` })],
+          [call("update_ticket", { ticketId, status: "in_review", assignee: reviewer })],
+          [call("finish", { outcome: "done", summary: `Did the work and moved the ticket to in review for ${reviewer}.` })],
+        ];
+        // In the same run the ask took two turns (take the ticket, ask); a continuation run starts at 0.
+        return after[Math.min(Math.max(0, askedAt >= 0 ? turn - 2 : turn), after.length - 1)]!;
+      }
       const steps = [
         [call("update_ticket", { ticketId, status: "in_progress", assignee: "Agent" })],
         [call("report_progress", { message: "Reading the ticket…" })],
@@ -171,7 +282,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   // The ask took the first turn; the work after the answer starts at turn 0.
   const at = answeredInRun ? turn - 1 : turn;
 
-  const unknownInteraction = [[call("finish", { outcome: "failed", summary: `Mocked model: no scenario for an interaction with the tools ${tools.join(", ")}. Add one in harness/script.ts, or ${REAL_MODEL}.` })]];
+  const unknownInteraction = [[call("finish", { outcome: "failed", summary: `Mocked model: no scenario for an interaction with the tools ${tools.join(", ")}. Add one in packages/client/src/worker/script.ts, or ${REAL_MODEL}.` })]];
   const unknownRequest = [
     [call("reply_to_thread", { threadId, body: `I'm the mocked model, so I only know the scripted demo: ${SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
     [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],

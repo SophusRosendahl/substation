@@ -1,0 +1,22 @@
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #1a1a1a; }
+main { display: grid; grid-template-columns: 1fr 340px; gap: 24px; min-height: 100vh; padding: 16px 24px; box-sizing: border-box; }
+aside { padding-left: 24px; border-left: 1px solid #e4e4e4; }
+h1, h2 { margin: 8px 0; font-size: 18px; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { padding: 4px; border: 1px solid #e4e4e4; vertical-align: top; text-align: left; }
+thead th { text-transform: capitalize; background: #f5f5f5; }
+tbody th { width: 96px; }
+th small, .shift small { display: block; font-weight: normal; color: #666; }
+td { height: 56px; }
+td.off { background: repeating-linear-gradient(45deg, #f3f3f3, #f3f3f3 6px, #fff 6px, #fff 12px); }
+.shift { display: block; box-sizing: border-box; width: 100%; margin-bottom: 4px; padding: 6px; border: 1px solid transparent; border-radius: 6px; font: inherit; text-align: left; cursor: pointer; }
+.shift.counter { background: #e3efff; }
+.shift.kitchen { background: #fdeccf; }
+.shift[aria-pressed="true"] { border-color: #1a1a1a; }
+.shift[data-moving] { opacity: 0.45; }
+.shift.proposed { border: 2px dashed #5b6ee1; background: #fff; cursor: default; }
+.shift.proposed button { margin: 4px 4px 0 0; }
+article { max-width: 520px; margin-top: 16px; }
+textarea { display: block; box-sizing: border-box; width: 100%; min-height: 56px; margin: 8px 0; padding: 8px; font: inherit; }
+.agent { padding: 8px 12px; border-radius: 6px; background: #eef4ff; }
+[role="alert"] { color: #b00020; }

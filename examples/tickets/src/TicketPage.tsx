@@ -1,8 +1,12 @@
-import { useAgentic } from "@agentos/react";
+import { Proposals, Questions, useAgentic } from "@agentos/react";
 import { useCallback, useState } from "react";
 import { api, useLoad } from "./api";
 
 const STATUSES = ["todo", "in_progress", "in_review", "done"];
+
+type TicketChange = { status?: string; assignee?: string };
+/** A change the agent proposed, in words. */
+const describe = ({ status, assignee }: TicketChange) => [status && `Move to ${status.replace("_", " ")}`, assignee && `assign to ${assignee}`].filter(Boolean).join(", ") || "Change the ticket";
 
 export function TicketPage({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [ticket, reload, error] = useLoad(useCallback(() => api.ticket(id), [id]));
@@ -46,6 +50,11 @@ export function TicketPage({ id, onChanged }: { id: string; onChanged: () => voi
           <b>Agent</b> {actions.active ? (actions.run.progress ?? "working…") : (actions.run.summary ?? actions.run.status)}
         </p>
       )}
+      {/* What the agent wants to do but may not on its own (a change whose policy is "propose"), with Accept and Reject.
+          The changes it made directly already show above, as the ticket's status and assignee. */}
+      <Proposals target={`ticket:${id}`} tool="update_ticket" direct={false} render={(call) => <>{describe(call.input as TicketChange)}</>} />
+      {/* What the agent asks before it acts, with its options as buttons. */}
+      <Questions target={`ticket:${id}`} />
       <h2>Comments</h2>
       {ticket.comments.map((c) => (
         <p key={c.id}>

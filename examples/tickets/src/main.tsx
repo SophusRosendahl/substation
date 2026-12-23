@@ -1,4 +1,5 @@
 import { AgentosBrowserClient, AgentosProvider } from "@agentos/react";
+import "@agentos/react/styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./style.css";

@@ -384,25 +384,28 @@ function ProposalCard({ call, render }: { call: ToolCallView; render: (call: Too
  * The agent's calls of `tool` on `target`: every pending proposal with Accept
  * and Reject, calls the policy applied directly (seen live on this page), then
  * the latest `settled` decided proposals. `render` draws the change itself
- * from `call.input`.
+ * from `call.input`. `direct={false}` leaves out the calls applied directly,
+ * for a tool whose direct changes already show on the page (a ticket's status).
  */
 export function Proposals({
   target,
   tool,
   render,
   settled = 3,
+  direct: showDirect = true,
   className,
 }: {
   target: ArtifactRef;
   tool: string;
   render: (call: ToolCallView) => ReactNode;
   settled?: number;
+  direct?: boolean;
   className?: string;
 }) {
   const { calls, error } = useToolCalls(tool, target);
   if (error) return <Problem what="The agent's suggestions" error={error} />;
   const pending = calls.filter((c) => c.status === "pending").reverse();
-  const direct = calls.filter((c) => c.status === "executed").reverse();
+  const direct = showDirect ? calls.filter((c) => c.status === "executed").reverse() : [];
   const decided = calls.filter((c) => c.status !== "pending" && c.status !== "executed").slice(-settled).reverse();
   const shown = [...pending, ...direct, ...decided];
   if (!shown.length) return null;

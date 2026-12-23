@@ -1,6 +1,6 @@
 /**
  * The harness worker: claims runs from the engine at AGENTOS_URL and runs each
- * on a harness. AgentOS starts it (`new AgentOS({ harness, model, apiKey })`);
+ * on a harness. AgentOS starts it (`agentos({ harness, model, apiKey })`);
  * in production run the `agentos-worker` command with AGENTOS_URL set.
  *
  * AGENTOS_HARNESS picks the harness: "pi" (default; Pi's agent loop),

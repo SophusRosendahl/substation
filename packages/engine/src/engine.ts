@@ -110,8 +110,8 @@ export interface Engine {
   subscribe(targets: ArtifactRef[], listener: EventListener, onClose?: () => void): () => void;
   /**
    * Calls `listener` with each person's change whose type (`ticket.commented`)
-   * no interaction's trigger is on. The Vite plugin uses it in dev to write a
-   * starter agent setup for it. Returns unsubscribe.
+   * no interaction's trigger is on. AgentOS uses it in development to set up a
+   * starter for it. Returns unsubscribe.
    */
   onUnmatched(listener: EventListener): () => void;
   /**
@@ -122,8 +122,7 @@ export interface Engine {
   retrigger(seq: number): Promise<Run[]>;
   /**
    * Stops the engine: ends live streams and long polls (pending claims return
-   * null), stops the sweeper and closes storage. The Vite plugin calls it when
-   * agent/engine.ts is reloaded.
+   * null), stops the sweeper and closes storage.
    */
   close(): void;
   /**
@@ -246,7 +245,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   function assertOpen() {
-    if (closed) throw new EngineError(503, "This engine was closed (the dev server reloaded agent/engine.ts). Retry the request.");
+    if (closed) throw new EngineError(503, "This engine was closed (the server stopped, or replaced it after add() or tools()). Retry the request.");
   }
 
   // --- live fan-out ---------------------------------------------------------
