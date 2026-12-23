@@ -11,7 +11,7 @@ evals/agent-dx/results
 .venv
 __pycache__
 packages/engine/test/.app-*
-notebooks/my-tickets
+demos/my-tickets
 .tools
 deno.lock
 .ipynb_checkpoints

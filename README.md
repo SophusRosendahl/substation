@@ -112,7 +112,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 - **A ticket tracker where tagging the agent on a ticket makes it do the work.** `npm run dev:tickets`, the shortest complete app. Three short walkthroughs build on it: [tag the agent](docs/tutorials/01-tag-the-agent.md), [let it act within limits](docs/tutorials/02-within-limits.md), [when it needs to ask](docs/tutorials/03-ask-first.md). [`examples/tickets`](examples/tickets)
 - **A document editor where the agent's edits are tracked changes** (the recording above). `npm run dev:contract`, select text in §7 and comment `@agent align this with our liability cap in the playbook`. The people using the app set which edits need approval, on the Rules page. [`examples/contract-review`](examples/contract-review)
 - **Work in steps that people sign off.** `npm run dev:quotes`: the agent fills in a quote from an email, a person approves each step, and the agent makes the PDF. [`examples/quotes`](examples/quotes)
-- **Story 1 as a notebook**, from an empty folder, cell by cell: [`notebooks/build-an-agentic-app.ipynb`](notebooks/build-an-agentic-app.ipynb). It reads on GitHub with its outputs saved; `npm run notebook` runs it (needs Deno and uv).
+- **Story 1 as a notebook**, from an empty folder, cell by cell: [`demos/build-an-agentic-app.ipynb`](demos/build-an-agentic-app.ipynb). It reads on GitHub with its outputs saved; `npm run demo` runs it (needs Deno and uv).
 
 ## How it works
 

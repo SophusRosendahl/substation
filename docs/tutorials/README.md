@@ -31,4 +31,4 @@ The same parts, in larger apps:
 
 - **A document editor where the agent's edits are tracked changes.** `npm run dev:contract`: comment `@agent align this with our liability cap` on a contract clause. The agent proposes edits, and the people using the app set the rules for which ones need approval. ([`examples/contract-review`](../../examples/contract-review))
 - **Work in steps that people sign off.** `npm run dev:quotes`: the agent fills in a quote, a person approves each step, and the agent makes the PDF. ([`examples/quotes`](../../examples/quotes))
-- **The first story as a notebook**, building the ticket tracker from an empty folder, cell by cell. `npm run notebook` (needs Deno and uv). ([`notebooks/build-an-agentic-app.ipynb`](../../notebooks/build-an-agentic-app.ipynb))
+- **The first story as a notebook**, building the ticket tracker from an empty folder, cell by cell. `npm run demo` (needs Deno and uv). ([`demos/build-an-agentic-app.ipynb`](../../demos/build-an-agentic-app.ipynb))

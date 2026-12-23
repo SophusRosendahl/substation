@@ -117,7 +117,7 @@ work_loop(client, handle)
 
 ## AgentOS: one object for your app
 
-`new AgentOS()` is where an app starts with Substation. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+`new AgentOS()` is where an app starts with Substation. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`demos/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
 
 ```ts
 import { AgentOS } from "@substation/engine";
