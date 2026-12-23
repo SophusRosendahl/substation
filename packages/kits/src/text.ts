@@ -5,7 +5,7 @@
  * `document` / `related` resolvers. The app keeps the documents; it passes
  * a store.
  */
-import { defineAction, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@agentos/core";
+import { defineAction, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@substation/core";
 import { z } from "zod";
 import { plainId } from "./shared.js";
 

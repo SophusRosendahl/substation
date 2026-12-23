@@ -1,5 +1,5 @@
 /**
- * People's changes recorded from the browser: AgentosBrowserClient.record
+ * People's changes recorded from the browser: SubstationBrowserClient.record
  * against a real engine over HTTP, with an engine that can be "down", and an
  * outbox in a fake storage that outlives a client (a reload).
  */
@@ -8,9 +8,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineInteraction, type LogEvent, type Principal } from "@agentos/core";
-import { createEngine, createHandler, sqliteStorage } from "@agentos/engine";
-import { AgentosBrowserClient } from "../src/client.js";
+import { defineInteraction, type LogEvent, type Principal } from "@substation/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
+import { SubstationBrowserClient } from "../src/client.js";
 
 const sam: Principal = { kind: "human", id: "u_sam", name: "Sam" };
 
@@ -28,9 +28,9 @@ async function setup(t: TestContext) {
   const unsubscribe = engine.subscribe(["ticket:t_1"], (e) => e.artifact === "ticket:t_1" && events.push(e));
   const memory = new Map<string, string>();
   const storage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v) };
-  const clients: AgentosBrowserClient[] = [];
+  const clients: SubstationBrowserClient[] = [];
   const client = () => {
-    const c = new AgentosBrowserClient({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/agentos`, user: sam, storage });
+    const c = new SubstationBrowserClient({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/substation`, user: sam, storage });
     clients.push(c);
     return c;
   };

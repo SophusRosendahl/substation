@@ -3,7 +3,7 @@
  * the tool's policy, and each change goes through the same function a
  * person's change goes through (server/schedule.ts).
  */
-import { defineAction } from "@agentos/core";
+import { defineAction } from "@substation/core";
 import { z } from "zod";
 import { addMessage, addNote, assignment, assignShift, available, getPerson, getShift, setTimeOff, timeOff, whyNot } from "../server/schedule.js";
 

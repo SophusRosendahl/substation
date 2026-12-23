@@ -1,9 +1,9 @@
-# @agentos/core
+# @substation/core
 
 The contract every other package shares, and the three helpers an app defines its agent with.
 
 ```ts
-import { defineAction, defineInteraction, defineResolver, parseArtifact } from "@agentos/core";
+import { defineAction, defineInteraction, defineResolver, parseArtifact } from "@substation/core";
 import { z } from "zod";
 
 // What the agent reads first.

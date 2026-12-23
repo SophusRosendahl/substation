@@ -2,7 +2,7 @@
  * A run's effects: what it changed or tried to change, read from the run's
  * detail. The agent's report is its own account; this is the engine's record.
  */
-import type { ArtifactRef, RunDetailEntry } from "@agentos/core";
+import type { ArtifactRef, RunDetailEntry } from "@substation/core";
 
 /** Tools every run gets from the engine. They change no artifact, so they are not effects. */
 const BUILT_IN = new Set(["finish", "report_progress", "request_approval"]);

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { defineInteraction, ENGINE_HEADER, type LogEvent, type Principal, type StreamReady } from "@agentos/core";
+import { defineInteraction, ENGINE_HEADER, type LogEvent, type Principal, type StreamReady } from "@substation/core";
 import { createEngine, createHandler, sqliteStorage } from "../src/index.js";
 
 const human = { kind: "human", id: "u1" } as const;
@@ -99,25 +99,25 @@ async function openStream(t: TestContext, url: string, headers: Record<string, s
 
 test("a malformed path is a 400 and the server keeps answering", async (t) => {
   const { base, port } = await serve(t);
-  await error(await fetch(`${base}/agentos/runs/%E0%A4%A`), 400, /encodeURIComponent/);
+  await error(await fetch(`${base}/substation/runs/%E0%A4%A`), 400, /encodeURIComponent/);
   assert.equal(await rawStatus(port, "GET //[ HTTP/1.1"), 400);
-  await error(await fetch(`${base}/agentos/runs/r_missing`), 404, /Run r_missing does not exist/);
+  await error(await fetch(`${base}/substation/runs/r_missing`), 404, /Run r_missing does not exist/);
 });
 
 test("unknown routes are 404s that say where the routes are", async (t) => {
   const { base } = await serve(t);
-  await error(await fetch(`${base}/agentos/nope`), 404, /No route GET \/nope\. See HttpContract/);
-  await error(await fetch(`${base}/elsewhere`), 404, /mounted under \/agentos/);
+  await error(await fetch(`${base}/substation/nope`), 404, /No route GET \/nope\. See HttpContract/);
+  await error(await fetch(`${base}/elsewhere`), 404, /mounted under \/substation/);
 });
 
 test("bodies must be JSON objects sent as application/json", async (t) => {
   const { post } = await serve(t);
   const event = JSON.stringify({ artifact: "doc:d1", change: "updated", actor: human });
-  await error(await post("/agentos/events", event, "text/plain"), 415, /Content-Type: application\/json/);
-  await error(await post("/agentos/events", "null"), 400, /must be a JSON object/);
-  await error(await post("/agentos/events", "[]"), 400, /must be a JSON object/);
-  await error(await post("/agentos/events", "{"), 400, /not valid JSON/);
-  const ok = await post("/agentos/events", event);
+  await error(await post("/substation/events", event, "text/plain"), 415, /Content-Type: application\/json/);
+  await error(await post("/substation/events", "null"), 400, /must be a JSON object/);
+  await error(await post("/substation/events", "[]"), 400, /must be a JSON object/);
+  await error(await post("/substation/events", "{"), 400, /not valid JSON/);
+  const ok = await post("/substation/events", event);
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get(ENGINE_HEADER), "1");
   assert.equal(((await ok.json()) as LogEvent).artifact, "doc:d1");
@@ -126,23 +126,23 @@ test("bodies must be JSON objects sent as application/json", async (t) => {
 test("a body over 1 MB is a 413 that states the fix, with or without Content-Length", async (t) => {
   const { base, post } = await serve(t);
   const big = `{"pad":"${"x".repeat(1_000_000)}"}`;
-  await error(await post("/agentos/events", big), 413, /over 1 MB\. Send references/);
+  await error(await post("/substation/events", big), 413, /over 1 MB\. Send references/);
   const chunked = new Blob([big]).stream();
-  const res = await fetch(`${base}/agentos/events`, {
+  const res = await fetch(`${base}/substation/events`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: chunked,
     duplex: "half",
   } as RequestInit);
   await error(res, 413, /over 1 MB/);
-  await error(await fetch(`${base}/agentos/nope`), 404, /No route/);
+  await error(await fetch(`${base}/substation/nope`), 404, /No route/);
 });
 
 test("SSE: ready carries the log head, then the target's events (and those with meta.target) arrive live", async (t) => {
   const { base, record } = await serve(t);
   await record("doc:d1");
   await record("doc:d1");
-  const stream = await openStream(t, `${base}/agentos/events/stream?target=doc:d1`);
+  const stream = await openStream(t, `${base}/substation/events/stream?target=doc:d1`);
   assert.equal(stream.res.status, 200);
   assert.equal(stream.res.headers.get("content-type"), "text/event-stream");
   assert.equal(stream.res.headers.get(ENGINE_HEADER), "1");
@@ -156,7 +156,7 @@ test("SSE: ready carries the log head, then the target's events (and those with 
 test("SSE resume: the later of ?after and Last-Event-ID wins; backlog comes before ready", async (t) => {
   const { base, record } = await serve(t);
   for (let i = 0; i < 4; i++) await record("doc:d1");
-  const stream = await openStream(t, `${base}/agentos/events/stream?target=doc:d1&after=1`, { "last-event-id": "3" });
+  const stream = await openStream(t, `${base}/substation/events/stream?target=doc:d1&after=1`, { "last-event-id": "3" });
   assert.equal((await stream.event()).seq, 4);
   assert.equal(await stream.ready(), 4);
   await record("doc:d1");
@@ -167,7 +167,7 @@ test("SSE resume past the log end is clamped, so live events still arrive", asyn
   const { base, record } = await serve(t);
   await record("doc:d1");
   await record("doc:d1");
-  const stream = await openStream(t, `${base}/agentos/events/stream?target=doc:d1&after=99`);
+  const stream = await openStream(t, `${base}/substation/events/stream?target=doc:d1&after=99`);
   assert.equal(await stream.ready(), 2);
   await record("doc:d1");
   assert.equal((await stream.event()).seq, 3);
@@ -175,10 +175,10 @@ test("SSE resume past the log end is clamped, so live events still arrive", asyn
 
 test("SSE rejects a bad after, a bad target and a missing target before the stream opens", async (t) => {
   const { base } = await serve(t);
-  await error(await fetch(`${base}/agentos/events/stream?target=doc:d1&after=abc`), 400, /after must be a log seq/);
-  await error(await fetch(`${base}/agentos/events/stream?target=doc:d1`, { headers: { "last-event-id": "-1" } }), 400, /Last-Event-ID must be a log seq/);
-  await error(await fetch(`${base}/agentos/events/stream?target=nope`), 400, /artifact reference "type:id"/);
-  await error(await fetch(`${base}/agentos/events/stream`), 400, /Add \?target=/);
+  await error(await fetch(`${base}/substation/events/stream?target=doc:d1&after=abc`), 400, /after must be a log seq/);
+  await error(await fetch(`${base}/substation/events/stream?target=doc:d1`, { headers: { "last-event-id": "-1" } }), 400, /Last-Event-ID must be a log seq/);
+  await error(await fetch(`${base}/substation/events/stream?target=nope`), 400, /artifact reference "type:id"/);
+  await error(await fetch(`${base}/substation/events/stream`), 400, /Add \?target=/);
 });
 
 test("mounted after a JSON body parser (express.json()): the parsed body is used; a body read and dropped says so", async (t) => {
@@ -201,7 +201,7 @@ test("mounted after a JSON body parser (express.json()): the parsed body is used
     server.close();
     engine.close();
   });
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/agentos`;
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/substation`;
   const body = JSON.stringify({ artifact: "comment:c1", change: "created", actor: human });
   const ok = await fetch(`${base}/events`, { method: "POST", headers: { "content-type": "application/json" }, body });
   assert.equal(ok.status, 200, await ok.clone().text());
@@ -220,7 +220,7 @@ test("identify: no caller is 401; callers act as themselves; harness and human r
   const server = createServer(createHandler(engine, { identify: (req) => callers[req.headers.authorization ?? ""] })).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   t.after(() => (server.closeAllConnections(), server.close(), engine.close()));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/agentos`;
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/substation`;
   const call = (path: string, as: string | undefined, body?: object) =>
     fetch(`${base}${path}`, body ? { method: "POST", headers: { "content-type": "application/json", ...(as ? { authorization: as } : {}) }, body: JSON.stringify(body) } : { headers: as ? { authorization: as } : {} });
 

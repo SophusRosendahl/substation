@@ -2,18 +2,18 @@
  * The app's own data: documents, comments, approval rules, tasks and their
  * activity, each a JSON record in SQLite (node:sqlite), seeded on first boot.
  * The agent modules in actions.ts read and write it through these stores. Set
- * AGENTOS_DATA_DIR to change where the files live (replay and CI use a temp copy).
+ * SUBSTATION_DATA_DIR to change where the files live (replay and CI use a temp copy).
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { newId, type Activity, type CommentStore, type DocumentStore, type EditRule, type Task, type TaskStore, type TextDoc, type ThreadComment } from "@agentos/kits";
+import { newId, type Activity, type CommentStore, type DocumentStore, type EditRule, type Task, type TaskStore, type TextDoc, type ThreadComment } from "@substation/kits";
 import { seed, seedRules, seedTasks } from "./seed.js";
 
 /** An approval rule your users set on the Rules page; one per document or section. */
 export type Rule = EditRule & { id: string; note: string };
 
-export const dataDir = path.resolve(process.env.AGENTOS_DATA_DIR ?? "data");
+export const dataDir = path.resolve(process.env.SUBSTATION_DATA_DIR ?? "data");
 mkdirSync(dataDir, { recursive: true });
 const sql = new DatabaseSync(path.join(dataDir, "app.db"));
 sql.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (kind, id))");

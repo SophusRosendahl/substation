@@ -59,7 +59,7 @@ Approval of a harness's *own* tools (e.g. a shell command inside the harness) is
 - **Each harness adapter** maps the harness's native approval hook to `requestApproval`. Verify each hook against the harness's current docs; don't guess:
   - Pi: no native hook → expose the `request_approval` tool.
   - Later: LangGraph `interrupt()`/resume, the Claude Agent SDK permission callback, MCP elicitation for Hermes/MCP clients.
-- **No double approval:** adapters must configure the harness so agentos tools never trigger the harness's own approval prompt. Engine policy already covers them, without blocking.
+- **No double approval:** adapters must configure the harness so Substation tools never trigger the harness's own approval prompt. Engine policy already covers them, without blocking.
 - **Waiting has a limit:** default `timeoutMs` 10 minutes, configurable. On timeout the adapter stops waiting and ends the run with `finish({ outcome: "needs_input", summary })`. The request stays pending; a later answer starts a continuation run.
 
 ## React and demo (step 4)

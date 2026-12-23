@@ -3,7 +3,7 @@
  * about the agent. The page records each save in the event log itself, with
  * useAgentic (src/TicketPage.tsx).
  */
-import { appApi } from "@agentos/engine";
+import { appApi } from "@substation/engine";
 import { addComment, changeTicket, commentInput, getTicket, listTickets, ticketChange } from "./tickets.js";
 
 /** v0 has no sign-in: everyone is Sam. */

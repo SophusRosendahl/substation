@@ -14,14 +14,14 @@ const quiet = () => {};
 type Block = Record<string, unknown> & { type: string };
 type Req = { tools?: { name: string; input_schema?: Record<string, unknown> }[]; messages: { role: string; content: string | Block[] }[] };
 
-/** A fake model. `steps[i]` answers the i-th request that offers the agentos tools. */
+/** A fake model. `steps[i]` answers the i-th request that offers the Substation tools. */
 async function fakeModel(t: TestContext, steps: ((req: Req) => Block[] | Promise<Block[]>)[]) {
   const seen: { headers: IncomingHttpHeaders; body: Req }[] = [];
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const c of req) raw += c;
     const body = JSON.parse(raw || "{}") as Req;
-    const main = body.tools?.some((x) => x.name.startsWith("mcp__agentos__"));
+    const main = body.tools?.some((x) => x.name.startsWith("mcp__substation__"));
     if (main) seen.push({ headers: req.headers, body });
     const content = main ? await (steps[seen.length - 1] ?? (() => [{ type: "text", text: "Nothing more." }]))(body) : [{ type: "text", text: "OK" }];
     const stop = content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn";
@@ -48,7 +48,7 @@ async function fakeModel(t: TestContext, steps: ((req: Req) => Block[] | Promise
 }
 
 let n = 0;
-const use = (tool: string, input: object): Block => ({ type: "tool_use", id: `toolu_${++n}`, name: tool.startsWith("Ask") ? tool : `mcp__agentos__${tool}`, input });
+const use = (tool: string, input: object): Block => ({ type: "tool_use", id: `toolu_${++n}`, name: tool.startsWith("Ask") ? tool : `mcp__substation__${tool}`, input });
 const lastResult = (req: Req) => {
   const blocks = req.messages.flatMap((m) => (typeof m.content === "string" ? [] : m.content)).filter((b) => b.type === "tool_result");
   const c = blocks.at(-1)?.content;
@@ -73,8 +73,8 @@ test("tool calls go through the engine, and finish ends the run", async (t) => {
   assert.deepEqual(detail.filter((d) => d.kind === "progress").map((d) => d.kind === "progress" && d.message), ["Working"]);
   // request_approval is replaced by the native hook; the model sees the rest under the MCP prefix.
   const tools = model.seen[0]!.body.tools!.map((x) => x.name);
-  assert.ok(tools.includes("mcp__agentos__finish") && tools.includes("AskUserQuestion"));
-  assert.ok(!tools.includes("mcp__agentos__request_approval"));
+  assert.ok(tools.includes("mcp__substation__finish") && tools.includes("AskUserQuestion"));
+  assert.ok(!tools.includes("mcp__substation__request_approval"));
 });
 
 test("the model sees the engine's schema, and the engine validates the input", async (t) => {
@@ -84,7 +84,7 @@ test("the model sees the engine's schema, and the engine validates the input", a
     (req) => [use("finish", { outcome: "done", summary: lastResult(req) })],
   ]);
   await runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: "k" }, log: quiet });
-  const finish = model.seen[0]!.body.tools!.find((x) => x.name === "mcp__agentos__finish")!;
+  const finish = model.seen[0]!.body.tools!.find((x) => x.name === "mcp__substation__finish")!;
   const spec = pkg.tools.find((x) => x.name === "finish")!.inputSchema as Record<string, unknown>;
   assert.deepEqual(finish.input_schema?.properties, spec.properties);
   assert.deepEqual(finish.input_schema?.required, spec.required);

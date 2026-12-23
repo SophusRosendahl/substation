@@ -1,5 +1,5 @@
 /** Seed data: a contract whose §7 and §12 disagree on the liability cap, and the playbook that settles it. */
-import type { Person, Task, TextDoc } from "@agentos/kits";
+import type { Person, Task, TextDoc } from "@substation/kits";
 import type { Rule } from "./db.js";
 
 /** The demo's people. v0 has no auth: you are Sam. */

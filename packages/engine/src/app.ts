@@ -1,7 +1,7 @@
 /**
- * The app's own HTTP API, so an app writes routes, not a router. agentos does
+ * The app's own HTTP API, so an app writes routes, not a router. Substation does
  * not mediate this traffic: it is the app's API, next to the engine's.
- * `agentos({ api })` serves it.
+ * `new AgentOS({ api })` serves it.
  *
  *   // server/api.ts
  *   export const api = appApi({
@@ -13,7 +13,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { z } from "zod";
-import { formatZodError, type EventInput, type LogEvent } from "@agentos/core";
+import { formatZodError, type EventInput, type LogEvent } from "@substation/core";
 import { readJson } from "./http.js";
 
 /** Where an API records people's changes: the AgentOS serving it (or an engine). */
@@ -84,7 +84,7 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
   let attached: EventLog | undefined;
   const os: EventLog = {
     record: (event) => {
-      if (!attached) throw new HttpError("This API is not served by agentos yet, so its routes cannot record changes: pass it to agentos({ api }).", 500);
+      if (!attached) throw new HttpError("This API is not served by Substation yet, so its routes cannot record changes: pass it to new AgentOS({ api }).", 500);
       return attached.record(event);
     },
   };
@@ -172,7 +172,7 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
 /** Says so when the engine is reachable from other machines with no `identify`: anyone could then approve, claim runs and call tools. */
 export function warnIfOpen(host: string, identify: unknown): void {
   if (identify || LOOPBACK.has(host)) return;
-  console.warn(`[agentos] Listening on ${host} with no identify: anyone who can reach this server can approve proposals, claim runs and call tools as the agent. Pass identify (who is calling, from your session cookie and AGENTOS_TOKEN), or listen on localhost.`);
+  console.warn(`[substation] Listening on ${host} with no identify: anyone who can reach this server can approve proposals, claim runs and call tools as the agent. Pass identify (who is calling, from your session cookie and SUBSTATION_TOKEN), or listen on localhost.`);
 }
 
 /** Serves a web build: files from `root`, and its index.html for any other path, so client-side routes work. */

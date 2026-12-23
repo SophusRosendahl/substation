@@ -2,8 +2,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
-import { defineInteraction } from "@agentos/core";
-import { createEngine, createHandler, sqliteStorage } from "@agentos/engine";
+import { defineInteraction } from "@substation/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
 import { createClient } from "../src/index.js";
 
 export const human = { kind: "human", id: "u1", name: "Sam" } as const;
@@ -31,7 +31,7 @@ export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: 
     server.close();
     engine.close();
   });
-  const url = `http://localhost:${(server.address() as AddressInfo).port}/agentos`;
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/substation`;
   const client = createClient({ url, harness: "test", ...options });
   /** Records a comment, which queues one run. */
   const trigger = (id = "c1") => engine.record({ artifact: `comment:${id}`, change: "created", actor: human });

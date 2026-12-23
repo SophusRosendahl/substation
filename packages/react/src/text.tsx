@@ -5,7 +5,7 @@
  * is applied. A selection becomes a quote in one block: edits and comments
  * target exact quotes, not positions.
  */
-import type { ArtifactRef } from "@agentos/core";
+import type { ArtifactRef } from "@substation/core";
 import type { ReactNode } from "react";
 import { Proposals } from "./components.js";
 import { useProposals } from "./hooks.js";
@@ -32,7 +32,7 @@ export interface TextSuggestion {
 /** What the reader selected: a quote, or why the selection cannot be one. */
 export type TextSelection = { at: TextQuote; problem?: undefined } | { at: null; problem?: string };
 
-/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @agentos/kits takes). */
+/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @substation/kits takes). */
 export function editsOf(input: unknown): { find: string; replace: string; rationale?: string }[] {
   const edits = (input as { edits?: unknown } | null)?.edits;
   return Array.isArray(edits) ? edits.filter((e) => typeof e?.find === "string" && typeof e?.replace === "string") : [];
@@ -62,9 +62,9 @@ export function EditProposals({ target, tool = "propose_edit", className }: { ta
 /** One find/replace edit as a tracked change, e.g. to render a proposal. */
 export function TextChange({ find, replace, note }: { find: string; replace: string; note?: ReactNode }) {
   return (
-    <span data-agentos="text-change">
+    <span data-substation="text-change">
       <del>{find}</del> <ins>{replace}</ins>
-      {note && <span data-agentos="note">{note}</span>}
+      {note && <span data-substation="note">{note}</span>}
     </span>
   );
 }
@@ -87,12 +87,12 @@ function renderBlock(text: string, highlights: Range[], edits: Range[]): ReactNo
   for (let i = 0; i < cuts.length - 1; i++) {
     const [from, to] = [cuts[i]!, cuts[i + 1]!];
     let piece: ReactNode = text.slice(from, to);
-    if (highlights.some((r) => r.from < to && from < r.to)) piece = <mark data-agentos="highlight">{piece}</mark>;
+    if (highlights.some((r) => r.from < to && from < r.to)) piece = <mark data-substation="highlight">{piece}</mark>;
     const edit = edits.find((r) => r.from < to && from < r.to);
-    if (edit) piece = <del data-agentos-proposal-mark={edit.proposal}>{piece}</del>;
+    if (edit) piece = <del data-substation-proposal-mark={edit.proposal}>{piece}</del>;
     out.push(<span key={from}>{piece}</span>);
     for (const e of edits.filter((r) => r.to === to)) {
-      out.push(<ins key={`${from}:${e.proposal}`} data-agentos="inserted">{e.replace}</ins>);
+      out.push(<ins key={`${from}:${e.proposal}`} data-substation="inserted">{e.replace}</ins>);
     }
   }
   return out;
@@ -114,7 +114,7 @@ function offsetIn(block: Element, node: Node, offset: number): number {
   range.setStart(block, 0);
   range.setEnd(node, offset);
   const part = range.cloneContents();
-  part.querySelectorAll('[data-agentos="inserted"]').forEach((e) => e.remove());
+  part.querySelectorAll('[data-substation="inserted"]').forEach((e) => e.remove());
   return part.textContent?.length ?? 0;
 }
 
@@ -122,10 +122,10 @@ function selectionIn(blocks: readonly TextBlock[]): TextSelection {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return { at: null };
   const range = sel.getRangeAt(0);
-  const blockOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest("[data-agentos-block]");
+  const blockOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest("[data-substation-block]");
   const [first, last] = [blockOf(range.startContainer), blockOf(range.endContainer)];
   if (!first || first !== last) return { at: null, problem: "Select text within one block to comment on it." };
-  const id = first.getAttribute("data-agentos-block")!;
+  const id = first.getAttribute("data-substation-block")!;
   const text = blocks.find((b) => b.id === id)?.text ?? "";
   let [start, end] = [offsetIn(first, range.startContainer, range.startOffset), offsetIn(first, range.endContainer, range.endOffset)];
   while (start < end && /\s/.test(text[start]!)) start++;
@@ -165,9 +165,9 @@ export function TextDocument({
   }
   const select = onSelect && (() => onSelect(selectionIn(blocks)));
   return (
-    <div data-agentos="text-document" className={className} role="document" aria-label={label} onMouseUp={select} onKeyUp={select}>
+    <div data-substation="text-document" className={className} role="document" aria-label={label} onMouseUp={select} onKeyUp={select}>
       {blocks.map((b) => (
-        <p key={b.id} data-agentos-block={b.id}>
+        <p key={b.id} data-substation-block={b.id}>
           {renderBlock(b.text, marks.get(b.id)!.highlights, marks.get(b.id)!.edits)}
         </p>
       ))}

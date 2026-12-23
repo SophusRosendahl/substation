@@ -1,5 +1,5 @@
 /**
- * The agentos contract.
+ * The Substation contract.
  *
  * Everything that crosses a boundary (app <-> engine, engine <-> harness,
  * engine <-> frontend) is defined here. The engine, the TypeScript client and
@@ -47,9 +47,9 @@ export function parseArtifact(ref: ArtifactRef): { type: string; id: string } {
 /**
  * Every engine response carries this header. A client that gets a response
  * without it is talking to some other server (usually: the URL is missing the
- * mount path, e.g. `/agentos`).
+ * mount path, e.g. `/substation`).
  */
-export const ENGINE_HEADER = "x-agentos";
+export const ENGINE_HEADER = "x-substation";
 /**
  * The version of this contract, sent as the ENGINE_HEADER's value. A client
  * built for another version refuses to talk to the engine, with the fix.
@@ -424,7 +424,7 @@ export interface StreamReady {
 /**
  * The language-neutral contract. In v0 the engine is embedded in the app's
  * Node process and serves these routes under a mount path (default
- * `/agentos`); a standalone engine serves the same routes. Request bodies are
+ * `/substation`); a standalone engine serves the same routes. Request bodies are
  * JSON objects sent with `Content-Type: application/json`; errors are
  * `ErrorBody`. Routes marked [harness] are for harness workers; the rest are
  * for the app and its UI.

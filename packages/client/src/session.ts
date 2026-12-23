@@ -4,8 +4,8 @@
  * talk to their harness; this part is the same for all of them.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import type { ContextPackage, ToolResult } from "@agentos/core";
-import type { AgentosClient, RunEnd } from "./index.js";
+import type { ContextPackage, ToolResult } from "@substation/core";
+import type { SubstationClient, RunEnd } from "./index.js";
 
 /** How `session.end()` came out. */
 export type SessionEnd =
@@ -45,7 +45,7 @@ export interface RunSession {
 /** Summary of a run the harness had to stop, e.g. on SIGTERM. */
 export const STOPPED_SUMMARY = "Harness stopped before the run finished.";
 
-export function runSession(pkg: ContextPackage, client: AgentosClient, log: (line: string) => void): RunSession {
+export function runSession(pkg: ContextPackage, client: SubstationClient, log: (line: string) => void): RunSession {
   const runId = pkg.run.id;
   let finished = false;
   let ended = false;
@@ -104,7 +104,7 @@ export function runSession(pkg: ContextPackage, client: AgentosClient, log: (lin
  * `new_input`. Retries other failures with backoff (0.5 s, 1 s, 2 s, …) to ride
  * out an engine restart; throws after `attempts` tries.
  */
-export async function endRun(client: AgentosClient, runId: string, end: RunEnd, log: (line: string) => void, attempts = 5, key = `${runId}:harness-finish`): Promise<ToolResult> {
+export async function endRun(client: SubstationClient, runId: string, end: RunEnd, log: (line: string) => void, attempts = 5, key = `${runId}:harness-finish`): Promise<ToolResult> {
   for (let attempt = 1; ; attempt++) {
     let problem: string;
     try {

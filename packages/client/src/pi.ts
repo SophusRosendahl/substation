@@ -6,8 +6,8 @@
  */
 import { Agent, type AgentEvent, type AgentTool } from "@mariozechner/pi-agent-core";
 import type { AssistantMessage, Model } from "@mariozechner/pi-ai";
-import type { ContextPackage, ToolSpec } from "@agentos/core";
-import type { AgentosClient, RunEnd } from "./index.js";
+import type { ContextPackage, ToolSpec } from "@substation/core";
+import type { SubstationClient, RunEnd } from "./index.js";
 import { runSession, STOPPED_SUMMARY, type RunSession } from "./session.js";
 
 /**
@@ -18,7 +18,7 @@ import { runSession, STOPPED_SUMMARY, type RunSession } from "./session.js";
  * Approvals: Pi has no native "ask the user" hook (its beforeToolCall can only
  * block a call), so the engine's built-in `request_approval` tool is exposed as
  * the fallback. We never set beforeToolCall: engine policy already governs
- * every agentos tool, without blocking, so there is no second approval prompt.
+ * every Substation tool, without blocking, so there is no second approval prompt.
  */
 export function toPiTools(pkg: ContextPackage, session: RunSession): AgentTool[] {
   return pkg.tools.map((spec: ToolSpec): AgentTool => ({
@@ -61,7 +61,7 @@ export interface RunWithPiOptions {
  * engine can't be reached to end it, returns the intended end, so `workLoop`
  * (whose handler this fits) keeps trying it.
  */
-export async function runWithPi(pkg: ContextPackage, client: AgentosClient, options: RunWithPiOptions): Promise<RunEnd | void> {
+export async function runWithPi(pkg: ContextPackage, client: SubstationClient, options: RunWithPiOptions): Promise<RunEnd | void> {
   const maxTurns = options.maxTurns ?? 25;
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
   const session = runSession(pkg, client, log);

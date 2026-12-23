@@ -19,17 +19,17 @@
 
 body { @apply bg-background text-foreground antialiased; }
 
-/* @agentos/react components (agent status, questions, suggestions, steps) in this app's theme. */
-[data-agentos] {
-  --agentos-border: var(--color-border);
-  --agentos-muted: var(--color-muted-foreground);
-  --agentos-surface: var(--color-card);
-  --agentos-radius: var(--radius-md);
-  --agentos-accent: var(--color-primary);
-  --agentos-info: var(--color-blue-700);
-  --agentos-success: var(--color-emerald-700);
-  --agentos-warning: var(--color-amber-700);
-  --agentos-danger: var(--color-red-700);
+/* @substation/react components (agent status, questions, suggestions, steps) in this app's theme. */
+[data-substation] {
+  --substation-border: var(--color-border);
+  --substation-muted: var(--color-muted-foreground);
+  --substation-surface: var(--color-card);
+  --substation-radius: var(--radius-md);
+  --substation-accent: var(--color-primary);
+  --substation-info: var(--color-blue-700);
+  --substation-success: var(--color-emerald-700);
+  --substation-warning: var(--color-amber-700);
+  --substation-danger: var(--color-red-700);
 }
 
 @utility btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground hover:bg-primary/90 disabled:opacity-50; }

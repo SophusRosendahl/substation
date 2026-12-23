@@ -2,10 +2,10 @@
 
 Binding for v0, next to `BRIEF.md` and `BRIEF-approvals.md`. It fixes the four things every harness depends on: how the prompt is compiled, how tools are exposed, how the events that start a run reach the agent, and how several of them are queued. It came out of connecting four real harnesses (Pi, the Claude Agent SDK, Hermes and the NeMo Agent Toolkit); see `learnings-real-harness.md`.
 
-## 0. Two interfaces, one owned by agentos
+## 0. Two interfaces, one owned by Substation
 
-- **agentos ↔ harness** is the HTTP contract in `packages/core/src/contract.ts`: `claim`, `callTool`, `requestApproval`. It is language-neutral: a harness in Python (Hermes) uses the same routes as one in TypeScript.
-- **harness ↔ model** belongs to the harness. agentos never calls a model. The worker chooses the model and gives the harness its address and key.
+- **Substation ↔ harness** is the HTTP contract in `packages/core/src/contract.ts`: `claim`, `callTool`, `requestApproval`. It is language-neutral: a harness in Python (Hermes) uses the same routes as one in TypeScript.
+- **harness ↔ model** belongs to the harness. Substation never calls a model. The worker chooses the model and gives the harness its address and key.
 
 ## 1. The prompt is compiled by the engine
 
@@ -33,7 +33,7 @@ Rules:
 - **Four harnesses, one adapter each.** Pi, the Claude Agent SDK, Hermes and the NeMo Agent Toolkit. Each adapter turns the catalog into its harness's own tool format (a Pi `AgentTool`, an in-process MCP server, a Hermes toolset, NAT functions) and routes every call to the engine. There is no generic interface for other frameworks yet (no MCP server, no catalog route); supporting one means writing its adapter.
 - **The harness's own tools stay off.** Adapters switch off built-ins and toolsets (web search, shell, files), keeping only the native ask tool. A change to another system people see, such as a Linear issue, is an action whose `execute` calls that system's API, so policy and the event log cover it like any other.
 - **Every tool call happens in a run.** The run is the unit of permission (who the agent acts for, which interaction) and of audit. A future surface without a triggering event (chat, inbound MCP) starts a run first; it does not call tools outside one.
-- **Names** are snake_case and harness-neutral. Prompts and results use the bare name. An adapter may namespace a tool for its harness (the Claude Agent SDK shows `mcp__agentos__finish`) as long as the model can still match the bare name.
+- **Names** are snake_case and harness-neutral. Prompts and results use the bare name. An adapter may namespace a tool for its harness (the Claude Agent SDK shows `mcp__substation__finish`) as long as the model can still match the bare name.
 - **The description the model sees is compiled by the engine.** It is the action's `description` followed by a note on its policy: for `propose`, "Calling this creates a proposal: nothing changes until a person approves it."; for `dynamic`, that the app's rules decide each call and the result says which. Adapters do not add notes of their own. A `dynamic` action's description should still say when the agent should split a call (AGENTS.md rule 15).
 - **The schema** is the JSON Schema of the action's zod input (`inputJsonSchema`). Adapters convert it to their harness's format; they do not edit it.
 - **The model-facing text of a result is the engine's.** `ToolResult.text` is what the model sees. Adapters send it verbatim and flag `denied` and `error` results as errors where their harness can.

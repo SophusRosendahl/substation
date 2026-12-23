@@ -1,5 +1,5 @@
 /**
- * Framework-agnostic browser client for agentos: live event streams for the
+ * Framework-agnostic browser client for Substation: live event streams for the
  * watched artifacts, plus cached proposals, runs, approval requests and tool
  * calls per artifact. React hooks in `./index` are thin wrappers over this.
  */
@@ -19,7 +19,7 @@ import {
   type RunDetailEntry,
   type RunView,
   type StreamReady,
-} from "@agentos/core";
+} from "@substation/core";
 
 type Listener = (event: LogEvent) => void;
 
@@ -55,8 +55,8 @@ export interface RunWithDetail {
   detail: RunDetailEntry[];
 }
 
-export interface AgentosBrowserClientOptions {
-  /** Engine mount path or URL. Default `/agentos`. */
+export interface SubstationBrowserClientOptions {
+  /** Engine mount path or URL. Default `/substation`. */
   baseUrl?: string;
   /** The person using the app; recorded on their changes, approvals, rejections and answers. */
   user: Principal;
@@ -89,7 +89,7 @@ const RETRY_MAX_MS = 30_000;
 function defaultStorage(): Pick<Storage, "getItem" | "setItem"> {
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.getItem("agentos:probe"); // throws where storage is blocked
+      localStorage.getItem("substation:probe"); // throws where storage is blocked
       return localStorage;
     }
   } catch {
@@ -132,11 +132,11 @@ interface Stream {
 function targetError(target: string): Error | undefined {
   if (isArtifactRef(target)) return undefined;
   return new Error(
-    `agentos: target must be an artifact reference "type:id" with no empty part or whitespace, e.g. "doc:contract"; got ${JSON.stringify(target)}. If the id is still loading, render the component once it is known.`,
+    `substation: target must be an artifact reference "type:id" with no empty part or whitespace, e.g. "doc:contract"; got ${JSON.stringify(target)}. If the id is still loading, render the component once it is known.`,
   );
 }
 
-export class AgentosBrowserClient {
+export class SubstationBrowserClient {
   readonly baseUrl: string;
   /** Who answers, approves and cancels from this browser. Set it when the person switches user. */
   user: Principal;
@@ -151,8 +151,8 @@ export class AgentosBrowserClient {
   private retries = 0;
   private online = () => this.flush();
 
-  constructor(options: AgentosBrowserClientOptions) {
-    this.baseUrl = (options.baseUrl ?? "/agentos").replace(/\/$/, "");
+  constructor(options: SubstationBrowserClientOptions) {
+    this.baseUrl = (options.baseUrl ?? "/substation").replace(/\/$/, "");
     this.user = options.user;
     this.storage = options.storage ?? defaultStorage();
     if (typeof addEventListener === "function") addEventListener("online", this.online);
@@ -171,7 +171,7 @@ export class AgentosBrowserClient {
    * retry; rejects when the engine refuses it (the error states the fix).
    */
   async record(change: PersonChange): Promise<LogEvent | undefined> {
-    const error = targetError(change.artifact) ?? (/^[a-z][a-z0-9_]*$/.test(change.change) ? undefined : new Error(`agentos: change must be a snake_case word, e.g. "commented"; got ${JSON.stringify(change.change)}.`));
+    const error = targetError(change.artifact) ?? (/^[a-z][a-z0-9_]*$/.test(change.change) ? undefined : new Error(`substation: change must be a snake_case word, e.g. "commented"; got ${JSON.stringify(change.change)}.`));
     if (error) throw error;
     const pending: Pending = { ...change, actor: this.user, idempotencyKey: newKey() };
     this.save([...this.outbox(), pending]);
@@ -184,7 +184,7 @@ export class AgentosBrowserClient {
   }
 
   private outboxKey() {
-    return `agentos:outbox:${this.baseUrl}`;
+    return `substation:outbox:${this.baseUrl}`;
   }
 
   /** Read fresh each time: other tabs of the app share the outbox. */
@@ -244,7 +244,7 @@ export class AgentosBrowserClient {
       try {
         if ((await this.send(pending)) === undefined && this.retryTimer) return; // still failing: wait for the retry
       } catch (err) {
-        console.error(`agentos: the engine refused a recorded change (${pending.artifact} ${pending.change}): ${(err as Error).message}`);
+        console.error(`substation: the engine refused a recorded change (${pending.artifact} ${pending.change}): ${(err as Error).message}`);
       }
     }
   }
@@ -357,7 +357,7 @@ export class AgentosBrowserClient {
       if (source.readyState !== EventSource.CLOSED || s.source !== source || this.closed) return;
       if (!s.retries) {
         console.warn(
-          `agentos: the live event stream at ${this.baseUrl}/events/stream was refused; retrying with backoff (1 s to 30 s). Check that the app server is running and serves agentos at ${this.baseUrl}.`,
+          `substation: the live event stream at ${this.baseUrl}/events/stream was refused; retrying with backoff (1 s to 30 s). Check that the app server is running and serves Substation at ${this.baseUrl}.`,
         );
       }
       s.timer = setTimeout(() => this.open(s), Math.min(30_000, 1000 * 2 ** s.retries++));
@@ -544,24 +544,24 @@ export class AgentosBrowserClient {
     try {
       res = await fetch(url, body && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     } catch (err) {
-      throw new Error(`Cannot reach the agentos engine at ${url} (${(err as Error).message}). Is the app server running?`);
+      throw new Error(`Cannot reach the Substation engine at ${url} (${(err as Error).message}). Is the app server running?`);
     }
     if (!res.headers.has(ENGINE_HEADER)) {
       // Only a non-error answer from something else means baseUrl is wrong.
       throw new Error(
         res.status >= 500
-          ? `${url} answered HTTP ${res.status} before reaching the agentos engine: the app server (or a proxy in front of it) failed or is restarting. This retries on the next update.`
+          ? `${url} answered HTTP ${res.status} before reaching the Substation engine: the app server (or a proxy in front of it) failed or is restarting. This retries on the next update.`
           : res.status === 401 || res.status === 403
-            ? `${url} answered HTTP ${res.status}: an auth layer in front of the agentos engine refused the request.`
-            : `${url} answered HTTP ${res.status} but is not the agentos engine. Set baseUrl to the path the app serves agentos at (default "/agentos").`,
+            ? `${url} answered HTTP ${res.status}: an auth layer in front of the Substation engine refused the request.`
+            : `${url} answered HTTP ${res.status} but is not the Substation engine. Set baseUrl to the path the app serves Substation at (default "/substation").`,
       );
     }
     if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
-      throw new Error(`The agentos engine speaks contract version ${res.headers.get(ENGINE_HEADER)}; @agentos/react speaks ${CONTRACT_VERSION}. Use the same agentos version for the engine and the UI.`);
+      throw new Error(`The Substation engine speaks contract version ${res.headers.get(ENGINE_HEADER)}; @substation/react speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and the UI.`);
     }
     const data = (await res.json().catch(() => undefined)) as unknown;
     if (!res.ok) {
-      const error = new Error((data as ErrorBody | undefined)?.error ?? `The agentos engine answered HTTP ${res.status} for ${url}.`);
+      const error = new Error((data as ErrorBody | undefined)?.error ?? `The Substation engine answered HTTP ${res.status} for ${url}.`);
       throw Object.assign(error, { status: res.status });
     }
     return data as T;

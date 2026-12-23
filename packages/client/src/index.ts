@@ -15,7 +15,7 @@ import {
   type HttpContract,
   type RunStatus,
   type ToolResult,
-} from "@agentos/core";
+} from "@substation/core";
 import { endRun, STOPPED_SUMMARY } from "./session.js";
 
 export { runSession, STOPPED_SUMMARY, type RunSession, type SessionEnd } from "./session.js";
@@ -39,9 +39,9 @@ export type ApprovalOutcome =
   | { timedOut: true; approval: ApprovalRequest };
 
 export interface ClientOptions {
-  /** Engine URL including the mount path, e.g. `http://localhost:5173/agentos`. Default: $AGENTOS_URL. */
+  /** Engine URL including the mount path, e.g. `http://localhost:5173/substation`. Default: $SUBSTATION_URL. */
   url?: string;
-  /** Sent as `Authorization: Bearer <token>`, for an engine whose `identify` checks it. Default: $AGENTOS_TOKEN. */
+  /** Sent as `Authorization: Bearer <token>`, for an engine whose `identify` checks it. Default: $SUBSTATION_TOKEN. */
   token?: string;
   /** Name of this harness, recorded on claimed runs. */
   harness: string;
@@ -62,7 +62,7 @@ export interface ClientOptions {
   midRun?: boolean;
 }
 
-export interface AgentosClient {
+export interface SubstationClient {
   /** Long-polls for a run. Returns null when nothing was queued in time; call again. */
   claim(signal?: AbortSignal): Promise<ContextPackage | null>;
   /**
@@ -84,18 +84,18 @@ export interface AgentosClient {
 }
 
 /**
- * Why a response without the engine header did not come from agentos, by
+ * Why a response without the engine header did not come from Substation, by
  * status: a 5xx or 401/403 came from something in front of it; anything else
  * means the URL points elsewhere (`wrongUrl` says what to fix).
  */
 function notEngine(where: string, status: number, wrongUrl: string): string {
   if (status >= 500) {
-    return `${where} answered HTTP ${status} before reaching the agentos engine: the app server (or a proxy in front of it) failed or is restarting. Check the app server's log, e.g. for an error loading agent/engine.ts.`;
+    return `${where} answered HTTP ${status} before reaching the Substation engine: the app server (or a proxy in front of it) failed or is restarting. Check the app server's log, e.g. for an error loading agent/engine.ts.`;
   }
   if (status === 401 || status === 403) {
-    return `${where} answered HTTP ${status}: an auth layer in front of the agentos engine refused the request. Let the harness through it.`;
+    return `${where} answered HTTP ${status}: an auth layer in front of the Substation engine refused the request. Let the harness through it.`;
   }
-  return `${where} answered HTTP ${status} but is not an agentos engine. ${wrongUrl}`;
+  return `${where} answered HTTP ${status} but is not a Substation engine. ${wrongUrl}`;
 }
 
 
@@ -105,13 +105,13 @@ const RETRYABLE = Symbol("retryable");
 const retryable = (err: Error) => Object.assign(err, { [RETRYABLE]: true });
 const isRetryable = (err: unknown) => !!(err as { [RETRYABLE]?: boolean } | undefined)?.[RETRYABLE];
 
-export function createClient(options: ClientOptions): AgentosClient {
-  const url = (options.url ?? process.env.AGENTOS_URL ?? "").replace(/\/$/, "");
+export function createClient(options: ClientOptions): SubstationClient {
+  const url = (options.url ?? process.env.SUBSTATION_URL ?? "").replace(/\/$/, "");
   if (!/^https?:\/\/[^/]/.test(url)) {
-    throw new Error(`${url ? `"${url}" is not an engine URL` : "No engine URL"}. Pass { url } or set AGENTOS_URL, e.g. http://localhost:5173/agentos.`);
+    throw new Error(`${url ? `"${url}" is not an engine URL` : "No engine URL"}. Pass { url } or set SUBSTATION_URL, e.g. http://localhost:5173/substation.`);
   }
 
-  const token = options.token ?? process.env.AGENTOS_TOKEN;
+  const token = options.token ?? process.env.SUBSTATION_TOKEN;
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
 
   async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
@@ -127,17 +127,17 @@ export function createClient(options: ClientOptions): AgentosClient {
       const cause = (err as { cause?: { code?: string; message?: string } }).cause;
       throw retryable(
         new Error(
-          `Cannot reach the agentos engine at ${url} (${cause?.code ?? cause?.message ?? (err as Error).message}). Is the app server running, and does AGENTOS_URL include the mount path, e.g. http://localhost:5173/agentos?`,
+          `Cannot reach the Substation engine at ${url} (${cause?.code ?? cause?.message ?? (err as Error).message}). Is the app server running, and does SUBSTATION_URL include the mount path, e.g. http://localhost:5173/substation?`,
         ),
       );
     }
     if (!res.headers.has(ENGINE_HEADER)) {
       await res.body?.cancel();
-      throw new Error(notEngine(`${url}${path}`, res.status, `AGENTOS_URL must include the mount path (e.g. ${new URL(url).origin}/agentos).`));
+      throw new Error(notEngine(`${url}${path}`, res.status, `SUBSTATION_URL must include the mount path (e.g. ${new URL(url).origin}/substation).`));
     }
     if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
       await res.body?.cancel();
-      throw new Error(`The engine at ${url} speaks contract version ${res.headers.get(ENGINE_HEADER)}; this client speaks ${CONTRACT_VERSION}. Use the same agentos version for the engine and @agentos/client.`);
+      throw new Error(`The engine at ${url} speaks contract version ${res.headers.get(ENGINE_HEADER)}; this client speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and @substation/client.`);
     }
     const text = await res.text();
     let data: T & { error?: string };
@@ -145,11 +145,11 @@ export function createClient(options: ClientOptions): AgentosClient {
       data = JSON.parse(text);
     } catch {
       throw new Error(
-        `agentos ${init.method} ${path} answered HTTP ${res.status} with a body that is not JSON (${JSON.stringify(text.slice(0, 80))}). Check that nothing between the harness and the engine rewrites responses.`,
+        `substation ${init.method} ${path} answered HTTP ${res.status} with a body that is not JSON (${JSON.stringify(text.slice(0, 80))}). Check that nothing between the harness and the engine rewrites responses.`,
       );
     }
     if (!res.ok) {
-      const err = new Error(`agentos ${init.method} ${path} -> HTTP ${res.status}: ${data?.error ?? res.statusText}`);
+      const err = new Error(`substation ${init.method} ${path} -> HTTP ${res.status}: ${data?.error ?? res.statusText}`);
       // 503: the engine is closed for a moment (a dev reload); 502/504: a proxy lost it.
       throw [502, 503, 504].includes(res.status) ? retryable(err) : err;
     }
@@ -237,7 +237,7 @@ export interface WorkLoopOptions {
  *       return { outcome: "done", summary: "Did the work." };
  *     }, { signal });
  */
-export async function workLoop(client: AgentosClient, handler: RunHandler, options: WorkLoopOptions = {}): Promise<void> {
+export async function workLoop(client: SubstationClient, handler: RunHandler, options: WorkLoopOptions = {}): Promise<void> {
   const signal = options.signal ?? new AbortController().signal;
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
   let failures = 0;

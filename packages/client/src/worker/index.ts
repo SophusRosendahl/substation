@@ -1,13 +1,13 @@
 /**
- * The harness worker: claims runs from the engine at AGENTOS_URL and runs each
- * on a harness. AgentOS starts it (`agentos({ harness, model, apiKey })`);
- * in production run the `agentos-worker` command with AGENTOS_URL set.
+ * The harness worker: claims runs from the engine at SUBSTATION_URL and runs each
+ * on a harness. AgentOS starts it (`new AgentOS({ harness, model, apiKey })`);
+ * in production run the `substation-worker` command with SUBSTATION_URL set.
  *
- * AGENTOS_HARNESS picks the harness: "pi" (default; Pi's agent loop),
+ * SUBSTATION_HARNESS picks the harness: "pi" (default; Pi's agent loop),
  * "claude-agent" (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the
  * NVIDIA NeMo Agent Toolkit). The last two are Python: this process picks the
- * model and starts `agentos_client.worker` with uv, from the Python client in
- * packages/client-py (AGENTOS_PYTHON_PROJECT names another). AGENTOS_MODEL
+ * model and starts `substation_client.worker` with uv, from the Python client in
+ * packages/client-py (SUBSTATION_PYTHON_PROJECT names another). SUBSTATION_MODEL
  * picks the model ("provider/model-id", or "mock" for the scripted stand-in
  * that needs no key; see model.ts), with its key from the environment or the
  * app's `.env`. With no model and no key, the scripted stand-in plays the agent.
@@ -20,24 +20,24 @@ import { envFile, pickClaudeAgentModel, pickModel, pickOpenAIModel } from "./mod
 
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 const log = (line: string) => console.log(`[harness] ${line}`);
-const harness = process.env.AGENTOS_HARNESS ?? "pi";
+const harness = process.env.SUBSTATION_HARNESS ?? "pi";
 if (!["pi", "claude-agent", "hermes", "nat"].includes(harness)) {
-  throw new Error(`Unknown AGENTOS_HARNESS "${harness}". Set it to "pi" (default), "claude-agent", "hermes" or "nat".`);
+  throw new Error(`Unknown SUBSTATION_HARNESS "${harness}". Set it to "pi" (default), "claude-agent", "hermes" or "nat".`);
 }
 
 /** Variables the Python worker may see: paths, locale, temp dirs, proxy and TLS settings, uv's own settings. */
 const PY_PASS_THROUGH =
-  /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|SYSTEMROOT|XDG_[A-Z_]+|AGENTOS_URL|UV_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE)$/;
+  /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|SYSTEMROOT|XDG_[A-Z_]+|SUBSTATION_URL|UV_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE)$/;
 
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
-  const project = process.env.AGENTOS_PYTHON_PROJECT ?? fileURLToPath(new URL("../../../client-py", import.meta.url));
+  const project = process.env.SUBSTATION_PYTHON_PROJECT ?? fileURLToPath(new URL("../../../client-py", import.meta.url));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
   // model: never the rest of this process's environment (other keys, cloud and database credentials).
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
-  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "agentos_client.worker"], {
+  const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "substation_client.worker"], {
     stdio: "inherit",
-    env: { ...env, AGENTOS_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
+    env: { ...env, SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
     log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and start again.`);
@@ -83,7 +83,7 @@ if (harness === "claude-agent") {
 // A harness with its own "ask the user" tool names it, so the engine leaves request_approval out.
 // Pi and the Claude Agent SDK take new input mid-run: a follow-up comment reaches the running agent.
 const client = createClient({ harness, midRun: true, ...(harness === "claude-agent" ? { ask: "AskUserQuestion" } : {}) });
-log(`${harness} harness waiting for runs at ${process.env.AGENTOS_URL}`);
+log(`${harness} harness waiting for runs at ${process.env.SUBSTATION_URL}`);
 
 // SIGTERM/SIGINT: stop the agent and end the run in progress; a second signal exits at once.
 const stop = new AbortController();

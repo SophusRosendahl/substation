@@ -5,9 +5,9 @@
  * picks Sam or Lena, so the demo can show a sign-off by each.
  */
 import type { IncomingMessage } from "node:http";
-import type { Principal } from "@agentos/core";
-import { appApi, HttpError } from "@agentos/engine";
-import { flowInput, stepCommentInput } from "@agentos/kits";
+import type { Principal } from "@substation/core";
+import { appApi, HttpError } from "@substation/engine";
+import { flowInput, stepCommentInput } from "@substation/kits";
 import { quotes, type PdfVersion } from "../agent/actions.js";
 import { flows } from "../agent/db.js";
 import { catalogue, exampleRequest, people, pricing } from "../agent/seed.js";

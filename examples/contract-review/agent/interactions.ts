@@ -1,5 +1,5 @@
 /** What triggers the agent, what it gets, what it may do. Every export is registered. */
-import { defineInteraction } from "@agentos/core";
+import { defineInteraction } from "@substation/core";
 import { comments, docs, tasks } from "./actions.js";
 
 export const commentMention = defineInteraction({

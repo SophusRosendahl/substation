@@ -3,19 +3,19 @@
  * Connect/Express/Vite middleware and from `http.createServer`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@agentos/core";
+import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@substation/core";
 import { EngineError, type Engine } from "./engine.js";
 
 export type NodeHandler = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => Promise<void>;
 
 export interface HandlerOptions {
-  /** Mount path. Default `/agentos`. */
+  /** Mount path. Default `/substation`. */
   basePath?: string;
   /**
    * Who is calling. Set it whenever anyone but you can reach the engine:
    * return the person behind a UI request (from your app's session cookie;
    * the browser sends it with every request) and a principal of kind "agent"
-   * for your harness (`AGENTOS_TOKEN`, sent as `Authorization: Bearer …`),
+   * for your harness (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`),
    * or undefined. Then a request without a caller gets 401; harness routes
    * need an agent or system caller, approving, rejecting and answering a
    * human one; and the `by` (and a human's event `actor`) in a body is
@@ -38,12 +38,12 @@ export async function readJson(req: IncomingMessage): Promise<any> {
   const parsed = (req as IncomingMessage & { body?: unknown }).body;
   if (parsed !== undefined && req.readableEnded) {
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || Buffer.isBuffer(parsed)) {
-      throw new EngineError(400, "Request body must be a JSON object. If a body parser runs before agentos, make it parse JSON, or mount createHandler before it.");
+      throw new EngineError(400, "Request body must be a JSON object. If a body parser runs before Substation, make it parse JSON, or mount createHandler before it.");
     }
     return parsed;
   }
   if (req.readableEnded && Number(req.headers["content-length"] ?? 0) > 0) {
-    throw new EngineError(500, "The request body was already read by another middleware, so agentos cannot see it. Mount createHandler before your body parser (e.g. express.json()).");
+    throw new EngineError(500, "The request body was already read by another middleware, so Substation cannot see it. Mount createHandler before your body parser (e.g. express.json()).");
   }
   if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) {
     req.resume();
@@ -85,7 +85,7 @@ function targets(url: URL): ArtifactRef[] {
 }
 
 export function createHandler(engine: Engine, options: HandlerOptions = {}): NodeHandler {
-  const base = (options.basePath ?? "/agentos").replace(/\/$/, "");
+  const base = (options.basePath ?? "/substation").replace(/\/$/, "");
 
   return async (req, res, next) => {
     let url: URL;
@@ -97,7 +97,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
     }
     if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) {
       if (next) return next();
-      return send(res, 404, { error: `Not an agentos route. agentos is mounted under ${base}.` });
+      return send(res, 404, { error: `Not a Substation route. Substation is mounted under ${base}.` });
     }
     const path = url.pathname.slice(base.length) || "/";
     const method = req.method ?? "GET";
@@ -105,7 +105,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
     try {
       const caller = options.identify ? await options.identify(req) : undefined;
       if (options.identify && !caller) {
-        throw new EngineError(401, "Not signed in. A harness sends Authorization: Bearer <its token> (AGENTOS_TOKEN); a browser needs the app's session.");
+        throw new EngineError(401, "Not signed in. A harness sends Authorization: Bearer <its token> (SUBSTATION_TOKEN); a browser needs the app's session.");
       }
       /** Only these kinds of caller may use the route (when `identify` is set). */
       const need = (kinds: PrincipalKind[], what: string) => {
@@ -203,7 +203,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
         if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, by));
       }
       return send(res, 404, {
-        error: `No route ${method} ${path}. See HttpContract in @agentos/core for the routes under ${base}.`,
+        error: `No route ${method} ${path}. See HttpContract in @substation/core for the routes under ${base}.`,
       });
     } catch (err) {
       // Not instanceof: under Vite dev the engine and this handler can load separate copies of the class.

@@ -79,7 +79,7 @@ export const ticketMention = defineInteraction({
 And the server is two lines ([`agent/os.ts`](../../examples/tickets/agent/os.ts), [`server.ts`](../../examples/tickets/server.ts)):
 
 ```ts
-export const os = agentos({ interactions: Object.values(interactions), api });
+export const os = new AgentOS({ interactions: Object.values(interactions), api });
 await os.serve({ app: import.meta.dirname });
 ```
 
@@ -89,6 +89,6 @@ await os.serve({ app: import.meta.dirname });
 
 - **Use a real model.** Copy `examples/tickets/.env.example` to `.env`, set `ANTHROPIC_API_KEY`, and restart. Now `@agent` answers what you actually ask. Try `@agent what would you check first?`
 - **Change what the agent is told.** Edit `instructions` in `agent/interactions.ts`. The server restarts on save.
-- **See what the agent saw.** `npm run check` lists every interaction with its tools and policies. The prompt and every tool call of a run are kept in the log: `curl localhost:5173/agentos/runs?target=ticket:t_1`.
+- **See what the agent saw.** `npm run check` lists every interaction with its tools and policies. The prompt and every tool call of a run are kept in the log: `curl localhost:5173/substation/runs?target=ticket:t_1`.
 
 Next: [Let it act, within limits](02-within-limits.md).

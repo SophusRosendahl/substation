@@ -1,24 +1,24 @@
-# @agentos/engine
+# @substation/engine
 
-`AgentOS`: the one object an app starts agentos with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
+`AgentOS`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
 ```ts
-import { agentos, appApi } from "@agentos/engine";
+import { AgentOS, appApi } from "@substation/engine";
 
 const api = appApi({
   "GET /tickets/:id": ({ params }) => getTicket(params.id!),
   "POST /tickets/:id/comments": async ({ params, body }) => addComment(params.id!, "Sam", (await body(commentInput)).body),
 });
 
-const os = agentos({ interactions: [ticketMention], api });
-await os.serve({ app: import.meta.dirname }); // pages, your API, the engine under /agentos, the worker: one port
+const os = new AgentOS({ interactions: [ticketMention], api });
+await os.serve({ app: import.meta.dirname }); // pages, your API, the engine under /substation, the worker: one port
 ```
 
 ## AgentOS
 
 | | |
 | --- | --- |
-| `agentos({ interactions, tools, api, harness, model, apiKey, data, identify, starters })` | Every option has a default: Pi, the mocked model, `data/` for the log |
+| `new AgentOS({ interactions, tools, api, harness, model, apiKey, data, identify, starters })` | Every option has a default: Pi, the mocked model, `data/` for the log |
 | `os.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Listens on localhost unless told otherwise |
 | `os.add(interaction)`, `os.tools(...actions)` | Change what the agent does while the server runs |
 | `os.record(event)` | Record a person's change from server code (`ctx.os` in an API route) |

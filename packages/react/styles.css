@@ -1,143 +1,143 @@
 /*
- * Default look for @agentos/react components. Import it once
- * (import "@agentos/react/styles.css") and set the variables to your theme,
- * or skip it and style the [data-agentos] attributes yourself.
+ * Default look for @substation/react components. Import it once
+ * (import "@substation/react/styles.css") and set the variables to your theme,
+ * or skip it and style the [data-substation] attributes yourself.
  */
-:where([data-agentos]) {
-  --agentos-font-size: 0.75rem;
-  --agentos-text: inherit;
-  --agentos-muted: color-mix(in srgb, currentColor 60%, transparent);
-  --agentos-border: color-mix(in srgb, currentColor 15%, transparent);
-  --agentos-surface: color-mix(in srgb, currentColor 4%, transparent);
-  --agentos-radius: 0.375rem;
-  --agentos-accent: #2563eb;
-  --agentos-info: #2563eb;
-  --agentos-success: #15803d;
-  --agentos-warning: #b45309;
-  --agentos-danger: #b91c1c;
-  --agentos-neutral: color-mix(in srgb, currentColor 55%, transparent);
+:where([data-substation]) {
+  --substation-font-size: 0.75rem;
+  --substation-text: inherit;
+  --substation-muted: color-mix(in srgb, currentColor 60%, transparent);
+  --substation-border: color-mix(in srgb, currentColor 15%, transparent);
+  --substation-surface: color-mix(in srgb, currentColor 4%, transparent);
+  --substation-radius: 0.375rem;
+  --substation-accent: #2563eb;
+  --substation-info: #2563eb;
+  --substation-success: #15803d;
+  --substation-warning: #b45309;
+  --substation-danger: #b91c1c;
+  --substation-neutral: color-mix(in srgb, currentColor 55%, transparent);
 }
 
-:where([data-agentos="agent-status"], [data-agentos="questions"], [data-agentos="proposals"], [data-agentos="run-steps"], [data-agentos="effects"]) {
-  font-size: var(--agentos-font-size);
-  color: var(--agentos-text);
+:where([data-substation="agent-status"], [data-substation="questions"], [data-substation="proposals"], [data-substation="run-steps"], [data-substation="effects"]) {
+  font-size: var(--substation-font-size);
+  color: var(--substation-text);
   margin-top: 0.5rem;
   overflow-wrap: anywhere;
 }
 
-:where([data-agentos="status-row"], [data-agentos="proposal-head"], [data-agentos="step-head"]) {
+:where([data-substation="status-row"], [data-substation="proposal-head"], [data-substation="step-head"]) {
   display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
 }
-:where([data-agentos="working"]) {
+:where([data-substation="working"]) {
   display: flex; flex-direction: column; gap: 0.125rem;
-  padding: 0.5rem 0.625rem; border-radius: var(--agentos-radius); flex: 1;
-  background: color-mix(in srgb, var(--agentos-info) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--agentos-info) 25%, transparent);
+  padding: 0.5rem 0.625rem; border-radius: var(--substation-radius); flex: 1;
+  background: color-mix(in srgb, var(--substation-info) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--substation-info) 25%, transparent);
 }
-:where([data-agentos="working"] [data-agentos="status-text"]) { font-weight: 600; color: var(--agentos-info); animation: agentos-pulse 1.6s ease-in-out infinite; }
-:where([data-agentos="progress"], [data-agentos="summary"], [data-agentos="time"], [data-agentos="step-input"], [data-agentos="run-meta"], [data-agentos="question-closed"]) { color: var(--agentos-muted); }
-:where([data-agentos="outcome"]) { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-@keyframes agentos-pulse { 50% { opacity: 0.55; } }
-@media (prefers-reduced-motion: reduce) { [data-agentos="status-text"] { animation: none; } }
+:where([data-substation="working"] [data-substation="status-text"]) { font-weight: 600; color: var(--substation-info); animation: substation-pulse 1.6s ease-in-out infinite; }
+:where([data-substation="progress"], [data-substation="summary"], [data-substation="time"], [data-substation="step-input"], [data-substation="run-meta"], [data-substation="question-closed"]) { color: var(--substation-muted); }
+:where([data-substation="outcome"]) { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+@keyframes substation-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { [data-substation="status-text"] { animation: none; } }
 
-:where([data-agentos="badge"]) {
+:where([data-substation="badge"]) {
   display: inline-block; padding: 0 0.375rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 500; white-space: nowrap;
-  color: var(--agentos-tone); background: color-mix(in srgb, var(--agentos-tone) 12%, transparent);
+  color: var(--substation-tone); background: color-mix(in srgb, var(--substation-tone) 12%, transparent);
 }
-:where([data-tone="info"]) { --agentos-tone: var(--agentos-info); }
-:where([data-tone="success"]) { --agentos-tone: var(--agentos-success); }
-:where([data-tone="warning"]) { --agentos-tone: var(--agentos-warning); }
-:where([data-tone="danger"]) { --agentos-tone: var(--agentos-danger); }
-:where([data-tone="neutral"]) { --agentos-tone: var(--agentos-neutral); }
+:where([data-tone="info"]) { --substation-tone: var(--substation-info); }
+:where([data-tone="success"]) { --substation-tone: var(--substation-success); }
+:where([data-tone="warning"]) { --substation-tone: var(--substation-warning); }
+:where([data-tone="danger"]) { --substation-tone: var(--substation-danger); }
+:where([data-tone="neutral"]) { --substation-tone: var(--substation-neutral); }
 
-:where([data-agentos="button"], [data-agentos="steps-toggle"], [data-agentos="link"]) { font: inherit; cursor: pointer; }
-:where([data-agentos="button"]) {
-  padding: 0.25rem 0.625rem; border-radius: var(--agentos-radius);
-  border: 1px solid var(--agentos-border); background: transparent; color: inherit;
+:where([data-substation="button"], [data-substation="steps-toggle"], [data-substation="link"]) { font: inherit; cursor: pointer; }
+:where([data-substation="button"]) {
+  padding: 0.25rem 0.625rem; border-radius: var(--substation-radius);
+  border: 1px solid var(--substation-border); background: transparent; color: inherit;
 }
-:where([data-agentos="button"][data-variant="primary"]) { background: var(--agentos-accent); border-color: var(--agentos-accent); color: white; }
-:where([data-agentos="button"]:disabled) { opacity: 0.5; cursor: default; }
-:where([data-agentos="steps-toggle"]) { border: 0; background: none; padding: 0; color: var(--agentos-muted); }
-:where([data-agentos="link"]) { border: 0; background: none; padding: 0; color: var(--agentos-accent); text-align: left; }
-:where([data-agentos="link"]:hover) { text-decoration: underline; }
-:where([data-agentos="button"], [data-agentos="steps-toggle"], [data-agentos="link"]):focus-visible { outline: 2px solid var(--agentos-accent); outline-offset: 2px; }
+:where([data-substation="button"][data-variant="primary"]) { background: var(--substation-accent); border-color: var(--substation-accent); color: white; }
+:where([data-substation="button"]:disabled) { opacity: 0.5; cursor: default; }
+:where([data-substation="steps-toggle"]) { border: 0; background: none; padding: 0; color: var(--substation-muted); }
+:where([data-substation="link"]) { border: 0; background: none; padding: 0; color: var(--substation-accent); text-align: left; }
+:where([data-substation="link"]:hover) { text-decoration: underline; }
+:where([data-substation="button"], [data-substation="steps-toggle"], [data-substation="link"]):focus-visible { outline: 2px solid var(--substation-accent); outline-offset: 2px; }
 
-:where([data-agentos="effects"]) { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-:where([data-agentos="effect"]) { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
+:where([data-substation="effects"]) { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+:where([data-substation="effect"]) { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
 
-:where([data-agentos="run-steps"]) { padding: 0.625rem; border: 1px solid var(--agentos-border); border-radius: var(--agentos-radius); background: var(--agentos-surface); }
-:where([data-agentos="steps"]) { list-style: none; margin: 0.5rem 0 0; padding: 0 0 0 0.75rem; border-left: 1px solid var(--agentos-border); display: flex; flex-direction: column; gap: 0.5rem; }
-:where([data-agentos="step-input"], [data-agentos="reason"]) { margin: 0.125rem 0 0; }
-:where([data-agentos="prompt"]) { max-height: 16rem; overflow: auto; white-space: pre-wrap; font-size: 0.625rem; padding: 0.5rem; background: var(--agentos-surface); border-radius: var(--agentos-radius); }
+:where([data-substation="run-steps"]) { padding: 0.625rem; border: 1px solid var(--substation-border); border-radius: var(--substation-radius); background: var(--substation-surface); }
+:where([data-substation="steps"]) { list-style: none; margin: 0.5rem 0 0; padding: 0 0 0 0.75rem; border-left: 1px solid var(--substation-border); display: flex; flex-direction: column; gap: 0.5rem; }
+:where([data-substation="step-input"], [data-substation="reason"]) { margin: 0.125rem 0 0; }
+:where([data-substation="prompt"]) { max-height: 16rem; overflow: auto; white-space: pre-wrap; font-size: 0.625rem; padding: 0.5rem; background: var(--substation-surface); border-radius: var(--substation-radius); }
 
-:where([data-agentos="question"], [data-agentos="proposal"]) {
-  margin: 0.5rem 0; padding: 0.75rem; border-radius: var(--agentos-radius); border: 1px solid var(--agentos-border); outline: none;
+:where([data-substation="question"], [data-substation="proposal"]) {
+  margin: 0.5rem 0; padding: 0.75rem; border-radius: var(--substation-radius); border: 1px solid var(--substation-border); outline: none;
 }
-:where([data-agentos="question"][data-status="pending"]) { border-color: color-mix(in srgb, var(--agentos-warning) 40%, transparent); background: color-mix(in srgb, var(--agentos-warning) 6%, transparent); }
-:where([data-agentos="question-label"]) { margin: 0; font-weight: 600; }
-:where([data-agentos="question-text"]) { margin: 0.25rem 0 0; font-size: 0.875rem; }
-:where([data-agentos="options"], [data-agentos="actions"], [data-agentos="answer-form"]) { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
-:where([data-agentos="answer-form"] textarea) { flex: 1; font: inherit; padding: 0.375rem; border-radius: var(--agentos-radius); border: 1px solid var(--agentos-border); }
-:where([data-agentos="proposal"]:not([data-status="pending"])) { opacity: 0.75; }
-:where([data-agentos="proposal"] [data-agentos="title"]) { font-weight: 600; font-size: 0.875rem; }
-:where([data-agentos="proposal-body"]) { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
-:where([data-agentos="error"]) { color: var(--agentos-danger); }
+:where([data-substation="question"][data-status="pending"]) { border-color: color-mix(in srgb, var(--substation-warning) 40%, transparent); background: color-mix(in srgb, var(--substation-warning) 6%, transparent); }
+:where([data-substation="question-label"]) { margin: 0; font-weight: 600; }
+:where([data-substation="question-text"]) { margin: 0.25rem 0 0; font-size: 0.875rem; }
+:where([data-substation="options"], [data-substation="actions"], [data-substation="answer-form"]) { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+:where([data-substation="answer-form"] textarea) { flex: 1; font: inherit; padding: 0.375rem; border-radius: var(--substation-radius); border: 1px solid var(--substation-border); }
+:where([data-substation="proposal"]:not([data-status="pending"])) { opacity: 0.75; }
+:where([data-substation="proposal"] [data-substation="title"]) { font-weight: 600; font-size: 0.875rem; }
+:where([data-substation="proposal-body"]) { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+:where([data-substation="error"]) { color: var(--substation-danger); }
 
 /* Reveal: what a link pointed to, for a moment. */
-[data-agentos-flash] { animation: agentos-flash 1.4s ease-out; }
-@keyframes agentos-flash { 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--agentos-accent, #2563eb) 35%, transparent); } }
-@media (prefers-reduced-motion: reduce) { [data-agentos-flash] { animation: none; outline: 2px solid var(--agentos-accent, #2563eb); } }
+[data-substation-flash] { animation: substation-flash 1.4s ease-out; }
+@keyframes substation-flash { 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--substation-accent, #2563eb) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { [data-substation-flash] { animation: none; outline: 2px solid var(--substation-accent, #2563eb); } }
 
 /* Mentions */
-:where([data-agentos="mention"]) { font-weight: 500; color: var(--agentos-info); }
-:where([data-agentos="mention-text"]) { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-:where([data-agentos="mention-input"]) { position: relative; display: grid; }
-:where([data-agentos="mention-mirror"], [data-agentos="mention-input"] textarea) {
+:where([data-substation="mention"]) { font-weight: 500; color: var(--substation-info); }
+:where([data-substation="mention-text"]) { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+:where([data-substation="mention-input"]) { position: relative; display: grid; }
+:where([data-substation="mention-mirror"], [data-substation="mention-input"] textarea) {
   grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-height: inherit; margin: 0;
-  padding: 0.5rem 0.75rem; border: 1px solid transparent; border-radius: var(--agentos-radius);
+  padding: 0.5rem 0.75rem; border: 1px solid transparent; border-radius: var(--substation-radius);
   font: inherit; font-size: 0.875rem; line-height: 1.4; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-:where([data-agentos="mention-mirror"]) { pointer-events: none; overflow: hidden; }
-:where([data-agentos="mention-input"] textarea) {
-  border-color: var(--agentos-border); background: transparent; color: transparent; caret-color: currentColor; resize: vertical;
+:where([data-substation="mention-mirror"]) { pointer-events: none; overflow: hidden; }
+:where([data-substation="mention-input"] textarea) {
+  border-color: var(--substation-border); background: transparent; color: transparent; caret-color: currentColor; resize: vertical;
 }
-:where([data-agentos="mention-input"] textarea)::placeholder { color: var(--agentos-muted); }
-:where([data-agentos="mention-input"] textarea:focus-visible) { outline: 2px solid var(--agentos-accent); outline-offset: 1px; }
+:where([data-substation="mention-input"] textarea)::placeholder { color: var(--substation-muted); }
+:where([data-substation="mention-input"] textarea:focus-visible) { outline: 2px solid var(--substation-accent); outline-offset: 1px; }
 
 /* Text documents and tracked changes */
-:where([data-agentos="text-document"]) { outline: none; }
-:where([data-agentos="text-document"] p) { margin: 0.75rem 0; line-height: 1.75; }
-:where([data-agentos="text-document"] del, [data-agentos="text-change"] del) {
-  color: var(--agentos-danger); background: color-mix(in srgb, var(--agentos-danger) 8%, transparent); text-decoration: line-through;
+:where([data-substation="text-document"]) { outline: none; }
+:where([data-substation="text-document"] p) { margin: 0.75rem 0; line-height: 1.75; }
+:where([data-substation="text-document"] del, [data-substation="text-change"] del) {
+  color: var(--substation-danger); background: color-mix(in srgb, var(--substation-danger) 8%, transparent); text-decoration: line-through;
 }
-:where([data-agentos="text-document"] ins, [data-agentos="text-change"] ins) {
-  color: var(--agentos-success); background: color-mix(in srgb, var(--agentos-success) 8%, transparent); text-decoration: underline; text-underline-offset: 2px;
+:where([data-substation="text-document"] ins, [data-substation="text-change"] ins) {
+  color: var(--substation-success); background: color-mix(in srgb, var(--substation-success) 8%, transparent); text-decoration: underline; text-underline-offset: 2px;
 }
-:where([data-agentos="text-document"] ins) { margin-left: 0.25rem; }
-:where([data-agentos="highlight"]) { background: color-mix(in srgb, var(--agentos-warning) 18%, transparent); color: inherit; border-radius: 2px; }
-:where([data-agentos="text-change"]) { display: block; overflow-wrap: anywhere; }
-:where([data-agentos="text-change"] [data-agentos="note"]) { display: block; margin-top: 0.125rem; color: var(--agentos-muted); }
+:where([data-substation="text-document"] ins) { margin-left: 0.25rem; }
+:where([data-substation="highlight"]) { background: color-mix(in srgb, var(--substation-warning) 18%, transparent); color: inherit; border-radius: 2px; }
+:where([data-substation="text-change"]) { display: block; overflow-wrap: anywhere; }
+:where([data-substation="text-change"] [data-substation="note"]) { display: block; margin-top: 0.125rem; color: var(--substation-muted); }
 
 /* AgentFields: what the agent filled, tinted as the agent's; a shimmer where it is still working. */
-:where([data-agentos="agent-fields"]) { display: grid; gap: 0.5rem; margin: 0; font-size: 0.8125rem; }
-:where([data-agentos="agent-field"]) {
-  padding: 0.5rem 0.625rem; border-radius: var(--agentos-radius);
-  background: color-mix(in srgb, var(--agentos-info) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--agentos-info) 18%, transparent);
+:where([data-substation="agent-fields"]) { display: grid; gap: 0.5rem; margin: 0; font-size: 0.8125rem; }
+:where([data-substation="agent-field"]) {
+  padding: 0.5rem 0.625rem; border-radius: var(--substation-radius);
+  background: color-mix(in srgb, var(--substation-info) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--substation-info) 18%, transparent);
 }
-:where([data-agentos="agent-field"] dt) { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--agentos-muted); }
-:where([data-agentos="agent-field"] dd) { margin: 0.125rem 0 0; white-space: pre-wrap; }
-:where([data-agentos="field-source"]) { font-size: 0.6875rem; color: var(--agentos-muted); }
-:where([data-agentos="agent-field"][data-state="empty"] dd) { color: var(--agentos-muted); font-style: italic; }
-:where([data-agentos="agent-field"][data-state="missing"]) {
-  background: color-mix(in srgb, var(--agentos-warning) 8%, transparent); border-color: color-mix(in srgb, var(--agentos-warning) 35%, transparent);
+:where([data-substation="agent-field"] dt) { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--substation-muted); }
+:where([data-substation="agent-field"] dd) { margin: 0.125rem 0 0; white-space: pre-wrap; }
+:where([data-substation="field-source"]) { font-size: 0.6875rem; color: var(--substation-muted); }
+:where([data-substation="agent-field"][data-state="empty"] dd) { color: var(--substation-muted); font-style: italic; }
+:where([data-substation="agent-field"][data-state="missing"]) {
+  background: color-mix(in srgb, var(--substation-warning) 8%, transparent); border-color: color-mix(in srgb, var(--substation-warning) 35%, transparent);
 }
-:where([data-agentos="agent-field"][data-state="missing"] dd:first-of-type) { color: var(--agentos-warning); font-weight: 500; }
-:where([data-agentos="agent-field"][data-state="recent"]) { animation: agentos-flash 1.2s ease-out; }
-:where([data-agentos="skeleton"]) {
+:where([data-substation="agent-field"][data-state="missing"] dd:first-of-type) { color: var(--substation-warning); font-weight: 500; }
+:where([data-substation="agent-field"][data-state="recent"]) { animation: substation-flash 1.2s ease-out; }
+:where([data-substation="skeleton"]) {
   display: block; height: 0.875rem; margin-top: 0.25rem; border-radius: 0.25rem; width: 60%;
-  background: linear-gradient(90deg, var(--agentos-surface) 25%, color-mix(in srgb, var(--agentos-info) 15%, transparent) 50%, var(--agentos-surface) 75%);
-  background-size: 200% 100%; animation: agentos-shimmer 1.4s linear infinite;
+  background: linear-gradient(90deg, var(--substation-surface) 25%, color-mix(in srgb, var(--substation-info) 15%, transparent) 50%, var(--substation-surface) 75%);
+  background-size: 200% 100%; animation: substation-shimmer 1.4s linear infinite;
 }
-@keyframes agentos-shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { [data-agentos="skeleton"], [data-agentos="agent-field"] { animation: none; } }
+@keyframes substation-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { [data-substation="skeleton"], [data-substation="agent-field"] { animation: none; } }

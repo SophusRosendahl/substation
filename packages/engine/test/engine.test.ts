@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineAction, defineInteraction, defineResolver, StaleError } from "@agentos/core";
+import { defineAction, defineInteraction, defineResolver, StaleError } from "@substation/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage } from "../src/index.js";
 

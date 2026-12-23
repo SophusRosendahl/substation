@@ -1,9 +1,9 @@
 # Stories
 
-Walkthroughs for developers: what you can build with agentos, and how little it takes. They run with no API key: a mocked model plays the agent.
+Walkthroughs for developers: what you can build with Substation, and how little it takes. They run with no API key: a mocked model plays the agent.
 
 ```bash
-git clone https://github.com/SophusRosendahl/Dialogue.git agentos && cd agentos
+git clone https://github.com/SophusRosendahl/Dialogue.git Substation && cd Substation
 npm install
 npm run dev        # http://localhost:5173
 ```

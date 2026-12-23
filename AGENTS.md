@@ -4,15 +4,15 @@ For coding agents working in this repo. Needs Node 22.13+. Run `npm run check` b
 
 ## What this is
 
-agentos connects an app's items (tickets, documents, comments) to an agent harness. It is not an agent loop: a harness (Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit) runs the agent. agentos turns people's changes into runs, gives the agent context and policy-checked tools, and keeps every change in one event log.
+Substation connects an app's items (tickets, documents, comments) to an agent harness. It is not an agent loop: a harness (Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit) runs the agent. Substation turns people's changes into runs, gives the agent context and policy-checked tools, and keeps every change in one event log.
 
 ## The one path
 
-An app meets agentos in four places. `examples/tickets` is the shortest complete app (about 300 lines): read it first. `examples/shifts` is the lead demo, with more tools and a policy function.
+An app meets Substation in four places. `examples/tickets` is the shortest complete app (about 300 lines): read it first. `examples/shifts` is the lead demo, with more tools and a policy function.
 
 | Where | What | In `examples/tickets` |
 | --- | --- | --- |
-| Server | `agentos({ interactions, api })`, then `os.serve({ app })` | `agent/os.ts`, `server.ts` |
+| Server | `new AgentOS({ interactions, api })`, then `os.serve({ app })` | `agent/os.ts`, `server.ts` |
 | API | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls | `server/api.ts` |
 | Agent | `defineAction` (a tool), `defineResolver` (what it reads), `defineInteraction` (what wakes it) | `agent/tools.ts`, `agent/interactions.ts` |
 | Page | `useAgentic(ref, saves)` records people's changes; `<Proposals>` and `<Questions>` show the agent's | `src/TicketPage.tsx` |
@@ -55,7 +55,7 @@ Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md
 
 Details and a worked example: [`docs/adding-an-interaction.md`](docs/adding-an-interaction.md).
 
-1. A kit first, if `@agentos/kits` covers the artifact.
+1. A kit first, if `@substation/kits` covers the artifact.
 2. The person's change: wrap the page's save in `useAgentic`, or call `os.record()` in the API route.
 3. A resolver for what the agent reads.
 4. An action for each thing it may do, with a `policy`.

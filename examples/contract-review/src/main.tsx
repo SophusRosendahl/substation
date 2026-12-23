@@ -1,6 +1,6 @@
-import { parseArtifact } from "@agentos/core";
-import { AgentosBrowserClient, AgentosProvider, type NavigateTo } from "@agentos/react";
-import "@agentos/react/styles.css";
+import { parseArtifact } from "@substation/core";
+import { SubstationBrowserClient, SubstationProvider, type NavigateTo } from "@substation/react";
+import "@substation/react/styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useCallback, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,10 +12,10 @@ import "./index.css";
 
 // One retry: the app's errors (e.g. an unknown document) state the fix, so show them soon.
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
-const agentos = new AgentosBrowserClient({ user: { kind: "human", id: "u_demo", name: "Sam (Legal)" } });
+const substation = new SubstationBrowserClient({ user: { kind: "human", id: "u_demo", name: "Sam (Legal)" } });
 
 /** Links in the agent's components route to the artifact's page; the connector then scrolls to the spot. */
-function Agentos({ children }: { children: ReactNode }) {
+function Substation({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const onNavigate = useCallback(
     ({ artifact }: NavigateTo) => {
@@ -26,9 +26,9 @@ function Agentos({ children }: { children: ReactNode }) {
     [navigate],
   );
   return (
-    <AgentosProvider client={agentos} onNavigate={onNavigate}>
+    <SubstationProvider client={substation} onNavigate={onNavigate}>
       {children}
-    </AgentosProvider>
+    </SubstationProvider>
   );
 }
 
@@ -47,7 +47,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Agentos>
+        <Substation>
           <Routes>
             <Route path="/" element={<Navigate to="/docs/contract" replace />} />
             <Route path="/docs/:docId" element={<DocRoute />} />
@@ -55,7 +55,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/tasks" element={<TasksRoute />} />
             <Route path="/tasks/:taskId" element={<TasksRoute />} />
           </Routes>
-        </Agentos>
+        </Substation>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -1,5 +1,5 @@
 /** The app's fixed data: the product catalogue, its pricing rules, the people, and an example request to try. */
-import type { Person } from "@agentos/kits";
+import type { Person } from "@substation/kits";
 
 export interface Product { sku: string; name: string; price: number; stock: number }
 

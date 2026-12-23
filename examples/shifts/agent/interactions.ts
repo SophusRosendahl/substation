@@ -1,5 +1,5 @@
 /** What wakes the agent, what it reads first, and what it may do. Every export is registered (agent/os.ts). */
-import { defineInteraction, defineResolver, type LogEvent } from "@agentos/core";
+import { defineInteraction, defineResolver, type LogEvent } from "@substation/core";
 import { findMessage, getSchedule } from "../server/schedule.js";
 import { assignShiftTo, findAvailable, markTimeOff, noteOnShift, replyInChat } from "./tools.js";
 

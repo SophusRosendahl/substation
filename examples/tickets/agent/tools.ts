@@ -3,7 +3,7 @@
  * against its policy on every call, and makes its change through the same
  * function a person's change goes through (server/tickets.ts).
  */
-import { defineAction } from "@agentos/core";
+import { defineAction } from "@substation/core";
 import { z } from "zod";
 import { addComment, changeTicket, ticketChange } from "../server/tickets.js";
 

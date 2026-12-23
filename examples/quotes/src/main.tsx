@@ -1,5 +1,5 @@
-import { AgentosBrowserClient, AgentosProvider } from "@agentos/react";
-import "@agentos/react/styles.css";
+import { SubstationBrowserClient, SubstationProvider } from "@substation/react";
+import "@substation/react/styles.css";
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,7 +8,7 @@ import { QuotePage } from "./QuotePage";
 import "./index.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
-const agentos = new AgentosBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam (Sales)" } });
+const substation = new SubstationBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam (Sales)" } });
 const STATUS = { waiting: "bg-neutral-300", agent: "bg-blue-600 animate-pulse", review: "bg-amber-500", approved: "bg-emerald-600" };
 
 /** Step 0: the customer's request, typed or pasted, goes to the agent. */
@@ -45,7 +45,7 @@ function App() {
   // The app's API and the agent's components both act as the person picked here.
   const switchTo = (id: string) => {
     session.user = id;
-    agentos.user = { kind: "human", id, name: people.data?.find((p) => p.id === id)?.name ?? id };
+    substation.user = { kind: "human", id, name: people.data?.find((p) => p.id === id)?.name ?? id };
     setUser(id);
     qc.invalidateQueries();
   };
@@ -75,9 +75,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AgentosProvider client={agentos}>
+      <SubstationProvider client={substation}>
         <App />
-      </AgentosProvider>
+      </SubstationProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

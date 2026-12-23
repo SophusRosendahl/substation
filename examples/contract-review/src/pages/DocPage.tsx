@@ -1,4 +1,4 @@
-import { EditProposals, TextDocument, useAgentosEvents, useTextSuggestions, type TextSelection } from "@agentos/react";
+import { EditProposals, TextDocument, useSubstationEvents, useTextSuggestions, type TextSelection } from "@substation/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -18,7 +18,7 @@ export function DocPage({ docId }: { docId: string }) {
   const [selection, setSelection] = useState<TextSelection>({ at: null });
 
   // Accepted edits change the document; comments, the agent's replies and rule changes are recorded on it.
-  const live = useAgentosEvents(target, (e) => {
+  const live = useSubstationEvents(target, (e) => {
     if (e.artifact === target) qc.invalidateQueries({ queryKey: ["doc", docId] });
     if (e.artifact.startsWith("comment:") || e.artifact.startsWith("thread:")) qc.invalidateQueries({ queryKey: ["comments", docId] });
     if (e.artifact.startsWith("rule:")) qc.invalidateQueries({ queryKey: ["rules"] });

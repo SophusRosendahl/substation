@@ -1,8 +1,8 @@
 /**
- * Picks the model: $AGENTOS_MODEL as "provider/model-id" or "mock"; otherwise
+ * Picks the model: $SUBSTATION_MODEL as "provider/model-id" or "mock"; otherwise
  * the first provider with an API key in the app's .env; otherwise the mocked
  * model. A key that is only in the shell's environment is used when
- * AGENTOS_MODEL names its provider, never by default: starting a demo does
+ * SUBSTATION_MODEL names its provider, never by default: starting a demo does
  * not spend on a key that happens to be exported.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ const chosen = (key: string) => inEnvFile.has(key) && Boolean(process.env[key]);
 function whyMock(): string {
   const ignored = KEYS.filter((k) => process.env[k] && !inEnvFile.has(k));
   return ignored.length
-    ? `no model API key in ${envFile} (${ignored.join(", ")} is set in your shell, and not used unless you ask: put it in that file, or set AGENTOS_MODEL to "provider/model-id")`
+    ? `no model API key in ${envFile} (${ignored.join(", ")} is set in your shell, and not used unless you ask: put it in that file, or set SUBSTATION_MODEL to "provider/model-id")`
     : `no model API key in ${envFile} (${KEYS.join(", ")})`;
 }
 
@@ -74,27 +74,27 @@ function alibabaModel(id: string): ModelChoice {
 const EXAMPLE = "anthropic/claude-sonnet-4-6 or alibaba/qwen3-max";
 
 export function pickModel(log: (line: string) => void): ModelChoice {
-  const choice = process.env.AGENTOS_MODEL;
+  const choice = process.env.SUBSTATION_MODEL;
   if (choice === "mock") {
-    log("using the mocked model (AGENTOS_MODEL=mock)");
+    log("using the mocked model (SUBSTATION_MODEL=mock)");
     return { model: mockModel() };
   }
   if (choice) {
     const [provider = "", ...rest] = choice.split("/");
     const id = rest.join("/");
     if (provider === "alibaba") {
-      if (!process.env[ALIBABA_KEY]) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
-      log(`using ${choice} (from AGENTOS_MODEL)`);
+      if (!process.env[ALIBABA_KEY]) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
+      log(`using ${choice} (from SUBSTATION_MODEL)`);
       return alibabaModel(id || ALIBABA_DEFAULT);
     }
     const model = (getModel as any)(provider, id);
-    if (!model) throw new Error(`Unknown model "${choice}". Set AGENTOS_MODEL to "provider/model-id" (e.g. ${EXAMPLE}) or "mock".`);
+    if (!model) throw new Error(`Unknown model "${choice}". Set SUBSTATION_MODEL to "provider/model-id" (e.g. ${EXAMPLE}) or "mock".`);
     // Checked only where the key variable is known: other providers (e.g. Bedrock, Vertex) may authenticate another way.
     const key = builtIn.find(([, p]) => p === provider)?.[0];
     if (key && !getEnvApiKey(provider)) {
-      throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${key} in ${envFile}.`);
+      throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${key} in ${envFile}.`);
     }
-    log(`using ${choice} (from AGENTOS_MODEL)`);
+    log(`using ${choice} (from SUBSTATION_MODEL)`);
     return { model };
   }
   for (const [key, provider, id] of builtIn) {
@@ -124,41 +124,41 @@ const CLAUDE_DEFAULT = "claude-opus-5-5";
 const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropic";
 
 /**
- * The model for AGENTOS_HARNESS=claude-agent. It speaks the Anthropic Messages
+ * The model for SUBSTATION_HARNESS=claude-agent. It speaks the Anthropic Messages
  * API, so: "anthropic/<id>", "alibaba/<id>" (Qwen behind Alibaba's
  * Anthropic-compatible endpoint), or "mock" (the scripted scenarios served
  * over HTTP by mock-server.ts). Default, from the app's .env: ANTHROPIC_API_KEY, then
  * DASHSCOPE_API_KEY, then the mock.
  */
 export async function pickClaudeAgentModel(log: (line: string) => void): Promise<ClaudeAgentChoice> {
-  const choice = process.env.AGENTOS_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
+  const choice = process.env.SUBSTATION_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
-    log(`using the mocked model, served at ${url}: ${process.env.AGENTOS_MODEL ? "AGENTOS_MODEL=mock" : whyMock()}`);
+    log(`using the mocked model, served at ${url}: ${process.env.SUBSTATION_MODEL ? "SUBSTATION_MODEL=mock" : whyMock()}`);
     return { model: CLAUDE_DEFAULT, env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "mock" }, close: () => server.close() };
   }
   const [provider = "", ...rest] = choice.split("/");
   const id = rest.join("/");
   if (provider === "anthropic") {
     const key = process.env.ANTHROPIC_API_KEY;
-    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ANTHROPIC_API_KEY in ${envFile}.`);
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ANTHROPIC_API_KEY in ${envFile}.`);
     log(`using ${provider}/${id || CLAUDE_DEFAULT} on the Claude Agent SDK`);
     return { model: id || CLAUDE_DEFAULT, env: { ANTHROPIC_API_KEY: key } };
   }
   if (provider === "alibaba") {
     const key = process.env[ALIBABA_KEY];
-    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
     log(`using ${provider}/${id || ALIBABA_DEFAULT} on the Claude Agent SDK`);
     return {
       model: id || ALIBABA_DEFAULT,
       env: { ANTHROPIC_BASE_URL: process.env.DASHSCOPE_ANTHROPIC_BASE_URL ?? ALIBABA_ANTHROPIC_URL, ANTHROPIC_AUTH_TOKEN: key },
     };
   }
-  throw new Error(`AGENTOS_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set AGENTOS_MODEL to "anthropic/<id>", "alibaba/<id>" or "mock", not "${choice}".`);
+  throw new Error(`SUBSTATION_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set SUBSTATION_MODEL to "anthropic/<id>", "alibaba/<id>" or "mock", not "${choice}".`);
 }
 
-/** A model for the Python harnesses (AGENTOS_HARNESS=hermes or nat): an OpenAI-compatible endpoint, passed to the Python worker. */
+/** A model for the Python harnesses (SUBSTATION_HARNESS=hermes or nat): an OpenAI-compatible endpoint, passed to the Python worker. */
 export interface OpenAIChoice {
   model: string;
   baseUrl: string;
@@ -174,26 +174,26 @@ export interface OpenAIChoice {
  * by mock-server.ts). Default, from the app's .env: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
  */
 export async function pickOpenAIModel(harness: string, log: (line: string) => void): Promise<OpenAIChoice> {
-  const choice = process.env.AGENTOS_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : "mock");
+  const choice = process.env.SUBSTATION_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
-    log(`using the mocked model, served at ${url}: ${process.env.AGENTOS_MODEL ? "AGENTOS_MODEL=mock" : whyMock()}`);
+    log(`using the mocked model, served at ${url}: ${process.env.SUBSTATION_MODEL ? "SUBSTATION_MODEL=mock" : whyMock()}`);
     return { model: "mock-scripted", baseUrl: `${url}/v1`, apiKey: "mock", close: () => server.close() };
   }
   const [provider = "", ...rest] = choice.split("/");
   const id = rest.join("/");
   if (provider === "alibaba") {
     const key = process.env[ALIBABA_KEY];
-    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${ALIBABA_KEY} in ${envFile}.`);
     log(`using ${provider}/${id || ALIBABA_DEFAULT} on ${harness}`);
     return { model: id || ALIBABA_DEFAULT, baseUrl: process.env.DASHSCOPE_BASE_URL ?? "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", apiKey: key };
   }
   if (provider === "openai") {
     const key = process.env.OPENAI_API_KEY;
-    if (!key) throw new Error(`AGENTOS_MODEL=${choice} needs an API key: set OPENAI_API_KEY in ${envFile}.`);
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set OPENAI_API_KEY in ${envFile}.`);
     log(`using ${provider}/${id} on ${harness}`);
     return { model: id || "gpt-5.4-mini", baseUrl: "https://api.openai.com/v1", apiKey: key };
   }
-  throw new Error(`AGENTOS_HARNESS=${harness} needs a model with an OpenAI-compatible API. Set AGENTOS_MODEL to "alibaba/<id>", "openai/<id>" or "mock", not "${choice}".`);
+  throw new Error(`SUBSTATION_HARNESS=${harness} needs a model with an OpenAI-compatible API. Set SUBSTATION_MODEL to "alibaba/<id>", "openai/<id>" or "mock", not "${choice}".`);
 }

@@ -1,6 +1,6 @@
 # Developer guide
 
-How a run moves through the engine, how to connect a harness, how to add agentos to a Node app without Vite, and how approvals work. The types are in `packages/core/src/contract.ts`; the rules for changing this repo are in `AGENTS.md`.
+How a run moves through the engine, how to connect a harness, how to add Substation to a Node app without Vite, and how approvals work. The types are in `packages/core/src/contract.ts`; the rules for changing this repo are in `AGENTS.md`.
 
 ## Run lifecycle
 
@@ -32,7 +32,7 @@ cancel: queued, running, awaiting_approval or needs_input ──▶ cancelled
 
 ### Routes
 
-All under the mount path (default `/agentos`). Bodies are JSON objects sent with `Content-Type: application/json`; errors are `{ error }` with a message that states the fix; every response has the `x-agentos` header.
+All under the mount path (default `/substation`). Bodies are JSON objects sent with `Content-Type: application/json`; errors are `{ error }` with a message that states the fix; every response has the `x-substation` header.
 
 | Route | Used by | Returns |
 | --- | --- | --- |
@@ -62,16 +62,16 @@ A harness runs the agent loop; the adapter connects it to the engine. It must:
 3. **Use one idempotency key per call**, unique within the run: the model's tool call id. A retry with the same key gets the stored result; the same key on a different tool is an error.
 4. **Always end the run**: if the agent stops without calling `finish`, call it for the agent. Stop the agent when a result has `code: "run_ended"`. `runSession(pkg, client, log)` (Python: `RunSession`) does this part for every adapter: `session.call(tool, input, callId)` tracks finish, `run_ended` and questions, and `session.end({ text, problem })` ends the run as `needs_input`, `failed` or `done`.
 5. **New input mid-run** (optional): if the harness can give the agent another user message in the same conversation, create the client with `midRun: true` (Python: `mid_run=True`). When `session.end()` returns `{ next }`, give `next` to the agent as its next user message and call `end` again when it stops. A model that calls `finish` itself gets the same text as the result of that call.
-6. **Approvals**: if the harness has a native "ask the user" tool, name it at claim (`createClient({ harness, ask: "AskUserQuestion" })`) and map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Make sure agentos tools never trigger the harness's own approval prompt. A harness without such a tool (Pi) leaves `ask` out, gets the built-in `request_approval` tool and finishes `needs_input` after it.
+6. **Approvals**: if the harness has a native "ask the user" tool, name it at claim (`createClient({ harness, ask: "AskUserQuestion" })`) and map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Make sure Substation tools never trigger the harness's own approval prompt. A harness without such a tool (Pi) leaves `ask` out, gets the built-in `request_approval` tool and finishes `needs_input` after it.
 7. **Isolate the harness.** A harness may bring its own context: config files, memory, a description of the directory it runs in. Turn that off, so the model sees the engine's prompt and nothing from the machine it runs on (`runWithClaudeAgent` gives Claude Code a throwaway home and only the key it is given; `run_with_hermes` gives Hermes a throwaway home and an empty working directory).
 
-The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/agentos_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/agentos_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `agentos_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@agentos/client/worker` (`packages/client/src/worker/index.ts`, the `agentos-worker` command), which AgentOS and the demos start, runs the harness named in `AGENTOS_HARNESS` (Python harnesses through uv, as `python -m agentos_client.worker`) with a real model when a key is set, and the scripted stand-in (`@agentos/client/mock`, scenarios in `src/worker/script.ts`) otherwise. On Pi it is `workLoop` around `runWithPi`:
+The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/substation_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/substation_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `substation_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@substation/client/worker` (`packages/client/src/worker/index.ts`, the `substation-worker` command), which AgentOS and the demos start, runs the harness named in `SUBSTATION_HARNESS` (Python harnesses through uv, as `python -m substation_client.worker`) with a real model when a key is set, and the scripted stand-in (`@substation/client/mock`, scenarios in `src/worker/script.ts`) otherwise. On Pi it is `workLoop` around `runWithPi`:
 
 ```ts
-import { createClient, workLoop } from "@agentos/client";
-import { runWithPi } from "@agentos/client/pi";
+import { createClient, workLoop } from "@substation/client";
+import { runWithPi } from "@substation/client/pi";
 
-const client = createClient({ harness: "pi" }); // engine URL from AGENTOS_URL
+const client = createClient({ harness: "pi" }); // engine URL from SUBSTATION_URL
 const stop = new AbortController();
 process.on("SIGTERM", () => stop.abort());
 await workLoop(client, (pkg, { signal }) => runWithPi(pkg, client, { model, signal }), { signal: stop.signal });
@@ -82,9 +82,9 @@ await workLoop(client, (pkg, { signal }) => runWithPi(pkg, client, { model, sign
 A harness without a model, e.g. a scripted worker, is just a handler:
 
 ```ts
-import { createClient, workLoop } from "@agentos/client";
+import { createClient, workLoop } from "@substation/client";
 
-const client = createClient({ url: "http://localhost:3000/agentos", harness: "titler", interactions: ["note.mention"] });
+const client = createClient({ url: "http://localhost:3000/substation", harness: "titler", interactions: ["note.mention"] });
 await workLoop(client, async (pkg) => {
   const run = pkg.run.id;
   const note = pkg.context.note as { id: string; text: string };
@@ -95,12 +95,12 @@ await workLoop(client, async (pkg) => {
 });
 ```
 
-The same in Python, with `agentos_client` (`packages/client-py`):
+The same in Python, with `substation_client` (`packages/client-py`):
 
 ```python
-from agentos_client import Client, RunEnd, work_loop
+from substation_client import Client, RunEnd, work_loop
 
-client = Client(harness="titler", interactions=["note.mention"])  # engine URL from AGENTOS_URL
+client = Client(harness="titler", interactions=["note.mention"])  # engine URL from SUBSTATION_URL
 
 def handle(pkg, stop):
     run = pkg["run"]["id"]
@@ -113,23 +113,23 @@ def handle(pkg, stop):
 work_loop(client, handle)
 ```
 
-`AGENTOS_URL` (or `url`) must include the mount path, e.g. `http://localhost:3000/agentos`; the client says so when it reaches a server that is not the engine.
+`SUBSTATION_URL` (or `url`) must include the mount path, e.g. `http://localhost:3000/substation`; the client says so when it reaches a server that is not the engine.
 
 ## AgentOS: one object for your app
 
-`agentos()` is where an app starts with agentos. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with agentos connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+`new AgentOS()` is where an app starts with Substation. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`notebooks/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
 
 ```ts
-import { agentos } from "@agentos/engine";
+import { AgentOS } from "@substation/engine";
 
-const os = agentos({
+const os = new AgentOS({
   harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
   model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
   apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
   api,                                     // your appApi: served, and what starters read items through
-  data: "data",                            // the event log, data/agentos.db
+  data: "data",                            // the event log, data/substation.db
 });
-await os.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /agentos, and the worker
+await os.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
 os.tools(updateTicket, commentOnTicket);   // tools every starter offers
 os.add(ticketMention);                     // your own interactions
 ```
@@ -147,7 +147,7 @@ An app's own API is a set of routes. Each route gets `os`, the AgentOS serving t
 
 ```ts
 // server/api.ts
-import { appApi, HttpError } from "@agentos/engine";
+import { appApi, HttpError } from "@substation/engine";
 
 export const api = appApi({
   "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
@@ -167,11 +167,11 @@ The app's OS and its server are two short files (as in `examples/contract-review
 
 ```ts
 // agent/os.ts
-import { agentos } from "@agentos/engine";
+import { AgentOS } from "@substation/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
-export const os = agentos({ interactions: Object.values(interactions), api });
+export const os = new AgentOS({ interactions: Object.values(interactions), api });
 ```
 
 ```ts
@@ -181,9 +181,9 @@ import { os } from "./agent/os.js";
 await os.serve({ app: import.meta.dirname });
 ```
 
-`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no agentos plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/agentos` and the worker come with it, on `PORT` (default 5173). The worker is `@agentos/client/worker`: the harness in `AGENTOS_HARNESS` (default Pi), the model in `AGENTOS_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `AGENTOS_WORKER=off` and start them with `AGENTOS_URL=http://<host>:<port>/agentos agentos-worker`.
+`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
-`os.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `agentos({ identify })` who is calling (see "Authentication" below).
+`os.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new AgentOS({ identify })` who is calling (see "Authentication" below).
 
 ## Connecting an item in React
 
@@ -207,7 +207,7 @@ React marks what wakes the agent (`useAgentic`). The server marks what it reads 
 
 - The agent reads the item through your API's `GET /tickets/:id`, when that route exists. Without one, the run fails with a message that says which route to add.
 - It may use every tool you gave `os.tools()`.
-- The starter lasts while the server runs, in development only. When you know what the agent should do, write the interaction yourself (`defineInteraction`, in `agent/interactions.ts`) and pass it to `agentos({ interactions })`: one on the same change replaces the starter. `examples/tickets/agent/interactions.ts` is a complete one in 25 lines.
+- The starter lasts while the server runs, in development only. When you know what the agent should do, write the interaction yourself (`defineInteraction`, in `agent/interactions.ts`) and pass it to `new AgentOS({ interactions })`: one on the same change replaces the starter. `examples/tickets/agent/interactions.ts` is a complete one in 25 lines.
 
 ## The engine on its own
 
@@ -217,20 +217,20 @@ The engine runs inside your app's process; harnesses reach it over HTTP.
 
 ```ts
 // agent/engine.ts
-import { createEngine, sqliteStorage } from "@agentos/engine";
+import { createEngine, sqliteStorage } from "@substation/engine";
 import * as defined from "./interactions.js";
 
-export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage("agentos.db") });
+export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage("substation.db") });
 ```
 
 ```ts
 // server.ts
 import { createServer } from "node:http";
-import { createHandler } from "@agentos/engine";
+import { createHandler } from "@substation/engine";
 import { engine } from "./agent/engine.js";
 
-const agentos = createHandler(engine); // answers under /agentos, calls next() for anything else
-createServer((req, res) => agentos(req, res, () => app(req, res))).listen(3000);
+const Substation = createHandler(engine); // answers under /substation, calls next() for anything else
+createServer((req, res) => new AgentOS(req, res, () => app(req, res))).listen(3000);
 ```
 
 `app` is your own request handler. With Express or Connect, mount it as middleware instead: `app.use(createHandler(engine))`, before any body parser such as `express.json()` (mounted after one, it reads the parsed `req.body`).
@@ -246,25 +246,25 @@ await engine.record({
 });
 ```
 
-and start a worker with `AGENTOS_URL=http://localhost:3000/agentos`. AgentOS (above) does all of this for you; this is for an app that keeps its own server.
+and start a worker with `SUBSTATION_URL=http://localhost:3000/substation`. AgentOS (above) does all of this for you; this is for an app that keeps its own server.
 
-Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `agentos({ identify })` or `createHandler`), which says who is calling:
+Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new AgentOS({ identify })` or `createHandler`), which says who is calling:
 
 ```ts
 createHandler(engine, {
   identify: (req) =>
-    req.headers.authorization === `Bearer ${process.env.AGENTOS_TOKEN}` ? { kind: "agent", id: "worker" } // your harness
+    req.headers.authorization === `Bearer ${process.env.SUBSTATION_TOKEN}` ? { kind: "agent", id: "worker" } // your harness
     : sessionUser(req),                                                                                    // the person, from your app's session cookie
 });
 ```
 
-Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. Harness clients send `AGENTOS_TOKEN` as `Authorization: Bearer …` (TypeScript and Python alike); the browser sends its cookies.
+Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. Harness clients send `SUBSTATION_TOKEN` as `Authorization: Bearer …` (TypeScript and Python alike); the browser sends its cookies.
 
-Every response carries `x-agentos: <contract version>` (`CONTRACT_VERSION` in `@agentos/core`). The TypeScript, Python and React clients refuse an engine of another version, with the fix.
+Every response carries `x-substation: <contract version>` (`CONTRACT_VERSION` in `@substation/core`). The TypeScript, Python and React clients refuse an engine of another version, with the fix.
 
 ## Kits: ready-made agent modules
 
-`@agentos/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
+`@substation/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
 
 | Kit | Tools | Resolvers | Also |
 | --- | --- | --- | --- |
@@ -319,12 +319,12 @@ export const setNoteTitle = defineAction({
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes (see the adapter section). A run has at most one open question at a time.
 
-**In the UI**, `@agentos/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-agentos-proposal`, set by `<Proposals>`) or to the element you marked `data-agentos-artifact="thread:…"`. The connector never needs your router or editor:
+**In the UI**, `@substation/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-substation-proposal`, set by `<Proposals>`) or to the element you marked `data-substation-artifact="thread:…"`. The connector never needs your router or editor:
 
 ```tsx
-import "@agentos/react/styles.css";
+import "@substation/react/styles.css";
 
-<AgentosProvider client={new AgentosBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
+<SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
 ```
 
 A run's changes read as their action's `label`, which the engine stores with each call: `defineAction({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
@@ -343,9 +343,9 @@ Components cover the agent's side of a page. The app still renders its own conte
 <MentionText text={c.body} about={`comment:${c.id}`} />  {/* posted text; with about, the agent's status when it tags the agent */}
 ```
 
-`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)` from `@agentos/core`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
+`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)` from `@substation/core`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
 
-They are unstyled apart from `styles.css`: restyle them through their `data-agentos` attributes and the `--agentos-*` CSS variables, or use the hooks and render everything yourself:
+They are unstyled apart from `styles.css`: restyle them through their `data-substation` attributes and the `--substation-*` CSS variables, or use the hooks and render everything yourself:
 
 ```tsx
 const { proposals, approve, reject } = useProposals(`doc:${docId}`);
@@ -354,4 +354,4 @@ const { effects } = useRunEffects(runId);
 // approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
 ```
 
-Without React, use `AgentosBrowserClient` from `@agentos/react/client`, or the routes above.
+Without React, use `SubstationBrowserClient` from `@substation/react/client`, or the routes above.

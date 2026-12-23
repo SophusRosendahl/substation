@@ -10,8 +10,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { defineAction, defineInteraction, defineResolver } from "@agentos/core";
-import { agentos } from "../src/os.js";
+import { defineAction, defineInteraction, defineResolver } from "@substation/core";
+import { AgentOS } from "../src/os.js";
 import { appApi } from "../src/app.js";
 
 const sam = { kind: "human" as const, id: "u_sam", name: "Sam" };
@@ -28,9 +28,9 @@ async function until<T>(check: () => T | Promise<T>, ms = 5_000): Promise<NonNul
 }
 
 test("AgentOS: a person's @agent on a new kind of change gets a starter that reads the item through the app's API and offers the tools", async (t) => {
-  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
-  const system = agentos({ data, api });
+  const system = new AgentOS({ data, api });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
 
   await system.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
@@ -61,14 +61,14 @@ test("AgentOS: a person's @agent on a new kind of change gets a starter that rea
 });
 
 test("AgentOS: options are checked, with the fix in the error", () => {
-  assert.throws(() => agentos({ harness: "langgraph" as never }), /Unknown harness "langgraph". Use one of: pi, claude-agent, hermes, nat/);
-  assert.throws(() => agentos({ model: "claude-sonnet-4-6" }), /needs its provider: "provider\/model-id"/);
-  assert.throws(() => agentos({ apiKey: "k" }), /say which model it is for/);
-  assert.throws(() => agentos({ model: "acme/x", apiKey: "k" }), /does not know where acme's key goes/);
+  assert.throws(() => new AgentOS({ harness: "langgraph" as never }), /Unknown harness "langgraph". Use one of: pi, claude-agent, hermes, nat/);
+  assert.throws(() => new AgentOS({ model: "claude-sonnet-4-6" }), /needs its provider: "provider\/model-id"/);
+  assert.throws(() => new AgentOS({ apiKey: "k" }), /say which model it is for/);
+  assert.throws(() => new AgentOS({ model: "acme/x", apiKey: "k" }), /does not know where acme's key goes/);
 });
 
 test("AgentOS: shows its setup in a notebook, never the key", () => {
-  const system = agentos({ model: "anthropic/claude-sonnet-4-6", apiKey: "sk-secret", data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  const system = new AgentOS({ model: "anthropic/claude-sonnet-4-6", apiKey: "sk-secret", data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   const shown = (system as unknown as Record<symbol, () => Record<string, string>>)[Symbol.for("Jupyter.display")]!();
   assert.match(shown["text/markdown"]!, /anthropic\/claude-sonnet-4-6/);
   assert.match(shown["text/markdown"]!, /API key \| set/);
@@ -76,15 +76,15 @@ test("AgentOS: shows its setup in a notebook, never the key", () => {
 });
 
 test("AgentOS: the API's routes record into the OS serving it (ctx.os), and an API no OS serves says how to fix it", async (t) => {
-  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({
     "POST /tickets/:id/comments": async ({ params, body, os }) => {
       const { text } = await body(z.object({ text: z.string() }));
       return os.record({ artifact: `ticket:${params.id}`, change: "commented", actor: sam, meta: { mentionsAgent: text.includes("@agent") } });
     },
   });
-  await assert.rejects(api.request("POST", "/tickets/t_1/comments", { text: "hi" }), /not served by agentos yet.*agentos\(\{ api \}\)/);
-  const system = agentos({ data, api });
+  await assert.rejects(api.request("POST", "/tickets/t_1/comments", { text: "hi" }), /not served by Substation yet.*new AgentOS\(\{ api \}\)/);
+  const system = new AgentOS({ data, api });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
   const event = (await api.request("POST", "/tickets/t_1/comments", { text: "hi" })) as { artifact: string; seq: number };
   assert.equal(event.artifact, "ticket:t_1");
@@ -94,28 +94,28 @@ test("AgentOS: the API's routes record into the OS serving it (ctx.os), and an A
   assert.ok(next.seq > event.seq);
 });
 
-test("AgentOS: harness and model default to AGENTOS_HARNESS and AGENTOS_MODEL", (t) => {
-  const saved = { harness: process.env.AGENTOS_HARNESS, model: process.env.AGENTOS_MODEL };
+test("AgentOS: harness and model default to SUBSTATION_HARNESS and SUBSTATION_MODEL", (t) => {
+  const saved = { harness: process.env.SUBSTATION_HARNESS, model: process.env.SUBSTATION_MODEL };
   t.after(() => {
-    for (const [key, value] of [["AGENTOS_HARNESS", saved.harness], ["AGENTOS_MODEL", saved.model]] as const) {
+    for (const [key, value] of [["SUBSTATION_HARNESS", saved.harness], ["SUBSTATION_MODEL", saved.model]] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
   });
-  process.env.AGENTOS_HARNESS = "hermes";
-  process.env.AGENTOS_MODEL = "mock";
-  const fromEnv = agentos({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  process.env.SUBSTATION_HARNESS = "hermes";
+  process.env.SUBSTATION_MODEL = "mock";
+  const fromEnv = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   assert.equal(fromEnv.harness, "hermes");
   assert.equal(fromEnv.model, "mock");
-  delete process.env.AGENTOS_HARNESS;
-  delete process.env.AGENTOS_MODEL;
-  const plain = agentos({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  delete process.env.SUBSTATION_HARNESS;
+  delete process.env.SUBSTATION_MODEL;
+  const plain = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   assert.equal(plain.harness, "pi");
   assert.equal(plain.model, undefined, "the worker picks: the first provider key in the app's .env, else the mock");
 });
 
 test("AgentOS: tools() while a tool call runs lets it finish, and the worker's retry does not run it again", async (t) => {
-  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
   let executed = 0;
   const slow = defineAction({
@@ -130,7 +130,7 @@ test("AgentOS: tools() while a tool call runs lets it finish, and the worker's r
       return { ok: true };
     },
   });
-  const system = agentos({ data, api, tools: [slow] });
+  const system = new AgentOS({ data, api, tools: [slow] });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
   await system.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
   // Until the starter is set up and its run queued (the wait then times out: nothing works on it yet).
@@ -149,9 +149,9 @@ test("AgentOS: tools() while a tool call runs lets it finish, and the worker's r
 });
 
 test("AgentOS: waitForAgent sees the run of a starter that is still being set up", async (t) => {
-  const data = mkdtempSync(path.join(os.tmpdir(), "agentos-os-"));
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
-  const system = agentos({ data, api });
+  const system = new AgentOS({ data, api });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
   await system.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
   // Until the starter is set up and its run queued (the wait then times out: nothing works on it yet).
@@ -172,14 +172,14 @@ test("AgentOS: no starters in production, or for a change that is not a plain wo
   const mention = (change: string) => ({ artifact: "ticket:t_1" as const, change, actor: sam, meta: { mentionsAgent: true } });
 
   process.env.NODE_ENV = "production";
-  const live = agentos({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  const live = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   t.after(() => live.stop());
   await live.record(mention("commented"));
   await sleep(50);
   assert.deepEqual(live.interactions, []);
 
   delete process.env.NODE_ENV;
-  const dev = agentos({ data: mkdtempSync(path.join(os.tmpdir(), "agentos-os-")) });
+  const dev = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   t.after(() => dev.stop());
   await dev.record(mention('x"+process.exit(1)+"'));
   await dev.record(mention("commented"));

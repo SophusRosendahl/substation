@@ -6,7 +6,7 @@
  *       runWithClaudeAgent(pkg, client, { model: "claude-opus-5-5", env: { ANTHROPIC_API_KEY: key }, signal }), { signal });
  *
  * - Tools: the package's tools are served from an in-process MCP server named
- *   "agentos", so the model sees them as `mcp__agentos__<name>`; bare names are
+ *   "substation", so the model sees them as `mcp__substation__<name>`; bare names are
  *   aliased to them. Claude Code's own tools (files, shell, web) are off.
  * - Asking the user: Claude Code's native hook, AskUserQuestion, maps to
  *   `client.requestApproval()` (AGENTS.md rule 11), so the run waits for the
@@ -25,12 +25,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSdkMcpServer, query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ContextPackage, ToolSpec } from "@agentos/core";
+import type { ContextPackage, ToolSpec } from "@substation/core";
 import { z } from "zod";
-import type { AgentosClient, RunEnd } from "./index.js";
+import type { SubstationClient, RunEnd } from "./index.js";
 import { runSession, STOPPED_SUMMARY, type SessionEnd } from "./session.js";
 
-const SERVER = "agentos";
+const SERVER = "substation";
 const mcpName = (tool: string) => `mcp__${SERVER}__${tool}`;
 
 /** Claude Code's own "ask the user" tool. Create the client with `{ ask: CLAUDE_ASK }`. */
@@ -83,7 +83,7 @@ function inputSchema(schema: object): z.ZodRawShape {
  * if the model did not. If the engine can't be reached to end it, returns the
  * intended end, so `workLoop` (whose handler this fits) keeps trying it.
  */
-export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosClient, options: RunWithClaudeAgentOptions): Promise<RunEnd | void> {
+export async function runWithClaudeAgent(pkg: ContextPackage, client: SubstationClient, options: RunWithClaudeAgentOptions): Promise<RunEnd | void> {
   const log = options.log ?? ((line: string) => console.log(`[harness] ${line}`));
   const maxTurns = options.maxTurns ?? 25;
   const session = runSession(pkg, client, log);
@@ -113,11 +113,11 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
     })),
   });
 
-  const agentosTools = new Set(specs.map((s) => mcpName(s.name)));
+  const substationTools = new Set(specs.map((s) => mcpName(s.name)));
   const canUseTool: CanUseTool = async (toolName, input, { signal }) => {
-    // Engine policy governs agentos tools; never put a second approval prompt in front of them.
-    if (agentosTools.has(toolName)) return { behavior: "allow" };
-    if (toolName !== CLAUDE_ASK) return { behavior: "deny", message: `${toolName} is not available here. Use only the agentos tools.` };
+    // Engine policy governs Substation tools; never put a second approval prompt in front of them.
+    if (substationTools.has(toolName)) return { behavior: "allow" };
+    if (toolName !== CLAUDE_ASK) return { behavior: "deny", message: `${toolName} is not available here. Use only the Substation tools.` };
     const questions = (input.questions ?? []) as { question: string; options?: { label: string }[] }[];
     const answers: Record<string, string> = {};
     for (const q of questions) {
@@ -137,7 +137,7 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
     return { behavior: "allow", updatedInput: { ...input, answers } };
   };
 
-  const home = mkdtempSync(join(tmpdir(), "agentos-claude-"));
+  const home = mkdtempSync(join(tmpdir(), "substation-claude-"));
   const env: Record<string, string> = {
     ...Object.fromEntries(PASS_THROUGH.flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))),
     HOME: home,
@@ -146,7 +146,7 @@ export async function runWithClaudeAgent(pkg: ContextPackage, client: AgentosCli
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
-    CLAUDE_AGENT_SDK_CLIENT_APP: "agentos",
+    CLAUDE_AGENT_SDK_CLIENT_APP: "substation",
     ...options.env,
   };
 

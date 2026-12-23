@@ -1,6 +1,6 @@
 # Tickets
 
-A small ticket tracker where tagging `@agent` on a ticket makes the agent do the work. The shortest complete agentos app, about 300 lines. The [stories](../../docs/tutorials/README.md) walk through it.
+A small ticket tracker where tagging `@agent` on a ticket makes the agent do the work. The shortest complete Substation app, about 300 lines. The [stories](../../docs/tutorials/README.md) walk through it.
 
 ```bash
 npm run dev:tickets        # from the repo root; http://localhost:5173
@@ -22,6 +22,6 @@ With no API key the mocked model plays the agent and knows these three. For real
 | `server/api.ts` | The routes the page calls |
 | `agent/tools.ts` | `update_ticket` (closing needs a person's approval) and `comment_on_ticket` |
 | `agent/interactions.ts` | What the agent reads (`ticket`) and what wakes it (`ticket.mention`) |
-| `agent/os.ts`, `server.ts` | `agentos({ interactions, api })` and `os.serve()` |
+| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
 | `src/TicketPage.tsx` | The page: its saves in `useAgentic`, plus `<Proposals>` and `<Questions>` |
 | `test/tickets.test.ts` | The agent's side on a real engine |

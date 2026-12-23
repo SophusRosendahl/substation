@@ -10,8 +10,8 @@ Every tool call goes through the engine; the harness never applies policy.
   `prompt.user` as the user message. Hermes always opens the system prompt
   with its own identity text; it cannot be turned off.
 - Tools: the package's tools are registered in Hermes's tool registry as the
-  toolset "agentos", under their own names, with the engine's descriptions and
-  schemas. Only "agentos" and "clarify" are enabled: none of Hermes's own tools
+  toolset "substation", under their own names, with the engine's descriptions and
+  schemas. Only "substation" and "clarify" are enabled: none of Hermes's own tools
   (terminal, files, web, memory, skills) are offered.
 - Asking the user: Hermes's own `clarify` tool calls back into the host; the
   callback maps it to `client.request_approval()` (AGENTS.md rule 11), so the
@@ -45,7 +45,7 @@ from . import STOPPED_SUMMARY, Client, Log, RunEnd, RunSession, _default_log
 
 # Hermes's own "ask the user" tool. Create the client with Client(..., ask=HERMES_ASK).
 HERMES_ASK = "clarify"
-TOOLSET = "agentos"
+TOOLSET = "substation"
 
 _registered: list[str] = []
 _lock = threading.Lock()
@@ -53,7 +53,7 @@ _isolated: Optional[str] = None
 
 # Hermes's identity text, replaced: the engine's prompt says the rest.
 SOUL = "You are an agent working inside an app. Follow the instructions below.\n"
-# Guidance written for Hermes as a coding agent; agentos runs give their own.
+# Guidance written for Hermes as a coding agent; Substation runs give their own.
 CONFIG = "agent:\n  task_completion_guidance: false\n  parallel_tool_call_guidance: false\n  tool_use_enforcement: false\n"
 # Hermes's steering marker ("[OUT-OF-BAND USER MESSAGE ...]" and its closing tag).
 _STEER = re.compile(r"\[(/?)\s*OUT-OF-BAND USER MESSAGE", re.IGNORECASE)
@@ -67,8 +67,8 @@ def isolate() -> str:
     import sys
 
     if "run_agent" in sys.modules:
-        raise RuntimeError("Hermes was imported before agentos_client.hermes.isolate(). Call isolate() (or run_with_hermes) before importing run_agent.")
-    home = tempfile.mkdtemp(prefix="agentos-hermes-")
+        raise RuntimeError("Hermes was imported before substation_client.hermes.isolate(). Call isolate() (or run_with_hermes) before importing run_agent.")
+    home = tempfile.mkdtemp(prefix="substation-hermes-")
     with open(os.path.join(home, "SOUL.md"), "w") as f:
         f.write(SOUL)
     with open(os.path.join(home, "config.yaml"), "w") as f:
@@ -98,7 +98,7 @@ def _tool_call_id() -> Optional[str]:
 
 
 def _register_tools(pkg: dict, session: RunSession, state: dict) -> None:
-    """Replaces the "agentos" toolset in Hermes's registry with this run's tools."""
+    """Replaces the "substation" toolset in Hermes's registry with this run's tools."""
     from tools.registry import registry
 
     for name in _registered:

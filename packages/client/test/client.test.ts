@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { ENGINE_HEADER, type ContextPackage } from "@agentos/core";
+import { ENGINE_HEADER, type ContextPackage } from "@substation/core";
 import { createClient, workLoop } from "../src/index.js";
 import { human, startEngine } from "./setup.js";
 
@@ -17,18 +17,18 @@ async function serve(t: TestContext, handler: RequestListener) {
 }
 
 test("request errors say what to fix", async (t) => {
-  // An app server without agentos at that path (e.g. AGENTOS_URL without /agentos).
+  // An app server without Substation at that path (e.g. SUBSTATION_URL without /substation).
   const app = await serve(t, (_req, res) => res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html>"));
   await assert.rejects(
     createClient({ url: `http://localhost:${app}`, harness: "t" }).claim(),
-    new RegExp(`^Error: http://localhost:${app}/runs/claim answered HTTP 200 but is not an agentos engine\\. AGENTOS_URL must include the mount path \\(e\\.g\\. http://localhost:${app}/agentos\\)\\.$`),
+    new RegExp(`^Error: http://localhost:${app}/runs/claim answered HTTP 200 but is not a Substation engine\\. SUBSTATION_URL must include the mount path \\(e\\.g\\. http://localhost:${app}/substation\\)\\.$`),
   );
 
   // The app server failed before reaching the engine, or an auth layer refused: the fix is not the URL.
   const broken = await serve(t, (_req, res) => res.writeHead(500, { "content-type": "text/html" }).end("Internal Server Error"));
-  await assert.rejects(createClient({ url: `http://localhost:${broken}/agentos`, harness: "t" }).claim(), /answered HTTP 500 before reaching the agentos engine.*Check the app server's log/);
+  await assert.rejects(createClient({ url: `http://localhost:${broken}/substation`, harness: "t" }).claim(), /answered HTTP 500 before reaching the Substation engine.*Check the app server's log/);
   const locked = await serve(t, (_req, res) => res.writeHead(401).end());
-  await assert.rejects(createClient({ url: `http://localhost:${locked}/agentos`, harness: "t" }).claim(), /answered HTTP 401: an auth layer/);
+  await assert.rejects(createClient({ url: `http://localhost:${locked}/substation`, harness: "t" }).claim(), /answered HTTP 401: an auth layer/);
 
   // Nothing listening.
   const gone = createServer().listen(0);
@@ -36,16 +36,16 @@ test("request errors say what to fix", async (t) => {
   const port = (gone.address() as AddressInfo).port;
   await new Promise((r) => gone.close(r));
   await assert.rejects(
-    createClient({ url: `http://localhost:${port}/agentos`, harness: "t" }).claim(),
-    /^Error: Cannot reach the agentos engine at http:\/\/localhost:\d+\/agentos \(ECONNREFUSED\)\. Is the app server running/,
+    createClient({ url: `http://localhost:${port}/substation`, harness: "t" }).claim(),
+    /^Error: Cannot reach the Substation engine at http:\/\/localhost:\d+\/substation \(ECONNREFUSED\)\. Is the app server running/,
   );
 
   // An engine response that is not JSON.
   const odd = await serve(t, (_req, res) => res.writeHead(200, { [ENGINE_HEADER]: "1" }).end("oops"));
-  await assert.rejects(createClient({ url: `http://localhost:${odd}/agentos`, harness: "t" }).claim(), /answered HTTP 200 with a body that is not JSON \("oops"\)/);
+  await assert.rejects(createClient({ url: `http://localhost:${odd}/substation`, harness: "t" }).claim(), /answered HTTP 200 with a body that is not JSON \("oops"\)/);
 
   // Not a URL at all.
-  assert.throws(() => createClient({ url: "localhost:5173/agentos", harness: "t" }), /"localhost:5173\/agentos" is not an engine URL\. Pass \{ url \} or set AGENTOS_URL/);
+  assert.throws(() => createClient({ url: "localhost:5173/substation", harness: "t" }), /"localhost:5173\/substation" is not an engine URL\. Pass \{ url \} or set SUBSTATION_URL/);
 });
 
 test("workLoop ends every run: with the handler's result, failed when it throws, untouched when the agent finished", async (t) => {
@@ -106,7 +106,7 @@ test("callTool retries a moment's outage with the same key", async (t) => {
     if (++n <= 2) return res.writeHead(503, { "content-type": "application/json", [ENGINE_HEADER]: "1" }).end(JSON.stringify({ error: "closed" }));
     res.writeHead(200, { "content-type": "application/json", [ENGINE_HEADER]: "1" }).end(JSON.stringify({ status: "executed", output: null, text: "ok" }));
   });
-  const result = await createClient({ url: `http://localhost:${port}/agentos`, harness: "t" }).callTool("r1", "reply", { body: "hi" }, "toolu_1");
+  const result = await createClient({ url: `http://localhost:${port}/substation`, harness: "t" }).callTool("r1", "reply", { body: "hi" }, "toolu_1");
   assert.equal(result.status, "executed");
   assert.deepEqual(keys, ["toolu_1", "toolu_1", "toolu_1"]);
 });

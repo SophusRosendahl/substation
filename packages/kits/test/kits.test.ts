@@ -1,8 +1,8 @@
 /** The agent modules through the real engine, on in-memory stores: what each action does with good and bad input. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@agentos/core";
-import { createEngine, sqliteStorage } from "@agentos/engine";
+import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@substation/core";
+import { createEngine, sqliteStorage } from "@substation/engine";
 import { commentThreads, taskTracker, textDocuments, type Activity, type EditRule, type Task, type TextDoc, type ThreadComment } from "../dist/index.js";
 
 const user: Principal = { kind: "human", id: "u_sam", name: "Sam" };

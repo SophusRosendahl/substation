@@ -1,9 +1,9 @@
-# @agentos/kits
+# @substation/kits
 
 Ready-made agent modules for the items most apps have: what the agent reads, its tools with their policies, what triggers it, and the functions through which people's changes reach it. The app keeps its data (it passes a store) and its UI. Use a kit before writing these yourself.
 
 ```ts
-import { commentThreads, textDocuments } from "@agentos/kits";
+import { commentThreads, textDocuments } from "@substation/kits";
 
 // The app's own stores go in; what the agent reads, its tools and its trigger come out.
 const comments = commentThreads(threads, { documents });

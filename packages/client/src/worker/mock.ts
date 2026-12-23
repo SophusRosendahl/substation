@@ -3,7 +3,7 @@
  * scenarios in `script.ts` through Pi's faux provider. For harnesses that call
  * a model over HTTP, `mock-server.ts` serves the same scenarios.
  *
- * AGENTOS_MOCK_DELAY_MS (default 600) pauses before each step, so the UI's
+ * SUBSTATION_MOCK_DELAY_MS (default 600) pauses before each step, so the UI's
  * progress line is visible; e2e and replay set it to 0.
  */
 import { fauxAssistantMessage, fauxToolCall, registerFauxProvider, type FauxResponseFactory, type Model } from "@mariozechner/pi-ai";
@@ -12,7 +12,7 @@ import { scriptedStep, type ToolOutcome } from "./script.js";
 let model: Model<any> | undefined;
 
 /** The pause before each scripted step, in ms. */
-export const mockDelayMs = () => Number(process.env.AGENTOS_MOCK_DELAY_MS ?? 600) || 0;
+export const mockDelayMs = () => Number(process.env.SUBSTATION_MOCK_DELAY_MS ?? 600) || 0;
 
 export function mockModel(): Model<any> {
   if (model) return model;

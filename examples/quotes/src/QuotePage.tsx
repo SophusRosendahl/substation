@@ -1,6 +1,6 @@
 /** One quote: its steps, the selected step's output (what the agent made) and, on the right, the review: sign-off and comments. */
-import { mentionsAgent } from "@agentos/core";
-import { AgentFields, AgentStatus, MentionText, MentionTextarea, useAgentosEvents, useRunStatus } from "@agentos/react";
+import { mentionsAgent } from "@substation/core";
+import { AgentFields, AgentStatus, MentionText, MentionTextarea, useSubstationEvents, useRunStatus } from "@substation/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Offer, type PdfVersion, type Quote, type Step } from "./api";
@@ -27,7 +27,7 @@ function StepTab({ quote, step, selected, onSelect }: { quote: Quote; step: Step
 function OfferTable({ offer }: { offer: Offer | undefined }) {
   if (!offer) return <p className="text-sm text-muted-foreground">The agent puts the offer together from the catalogue once the intake is approved.</p>;
   return (
-    <table className="w-full text-sm" data-agentos-artifact="offer">
+    <table className="w-full text-sm" data-substation-artifact="offer">
       <thead className="text-left text-xs text-muted-foreground">
         <tr><th className="py-1">Product</th><th className="text-right">Qty</th><th className="text-right">List</th><th className="text-right">Discount</th><th className="text-right">Net</th></tr>
       </thead>
@@ -120,7 +120,7 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
   const qc = useQueryClient();
   const quote = useQuery({ queryKey: ["quote", id], queryFn: () => api.quote(id) });
   // People's changes and the agent's are both recorded on the quote (the agent's through its actions' `within`).
-  useAgentosEvents(`flow:${id}`, () => (qc.invalidateQueries({ queryKey: ["quote", id] }), qc.invalidateQueries({ queryKey: ["quotes"] })));
+  useSubstationEvents(`flow:${id}`, () => (qc.invalidateQueries({ queryKey: ["quote", id] }), qc.invalidateQueries({ queryKey: ["quotes"] })));
   const [picked, setPicked] = useState<string>();
   if (!quote.data) return <p className="p-8 text-sm text-muted-foreground">{quote.error?.message ?? "Loading…"}</p>;
   const q = quote.data;

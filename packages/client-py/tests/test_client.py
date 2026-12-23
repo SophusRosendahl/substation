@@ -8,7 +8,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from agentos_client import Client
+from substation_client import Client
 
 
 class FakeEngine:
@@ -31,7 +31,7 @@ class FakeEngine:
                 data = json.dumps(reply).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
-                self.send_header("x-agentos", "1")
+                self.send_header("x-substation", "1")
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -41,7 +41,7 @@ class FakeEngine:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/agentos"
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/substation"
 
     def close(self):
         self.server.shutdown()
@@ -76,7 +76,7 @@ class WorkLoopTest(unittest.TestCase):
         import threading as _t
         import time
 
-        from agentos_client import RunEnd, work_loop
+        from substation_client import RunEnd, work_loop
 
         pkg = {"run": {"id": "r1", "interaction": "mention"}}
         engine = FakeEngine([(200, pkg)])
@@ -90,8 +90,8 @@ class WorkLoopTest(unittest.TestCase):
 
         work_loop(Client(harness="t", url=engine.url), handler, stop=stop, log=lambda _l: None, heartbeat_s=0.1)
         paths = [path for _, path, _ in engine.requests]
-        self.assertGreaterEqual(paths.count("/agentos/runs/r1/heartbeat"), 3, paths)
-        self.assertEqual(paths[-1], "/agentos/runs/r1/tools/finish")
+        self.assertGreaterEqual(paths.count("/substation/runs/r1/heartbeat"), 3, paths)
+        self.assertEqual(paths[-1], "/substation/runs/r1/tools/finish")
 
 
 if __name__ == "__main__":

@@ -3,13 +3,13 @@
  * sub-tasks and activity. Tag @agent in a comment to hand the task over (it
  * updates the task as it goes) or to have it create sub-tasks for people.
  */
-import { MentionText, MentionTextarea, useAgentosEvents } from "@agentos/react";
+import { MentionText, MentionTextarea, useSubstationEvents } from "@substation/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
-import { STATUS_NAMES } from "@agentos/kits";
+import { STATUS_NAMES } from "@substation/kits";
 import { api, type Person, type Task, type TaskStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ function TaskDetail({ task, tasks, people }: { task: Task; tasks: Task[]; people
   const activity = useQuery({ queryKey: ["activity", task.id], queryFn: () => api.activity(task.id) });
   const refresh = () => (qc.invalidateQueries({ queryKey: ["tasks"] }), qc.invalidateQueries({ queryKey: ["activity", task.id] }));
   // The agent's changes, comments and questions on this task.
-  useAgentosEvents(`task:${task.id}`, refresh);
+  useSubstationEvents(`task:${task.id}`, refresh);
   const update = useMutation({ mutationFn: (change: { status?: TaskStatus; assignee?: string }) => api.updateTask(task.id, change), onSuccess: refresh });
   const [body, setBody] = useState("");
   const comment = useMutation({ mutationFn: () => api.commentOnTask(task.id, body), onSuccess: () => (setBody(""), refresh()) });
@@ -46,7 +46,7 @@ function TaskDetail({ task, tasks, people }: { task: Task; tasks: Task[]; people
   const problem = activity.error ?? update.error ?? comment.error;
 
   return (
-    <div className="flex flex-col gap-5 p-6" data-testid="task-detail" data-agentos-artifact={`task:${task.id}`}>
+    <div className="flex flex-col gap-5 p-6" data-testid="task-detail" data-substation-artifact={`task:${task.id}`}>
       <div>
         <h2 className="text-xl font-semibold tracking-tight">{task.title}</h2>
         <p className="mt-2 text-sm whitespace-pre-wrap wrap-anywhere">{task.body}</p>
@@ -117,7 +117,7 @@ export function TasksPage({ taskId }: { taskId?: string }) {
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
   const [mine, setMine] = useState(false);
   // New tasks (the agent's sub-tasks included) and changes made here arrive on the board.
-  const live = useAgentosEvents("board:tasks", () => qc.invalidateQueries({ queryKey: ["tasks"] }));
+  const live = useSubstationEvents("board:tasks", () => qc.invalidateQueries({ queryKey: ["tasks"] }));
   const all = tasks.data ?? [];
   const list = mine ? all.filter((t) => t.assignee === ME && t.status !== "done") : all;
   const selected = all.find((t) => t.id === (taskId ?? "t_check")) ?? all[0];

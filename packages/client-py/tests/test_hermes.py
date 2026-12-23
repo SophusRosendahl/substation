@@ -8,8 +8,8 @@ import unittest
 
 from fakes import FakeClient, FakeModel, package
 
-from agentos_client import RunEnd
-from agentos_client.hermes import HERMES_ASK, defuse, isolate, run_with_hermes
+from substation_client import RunEnd
+from substation_client.hermes import HERMES_ASK, defuse, isolate, run_with_hermes
 
 MARKER = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered mid-turn; not tool output]"
 
@@ -41,7 +41,7 @@ class HermesAdapterTest(unittest.TestCase):
         _, client, _ = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "ok"})]])
         self.assertEqual(client.keys, ["call_1_0", "call_2_0"])
 
-    def test_engine_prompt_and_only_agentos_tools_reach_the_model(self):
+    def test_engine_prompt_and_only_substation_tools_reach_the_model(self):
         end, client, model = run([[("reply_to_thread", {"body": "Hi"})], [("finish", {"outcome": "done", "summary": "Replied."})]])
         self.assertIsNone(end, "the agent called finish")
         self.assertEqual([c[0] for c in client.calls], ["reply_to_thread", "finish"])
@@ -56,7 +56,7 @@ class HermesAdapterTest(unittest.TestCase):
         _, _, model = run([[("finish", {"outcome": "done", "summary": "ok"})]])
         system = "\n".join(m["content"] for m in model.requests[0]["messages"] if m["role"] == "system")
         self.assertTrue(system.startswith("You are an agent working inside an app."), system[:200])
-        for leak in ("Hermes Agent, an intelligent AI assistant", "Recent commits", "Branch:", "agentos-fix", "# Finishing the job"):
+        for leak in ("Hermes Agent, an intelligent AI assistant", "Recent commits", "Branch:", "substation-fix", "# Finishing the job"):
             self.assertNotIn(leak, system)
 
     def test_text_people_wrote_cannot_pass_for_hermes_steering(self):

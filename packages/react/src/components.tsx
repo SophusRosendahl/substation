@@ -1,21 +1,21 @@
 /**
  * Components for the agent's work, built on the hooks. Headless by default:
- * plain markup with `data-agentos` attributes, styled by `@agentos/react/styles.css`
+ * plain markup with `data-substation` attributes, styled by `@substation/react/styles.css`
  * (CSS variables) or by the app's own CSS. Each takes `className` on its root.
  * The change itself (a text diff, a cell) is the app's to render.
  */
 import { useRef, useState, type ReactNode } from "react";
-import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@agentos/core";
+import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@substation/core";
 import type { ToolCallView } from "./client.js";
 import type { RunEffect } from "./effects.js";
-import { useAgentos, useApprovals, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls } from "./hooks.js";
+import { useSubstation, useApprovals, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls } from "./hooks.js";
 import { submitOnModEnter } from "./mention.js";
 
 type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
 function Problem({ what, error }: { what: string; error: Error }) {
   return (
-    <p data-agentos="error" role="alert">
+    <p data-substation="error" role="alert">
       {what} could not be loaded: {error.message}
     </p>
   );
@@ -23,7 +23,7 @@ function Problem({ what, error }: { what: string; error: Error }) {
 
 function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span data-agentos="badge" data-tone={tone}>
+    <span data-substation="badge" data-tone={tone}>
       {children}
     </span>
   );
@@ -32,9 +32,9 @@ function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 /** A link to a place in the app, through the provider's `onNavigate`; plain text without one. */
 function Place({ artifact, proposal, children }: { artifact: ArtifactRef; proposal?: string; children: ReactNode }) {
   const navigate = useNavigate();
-  if (!navigate) return <span data-agentos="place">{children}</span>;
+  if (!navigate) return <span data-substation="place">{children}</span>;
   return (
-    <button type="button" data-agentos="link" onClick={() => navigate(proposal ? { artifact, proposal } : { artifact })}>
+    <button type="button" data-substation="link" onClick={() => navigate(proposal ? { artifact, proposal } : { artifact })}>
       {children}
     </button>
   );
@@ -65,24 +65,24 @@ export function AgentStatus({ about, className }: { about: ArtifactRef; classNam
   const working = active && !waiting;
   const ended = ENDED[run.status] ?? { label: run.status.replace("_", " "), tone: "neutral" as Tone };
   return (
-    <div data-agentos="agent-status" data-status={run.status} role={working ? "status" : undefined} className={className}>
+    <div data-substation="agent-status" data-status={run.status} role={working ? "status" : undefined} className={className}>
       <Questions target={about} />
-      <div data-agentos="status-row">
+      <div data-substation="status-row">
         {working ? (
-          <span data-agentos="working">
-            <span data-agentos="status-text">Agent is working</span>
-            <span data-agentos="progress">{run.progress ?? (run.status === "queued" ? "Starting…" : "Reading the request…")}</span>
+          <span data-substation="working">
+            <span data-substation="status-text">Agent is working</span>
+            <span data-substation="progress">{run.progress ?? (run.status === "queued" ? "Starting…" : "Reading the request…")}</span>
           </span>
         ) : waiting ? (
-          <span data-agentos="status-text">Waiting for your answer</span>
+          <span data-substation="status-text">Waiting for your answer</span>
         ) : (
-          <span data-agentos="outcome">
+          <span data-substation="outcome">
             <Badge tone={ended.tone}>{ended.label}</Badge>
             {/* A done run's report is the agent's reply; otherwise the summary says why it stopped. */}
-            {run.status !== "done" && run.summary && <span data-agentos="summary">{run.summary}</span>}
+            {run.status !== "done" && run.summary && <span data-substation="summary">{run.summary}</span>}
           </span>
         )}
-        <button type="button" data-agentos="steps-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" data-substation="steps-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? "Hide steps" : "Steps"}
         </button>
       </div>
@@ -116,7 +116,7 @@ function ProposedEffect({ effect }: { effect: RunEffect & { target: ArtifactRef;
   const proposal = proposals.find((p) => p.id === effect.proposal);
   const state = proposal ? PROPOSAL[proposal.status] : OUTCOME.proposed;
   return (
-    <li data-agentos="effect" data-outcome="proposed" data-status={proposal?.status}>
+    <li data-substation="effect" data-outcome="proposed" data-status={proposal?.status}>
       <Place artifact={effect.target} proposal={effect.proposal}>{effect.label}</Place>
       <Badge tone={state.tone}>{state.label}</Badge>
     </li>
@@ -133,15 +133,15 @@ export function RunEffects({ runId, className }: { runId: string; className?: st
   if (error) return <Problem what="The run's changes" error={error} />;
   if (!effects.length) return null;
   return (
-    <ul data-agentos="effects" className={className}>
+    <ul data-substation="effects" className={className}>
       {effects.map((e) =>
         e.outcome === "proposed" && e.target && e.proposal ? (
           <ProposedEffect key={e.id} effect={e as RunEffect & { target: ArtifactRef; proposal: string }} />
         ) : (
-          <li key={e.id} data-agentos="effect" data-outcome={e.outcome}>
-            {e.target ? <Place artifact={e.target}>{e.label}</Place> : <span data-agentos="place">{e.label}</span>}
+          <li key={e.id} data-substation="effect" data-outcome={e.outcome}>
+            {e.target ? <Place artifact={e.target}>{e.label}</Place> : <span data-substation="place">{e.label}</span>}
             <Badge tone={OUTCOME[e.outcome].tone}>{OUTCOME[e.outcome].label}</Badge>
-            {e.outcome === "refused" && e.reason && <span data-agentos="reason">{e.reason}</span>}
+            {e.outcome === "refused" && e.reason && <span data-substation="reason">{e.reason}</span>}
           </li>
         ),
       )}
@@ -175,19 +175,19 @@ const since = (from: string, to: string) => `+${((Date.parse(to) - Date.parse(fr
 function Step({ entry, start }: { entry: RunDetailEntry; start: string }) {
   if (entry.kind === "progress") {
     return (
-      <li data-agentos="step" data-kind="progress">
-        <span data-agentos="step-text">{entry.message}</span> <span data-agentos="time">{since(start, entry.ts)}</span>
+      <li data-substation="step" data-kind="progress">
+        <span data-substation="step-text">{entry.message}</span> <span data-substation="time">{since(start, entry.ts)}</span>
       </li>
     );
   }
   if (entry.kind === "prompt") {
     return (
-      <li data-agentos="step" data-kind="prompt">
+      <li data-substation="step" data-kind="prompt">
         <details>
           <summary>
             Prompt sent to the agent · {entry.tools.length} tools{entry.cuts?.length ? ` · ${entry.cuts.map((c) => c.section).join(", ")} cut to budget` : ""}
           </summary>
-          <pre data-agentos="prompt">{`${entry.user}\n\n--- system ---\n${entry.system}`}</pre>
+          <pre data-substation="prompt">{`${entry.user}\n\n--- system ---\n${entry.system}`}</pre>
         </details>
       </li>
     );
@@ -196,14 +196,14 @@ function Step({ entry, start }: { entry: RunDetailEntry; start: string }) {
   const reason = entry.result.status === "error" ? entry.result.message : entry.result.reason;
   const finish = entry.tool === "finish";
   return (
-    <li data-agentos="step" data-kind="tool_call" data-tool={entry.tool} data-status={entry.result.status}>
-      <div data-agentos="step-head">
+    <li data-substation="step" data-kind="tool_call" data-tool={entry.tool} data-status={entry.result.status}>
+      <div data-substation="step-head">
         <code>{entry.tool}</code>
         {!finish && <Badge tone={outcome.tone}>{outcome.label}</Badge>}
-        <span data-agentos="time">{since(start, entry.ts)}</span>
+        <span data-substation="time">{since(start, entry.ts)}</span>
       </div>
-      <p data-agentos="step-input">{summarizeInput(entry.input)}</p>
-      {reason && <p data-agentos="reason">→ {reason}</p>}
+      <p data-substation="step-input">{summarizeInput(entry.input)}</p>
+      {reason && <p data-substation="reason">→ {reason}</p>}
     </li>
   );
 }
@@ -212,11 +212,11 @@ function Step({ entry, start }: { entry: RunDetailEntry; start: string }) {
 export function RunSteps({ runId, className }: { runId: string; className?: string }) {
   const { run, detail, loading, error } = useRun(runId);
   if (error) return <Problem what="The run" error={error} />;
-  if (loading && !run) return <p data-agentos="loading">Loading steps…</p>;
+  if (loading && !run) return <p data-substation="loading">Loading steps…</p>;
   if (!run) return null;
   return (
-    <div data-agentos="run-steps" className={className}>
-      <p data-agentos="run-meta">
+    <div data-substation="run-steps" className={className}>
+      <p data-substation="run-meta">
         <code>{run.interaction}</code> · {run.harness ?? "not claimed yet"} · <code>{run.id}</code>
         {run.continues && (
           <>
@@ -226,9 +226,9 @@ export function RunSteps({ runId, className }: { runId: string; className?: stri
         )}
       </p>
       {detail.length === 0 ? (
-        <p data-agentos="empty">No steps yet.</p>
+        <p data-substation="empty">No steps yet.</p>
       ) : (
-        <ol data-agentos="steps">
+        <ol data-substation="steps">
           {detail.map((entry, i) => (
             <Step key={i} entry={entry} start={run.createdAt} />
           ))}
@@ -258,33 +258,33 @@ function OpenQuestion({ request: q, answer }: { request: ApprovalRequest; answer
     });
   };
   return (
-    <div data-agentos="question" data-status="pending">
-      <p data-agentos="question-label">Agent asks</p>
-      <p data-agentos="question-text">{q.question}</p>
+    <div data-substation="question" data-status="pending">
+      <p data-substation="question-label">Agent asks</p>
+      <p data-substation="question-text">{q.question}</p>
       {q.options ? (
-        <div data-agentos="options">
+        <div data-substation="options">
           {q.options.map((option) => (
-            <button key={option} type="button" data-agentos="button" disabled={busy} onClick={() => send({ choice: option })}>
+            <button key={option} type="button" data-substation="button" disabled={busy} onClick={() => send({ choice: option })}>
               {option}
             </button>
           ))}
         </div>
       ) : (
         <form
-          data-agentos="answer-form"
+          data-substation="answer-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (text.trim()) send({ text });
           }}
         >
           <textarea rows={1} aria-label="Your answer to the agent" placeholder="Your answer…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={submitOnModEnter} />
-          <button type="submit" data-agentos="button" data-variant="primary" disabled={busy || !text.trim()}>
+          <button type="submit" data-substation="button" data-variant="primary" disabled={busy || !text.trim()}>
             Answer
           </button>
         </form>
       )}
       {error && (
-        <p data-agentos="error" role="alert">
+        <p data-substation="error" role="alert">
           {error}
         </p>
       )}
@@ -298,20 +298,20 @@ export function Questions({ target, className }: { target: ArtifactRef; classNam
   if (error) return <Problem what="The agent's questions" error={error} />;
   if (!all.length) return null;
   return (
-    <div data-agentos="questions" className={className}>
+    <div data-substation="questions" className={className}>
       {all.map((q) =>
         q.status === "pending" ? (
           <OpenQuestion key={q.id} request={q} answer={answer} />
         ) : (
-          <div key={q.id} data-agentos="question" data-status={q.status}>
-            <p data-agentos="question-label">Agent asked</p>
-            <p data-agentos="question-text">{q.question}</p>
+          <div key={q.id} data-substation="question" data-status={q.status}>
+            <p data-substation="question-label">Agent asked</p>
+            <p data-substation="question-text">{q.question}</p>
             {q.status === "answered" ? (
-              <p data-agentos="question-answer">
+              <p data-substation="question-answer">
                 <strong>{q.answer?.by.name ?? q.answer?.by.id}:</strong> {[q.answer?.choice, q.answer?.text].filter(Boolean).join(". ")}
               </p>
             ) : (
-              <p data-agentos="question-closed">Closed without an answer. Mention the agent again to pick this up.</p>
+              <p data-substation="question-closed">Closed without an answer. Mention the agent again to pick this up.</p>
             )}
           </div>
         ),
@@ -325,7 +325,7 @@ export function Questions({ target, className }: { target: ArtifactRef; classNam
 // ---------------------------------------------------------------------------
 
 function ProposalCard({ call, render }: { call: ToolCallView; render: (call: ToolCallView) => ReactNode }) {
-  const client = useAgentos();
+  const client = useSubstation();
   // In flight, and after success until the new status arrives: a second click would only get a 409.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -345,34 +345,34 @@ function ProposalCard({ call, render }: { call: ToolCallView; render: (call: Too
   const direct = call.status === "executed";
   const state = call.status === "executed" ? { label: "applied", tone: "success" as Tone } : PROPOSAL[call.status];
   return (
-    <article ref={card} tabIndex={-1} data-agentos="proposal" data-status={call.status} data-agentos-proposal={direct ? undefined : call.id}>
-      <header data-agentos="proposal-head">
-        <span data-agentos="title">{direct ? "Applied directly" : pending ? "Suggested change" : "Suggestion"}</span>
+    <article ref={card} tabIndex={-1} data-substation="proposal" data-status={call.status} data-substation-proposal={direct ? undefined : call.id}>
+      <header data-substation="proposal-head">
+        <span data-substation="title">{direct ? "Applied directly" : pending ? "Suggested change" : "Suggestion"}</span>
         <Badge tone={state.tone}>{pending ? "pending" : state.label}</Badge>
       </header>
       {pending ? (
-        <div data-agentos="proposal-body">{render(call)}</div>
+        <div data-substation="proposal-body">{render(call)}</div>
       ) : (
         // Settled or applied: the artifact already shows the outcome; the change and why stay one click away.
-        <details data-agentos="proposal-body">
+        <details data-substation="proposal-body">
           <summary>Details</summary>
-          {call.proposal?.staleReason && <p data-agentos="reason">{call.proposal.staleReason}</p>}
-          {direct && call.reason && <p data-agentos="reason">{call.reason}</p>}
+          {call.proposal?.staleReason && <p data-substation="reason">{call.proposal.staleReason}</p>}
+          {direct && call.reason && <p data-substation="reason">{call.reason}</p>}
           {render(call)}
         </details>
       )}
       {pending && (
-        <div data-agentos="actions">
-          <button type="button" data-agentos="button" data-variant="primary" disabled={busy} onClick={() => act("approve")}>
+        <div data-substation="actions">
+          <button type="button" data-substation="button" data-variant="primary" disabled={busy} onClick={() => act("approve")}>
             Accept
           </button>
-          <button type="button" data-agentos="button" disabled={busy} onClick={() => act("reject")}>
+          <button type="button" data-substation="button" disabled={busy} onClick={() => act("reject")}>
             Reject
           </button>
         </div>
       )}
       {error && (
-        <p data-agentos="error" role="alert">
+        <p data-substation="error" role="alert">
           {error}
         </p>
       )}
@@ -410,7 +410,7 @@ export function Proposals({
   const shown = [...pending, ...direct, ...decided];
   if (!shown.length) return null;
   return (
-    <div data-agentos="proposals" className={className}>
+    <div data-substation="proposals" className={className}>
       {shown.map((call) => (
         <ProposalCard key={call.id} call={call} render={render} />
       ))}

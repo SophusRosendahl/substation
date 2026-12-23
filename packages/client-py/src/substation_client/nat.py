@@ -12,7 +12,7 @@ builds a workflow in code for each run, on the toolkit's `tool_calling_agent`
 
 - Prompt: the engine's `prompt.system` is the agent's `system_prompt`, sent as
   is (the toolkit adds no text of its own), and `prompt.user` is the input.
-- Tools: each tool in the package is a toolkit function (`agentos_tool`) with
+- Tools: each tool in the package is a toolkit function (`substation_tool`) with
   the engine's name and description; its input model is built from the
   engine's JSON Schema. `finish` is a `return_direct` tool, so the agent stops
   as soon as it is called.
@@ -35,7 +35,7 @@ from typing import Any, Literal, Optional, Union
 from . import STOPPED_SUMMARY, Client, Log, RunEnd, RunSession, _default_log
 
 _lock = threading.Lock()
-# The run the registered `agentos_tool` functions call into (one run at a time per process).
+# The run the registered `substation_tool` functions call into (one run at a time per process).
 _current: dict[str, Any] = {}
 _registered = False
 
@@ -43,7 +43,7 @@ _registered = False
 # every call and words the error (AGENTS.md rule 6).
 _SHOWN = ("pattern", "minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "format", "default")
 # The hidden field that carries the model's tool call id into each tool.
-CALL_ID = "agentos_tool_call_id"
+CALL_ID = "substation_tool_call_id"
 _JSON_TYPES: dict[str, Any] = {"string": str, "number": float, "integer": int, "boolean": bool, "null": type(None)}
 
 
@@ -102,7 +102,7 @@ def model_from_schema(name: str, schema: dict) -> Any:
 
 
 def _register() -> None:
-    """Registers the `agentos_tool` function type with the toolkit, once."""
+    """Registers the `substation_tool` function type with the toolkit, once."""
     global _registered
     if _registered:
         return
@@ -111,13 +111,13 @@ def _register() -> None:
     from nat.cli.register_workflow import register_function
     from nat.data_models.function import FunctionBaseConfig
 
-    class AgentosToolConfig(FunctionBaseConfig, name="agentos_tool"):  # type: ignore[call-arg]
+    class SubstationToolConfig(FunctionBaseConfig, name="substation_tool"):  # type: ignore[call-arg]
         tool: str
         description: str
         input_schema: dict
 
-    @register_function(config_type=AgentosToolConfig)
-    async def agentos_tool(config: AgentosToolConfig, _builder: Builder):  # type: ignore[no-untyped-def]
+    @register_function(config_type=SubstationToolConfig)
+    async def substation_tool(config: SubstationToolConfig, _builder: Builder):  # type: ignore[no-untyped-def]
         from typing import Annotated
 
         from langchain_core.tools import InjectedToolCallId
@@ -145,7 +145,7 @@ def _register() -> None:
 
         yield FunctionInfo.from_fn(call, input_schema=model, description=config.description)
 
-    globals()["AgentosToolConfig"] = AgentosToolConfig
+    globals()["SubstationToolConfig"] = SubstationToolConfig
     _registered = True
 
 
@@ -198,7 +198,7 @@ async def _run(pkg: dict, session: RunSession, state: dict, stop: threading.Even
     from nat.llm.openai_llm import OpenAIModelConfig
     from nat.plugins.langchain.agent.tool_calling_agent.register import ToolCallAgentWorkflowConfig
 
-    tool_config = globals()["AgentosToolConfig"]
+    tool_config = globals()["SubstationToolConfig"]
     loop = asyncio.get_running_loop()
     error: Optional[BaseException] = None
     final = ""
@@ -212,7 +212,7 @@ async def _run(pkg: dict, session: RunSession, state: dict, stop: threading.Even
         await builder.set_workflow(
             ToolCallAgentWorkflowConfig(
                 llm_name="llm",
-                description="agentos run",
+                description="substation run",
                 tool_names=names,
                 return_direct=["finish"],
                 system_prompt=pkg["prompt"]["system"],

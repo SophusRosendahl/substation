@@ -4,7 +4,7 @@
  * People make them through the API (server/api.ts), the agent through its
  * tools (agent/tools.ts): one schema and one function for both.
  */
-import { HttpError } from "@agentos/engine";
+import { HttpError } from "@substation/engine";
 import { z } from "zod";
 
 export const STATUSES = ["todo", "in_progress", "in_review", "done"] as const;

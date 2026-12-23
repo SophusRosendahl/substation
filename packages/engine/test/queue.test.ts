@@ -1,7 +1,7 @@
 /** Several inputs: grouping, coalescing and one run at a time per group (docs/BRIEF-agent-interface.md §4). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineInteraction, defineResolver, type LogEvent } from "@agentos/core";
+import { defineInteraction, defineResolver, type LogEvent } from "@substation/core";
 import { createEngine, sqliteStorage } from "../src/index.js";
 
 const human = { kind: "human" as const, id: "u1", name: "Sam" };

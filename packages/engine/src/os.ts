@@ -1,9 +1,9 @@
 /**
  * AgentOS: the agentic operating system of an app, as one object. It keeps
  * the event log (the engine), runs the agent on the harness and model you
- * pick, and serves your app with agentos connected.
+ * pick, and serves your app with Substation connected.
  *
- *   const os = agentos({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
+ *   const os = new AgentOS({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
  *   await os.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
  *   os.tools(updateTicket);                      // what the agent may do
  *   os.add(myInteraction);                       // when it wakes and what it reads
@@ -34,7 +34,7 @@ import {
   type InteractionDefinition,
   type LogEvent,
   type RunView,
-} from "@agentos/core";
+} from "@substation/core";
 import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
@@ -55,11 +55,11 @@ const KEY_VARIABLES: Record<string, string> = {
 };
 
 export interface AgentOSOptions {
-  /** Which harness runs the agent: "pi", "claude-agent", "hermes" or "nat" (Hermes and the NeMo Agent Toolkit need uv). Default: AGENTOS_HARNESS, else "pi". */
+  /** Which harness runs the agent: "pi", "claude-agent", "hermes" or "nat" (Hermes and the NeMo Agent Toolkit need uv). Default: SUBSTATION_HARNESS, else "pi". */
   harness?: Harness;
   /**
    * The model, as "provider/model-id" (e.g. "anthropic/claude-sonnet-4-6"), or "mock": a scripted stand-in that needs no key.
-   * Default: AGENTOS_MODEL; else the worker takes the first provider with a key in the app's .env; else "mock".
+   * Default: SUBSTATION_MODEL; else the worker takes the first provider with a key in the app's .env; else "mock".
    * A key that is only in the shell's environment is not used unless the model names its provider.
    */
   model?: string;
@@ -67,7 +67,7 @@ export interface AgentOSOptions {
   apiKey?: string;
   /** Your app's API (made with appApi): served under its prefix by `serve()`, and what starters read items through. */
   api?: AppApi;
-  /** Folder for the event log (`agentos.db`) and the worker's log. Default: AGENTOS_DATA_DIR, else `data`. */
+  /** Folder for the event log (`substation.db`) and the worker's log. Default: SUBSTATION_DATA_DIR, else `data`. */
   data?: string;
   /** Interactions to start with; `add()` adds more. */
   interactions?: InteractionDefinition[];
@@ -80,7 +80,7 @@ export interface AgentOSOptions {
   starters?: boolean;
   /**
    * Who is calling the engine: the person behind a browser request (from your session cookie) and the agent's worker
-   * (`AGENTOS_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
+   * (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
    * request, so set it before anyone but you can reach the server.
    */
   identify?: HandlerOptions["identify"];
@@ -125,9 +125,9 @@ export class AgentOS {
   #worker: ChildProcess | undefined;
 
   constructor(options: AgentOSOptions = {}) {
-    const harness = options.harness ?? ((process.env.AGENTOS_HARNESS || "pi") as Harness);
+    const harness = options.harness ?? ((process.env.SUBSTATION_HARNESS || "pi") as Harness);
     if (!HARNESSES.includes(harness)) throw new Error(`Unknown harness "${harness}". Use one of: ${HARNESSES.join(", ")}.`);
-    const model = options.model ?? (process.env.AGENTOS_MODEL || undefined);
+    const model = options.model ?? (process.env.SUBSTATION_MODEL || undefined);
     const provider = model?.split("/")[0] ?? "";
     if (model && model !== "mock" && !model.includes("/")) throw new Error(`model "${model}" needs its provider: "provider/model-id", e.g. "anthropic/claude-sonnet-4-6", or "mock".`);
     if (options.apiKey && (!model || model === "mock")) throw new Error(`An apiKey was given but no model: say which model it is for, e.g. model: "anthropic/claude-sonnet-4-6".`);
@@ -140,7 +140,7 @@ export class AgentOS {
     this.#api = options.api;
     // The API's routes record into this OS (ctx.os), whichever engine it runs on.
     this.#api?.attach(this);
-    this.#data = path.resolve(options.data ?? (process.env.AGENTOS_DATA_DIR || "data"));
+    this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
     this.#interactions = [...(options.interactions ?? [])];
     this.#tools = [...(options.tools ?? [])];
     this.#startersOn = options.starters ?? process.env.NODE_ENV !== "production";
@@ -204,12 +204,12 @@ export class AgentOS {
   }
 
   /**
-   * Serves your app: its pages, its API, and the engine under /agentos, on
+   * Serves your app: its pages, its API, and the engine under /substation, on
    * one port, then starts the agent's worker. In development the pages come
    * from Vite (with your vite.config.ts); with NODE_ENV=production, from the
    * build in `<app>/dist` (`vite build`). Returns the address; in a notebook
-   * it shows the app. AGENTOS_WORKER=off starts no worker, for one you run
-   * elsewhere (`agentos-worker` with AGENTOS_URL).
+   * it shows the app. SUBSTATION_WORKER=off starts no worker, for one you run
+   * elsewhere (`substation-worker` with SUBSTATION_URL).
    */
   async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost" }: ServeOptions) {
     if (this.#vite || this.#server) await this.stop();
@@ -218,8 +218,8 @@ export class AgentOS {
     if (process.env.NODE_ENV === "production") await this.#serveBuild(root, port, host);
     else await this.#serveDev(root, port, host);
     this.url = `http://localhost:${port}`;
-    console.log(`[agentos] Serving ${path.basename(root)} on ${this.url}`);
-    if (process.env.AGENTOS_WORKER !== "off") this.#startWorker(root, `${this.url}/agentos`);
+    console.log(`[substation] Serving ${path.basename(root)} on ${this.url}`);
+    if (process.env.SUBSTATION_WORKER !== "off") this.#startWorker(root, `${this.url}/substation`);
     return this.view();
   }
 
@@ -305,11 +305,11 @@ export class AgentOS {
     mkdirSync(this.#data, { recursive: true });
     const covered = new Set<string>(this.#interactions.map((i) => i.trigger.on));
     const starters = [...this.#starters.entries()].filter(([on]) => !covered.has(on)).map(([, s]) => this.#starter(s.type, s.change));
-    const engine = createEngine({ interactions: [...this.#interactions, ...starters], storage: sqliteStorage(path.join(this.#data, "agentos.db")) });
+    const engine = createEngine({ interactions: [...this.#interactions, ...starters], storage: sqliteStorage(path.join(this.#data, "substation.db")) });
     if (this.#startersOn) {
       engine.onUnmatched((event) => {
         const setUp = this.#setUpStarter(event)
-          .catch((err: Error) => console.warn(`[agentos] Could not set up a starter for ${event.artifact} ${event.change}: ${err.message}`))
+          .catch((err: Error) => console.warn(`[substation] Could not set up a starter for ${event.artifact} ${event.change}: ${err.message}`))
           .finally(() => this.#settingUp.delete(setUp));
         this.#settingUp.add(setUp);
       });
@@ -364,18 +364,18 @@ export class AgentOS {
     const engine = this.#rebuild();
     const read = this.#api?.routes ? readRoute(type, this.#api.routes) : undefined;
     console.log(
-      `[agentos] Nothing handled ${trigger}, so AgentOS set up a starter: the agent reads the ${type}` +
+      `[substation] Nothing handled ${trigger}, so AgentOS set up a starter: the agent reads the ${type}` +
         (read ? ` through your ${read.route}` : "") +
         `, may use the tools you give os.tools(), and is starting on this comment. os.add() an interaction on ${trigger} to replace it.`,
     );
-    await engine.retrigger(event.seq).catch((err: Error) => console.warn(`[agentos] Could not start the agent on ${trigger}: ${err.message}`));
+    await engine.retrigger(event.seq).catch((err: Error) => console.warn(`[substation] Could not start the agent on ${trigger}: ${err.message}`));
   }
 
   #startWorker(root: string, url: string) {
     const file = resolveWorker(root);
     const [provider = ""] = this.model?.split("/") ?? [];
-    const env: Record<string, string | undefined> = { ...process.env, AGENTOS_URL: url, AGENTOS_HARNESS: this.harness };
-    if (this.model) env.AGENTOS_MODEL = this.model;
+    const env: Record<string, string | undefined> = { ...process.env, SUBSTATION_URL: url, SUBSTATION_HARNESS: this.harness };
+    if (this.model) env.SUBSTATION_MODEL = this.model;
     if (this.#apiKey) env[KEY_VARIABLES[provider]!] = this.#apiKey;
     // The data folder may not exist yet: the engine creates it on first use, which can be after the worker starts.
     mkdirSync(this.#data, { recursive: true });
@@ -391,9 +391,9 @@ export class AgentOS {
       worker.stdout?.pipe(process.stdout);
       worker.stderr?.pipe(process.stderr);
     }
-    worker.on("error", (err) => console.error(`[agentos] Could not start the agent's worker: ${err.message}. It needs Node 22.13+ on the PATH.`));
+    worker.on("error", (err) => console.error(`[substation] Could not start the agent's worker: ${err.message}. It needs Node 22.13+ on the PATH.`));
     worker.on("exit", (code, signal) => {
-      if (this.#worker === worker && signal !== "SIGTERM") console.error(`[agentos] The agent's worker stopped (${code ?? signal}). See ${path.join(this.#data, "worker.log")}.`);
+      if (this.#worker === worker && signal !== "SIGTERM") console.error(`[substation] The agent's worker stopped (${code ?? signal}). See ${path.join(this.#data, "worker.log")}.`);
     });
     this.#worker = worker;
     // One pair of listeners per OS, removed by stop(): serving again does not add more.
@@ -420,24 +420,14 @@ function replaceByName<T extends { name: string }>(list: T[], item: T) {
   else list.push(item);
 }
 
-/** The worker that ships with @agentos/client, from the app's folder or this package's. */
+/** The worker that ships with @substation/client, from the app's folder or this package's. */
 function resolveWorker(root: string): string {
   for (const from of [path.join(root, "package.json"), path.resolve("package.json"), import.meta.filename]) {
     try {
-      return createRequire(from).resolve("@agentos/client/worker");
+      return createRequire(from).resolve("@substation/client/worker");
     } catch {
       // try the next location
     }
   }
-  throw new Error("AgentOS runs the agent with @agentos/client's worker: npm install @agentos/client.");
-}
-
-/**
- * Starts agentos for an app: the one way in.
- *
- *   const os = agentos({ interactions, api });
- *   await os.serve({ app: import.meta.dirname });
- */
-export function agentos(options: AgentOSOptions = {}): AgentOS {
-  return new AgentOS(options);
+  throw new Error("AgentOS runs the agent with @substation/client's worker: npm install @substation/client.");
 }

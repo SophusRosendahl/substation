@@ -1,4 +1,4 @@
-import { Proposals, Questions, useAgentic } from "@agentos/react";
+import { Proposals, Questions, useAgentic } from "@substation/react";
 import { useCallback, useState } from "react";
 import { api, useLoad } from "./api";
 

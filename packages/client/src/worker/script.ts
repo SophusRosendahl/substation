@@ -21,7 +21,7 @@
  *   the intake (no delivery address), offer desks at 18% off (so the sales
  *   manager signs off too), make the PDF; on a step's "@agent the delivery
  *   address is …" or "@agent make the desk discount N%", change only that.
- * - a starter agent setup that agentos wrote (agent/<type>.ts): read the item
+ * - a starter agent setup that Substation wrote (agent/<type>.ts): read the item
  *   and say what a real model would do, with the app's tools.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
@@ -46,7 +46,7 @@ export interface ToolOutcome {
 
 export interface ScriptInput {
   systemPrompt: string;
-  /** Tool names as agentos defines them (no harness prefix). */
+  /** Tool names as Substation defines them (no harness prefix). */
   tools: string[];
   /** Model turns already taken in this run. */
   turn: number;
@@ -190,7 +190,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   }
   // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
   if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
-  // A starter setup agentos wrote for a new kind of change: answer straight away, honestly.
+  // A starter setup Substation wrote for a new kind of change: answer straight away, honestly.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");

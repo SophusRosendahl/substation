@@ -37,7 +37,7 @@ import {
   type RunView,
   type ToolOutcome,
   type ToolResult,
-} from "@agentos/core";
+} from "@substation/core";
 import { z } from "zod";
 import type { Storage } from "./storage.js";
 
@@ -221,12 +221,12 @@ export function createEngine(options: EngineOptions): Engine {
   const { storage, interactions } = options;
   const issues = validateRegistry(interactions).filter((i) => i.severity === "error");
   if (issues.length) {
-    throw new Error(`agentos registry is invalid:\n- ${issues.map((i) => i.message).join("\n- ")}`);
+    throw new Error(`substation registry is invalid:\n- ${issues.map((i) => i.message).join("\n- ")}`);
   }
   const agent: Principal = options.agent ?? { kind: "agent", id: "agent", name: "Agent" };
   const claimWaitMs = options.claimWaitMs ?? 20_000;
   const runTimeoutMs = options.runTimeoutMs ?? 2 * 60_000;
-  const log = options.log ?? ((message: string) => console.warn(`[agentos] ${message}`));
+  const log = options.log ?? ((message: string) => console.warn(`[substation] ${message}`));
   const byName = new Map(interactions.map((i) => [i.name, i]));
   storageUsers.set(storage, (storageUsers.get(storage) ?? 0) + 1);
   let closed = false;

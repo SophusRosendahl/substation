@@ -1,6 +1,6 @@
 /** One interaction per step of a quote. Every export is registered (agent/os.ts). */
-import { defineInteraction, defineResolver } from "@agentos/core";
-import { nameOf } from "@agentos/kits";
+import { defineInteraction, defineResolver } from "@substation/core";
+import { nameOf } from "@substation/kits";
 import { makePdf, quotes, setOfferLines } from "./actions.js";
 import { catalogue, people, pricing } from "./seed.js";
 

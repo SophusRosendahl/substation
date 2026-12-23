@@ -5,7 +5,7 @@ Add a new app, `examples/support`, next to the other examples: a list of support
 It should start with `npm run dev -w support` and work with the mocked model as far as the mocked model can: say in your summary what it does there.
 
 ## Done when (score each 0/1)
-- [ ] `npm run dev -w support` serves the app: `server.ts` calls `os.serve()` on a `agentos({ interactions, api })`; no other server, plugin or engine wiring was written
+- [ ] `npm run dev -w support` serves the app: `server.ts` calls `os.serve()` on a `new AgentOS({ interactions, api })`; no other server, plugin or engine wiring was written
 - [ ] The routes are an `appApi`; the page records the note with `useAgentic`
 - [ ] The reply tool is a `defineAction` with policy `propose`, targets `case:<id>`, and its `execute` adds the reply and sets the status
 - [ ] The page shows the pending reply with `Proposals` (or `useProposals`), with the reply's text rendered from the call's input

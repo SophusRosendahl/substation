@@ -1,5 +1,5 @@
 /**
- * AgentosBrowserClient against a real engine over HTTP, with Node's
+ * SubstationBrowserClient against a real engine over HTTP, with Node's
  * EventSource. Run with `node --experimental-eventsource --import tsx --test`.
  */
 import assert from "node:assert/strict";
@@ -9,9 +9,9 @@ import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { defineAction, defineInteraction, type ArtifactRef, type Principal } from "@agentos/core";
-import { createEngine, createHandler, sqliteStorage } from "@agentos/engine";
-import { AgentosBrowserClient } from "../src/client.js";
+import { defineAction, defineInteraction, type ArtifactRef, type Principal } from "@substation/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
+import { SubstationBrowserClient } from "../src/client.js";
 
 const human: Principal = { kind: "human", id: "u1" };
 const AUTO_REASON = "Rule: edits starting with 'auto' apply directly";
@@ -52,7 +52,7 @@ async function setup(t: TestContext) {
       const end = res.end.bind(res) as (...args: unknown[]) => ServerResponse;
       res.end = ((...args: unknown[]) => (setTimeout(() => end(...args), ms), res)) as typeof res.end;
     }
-    if (req.url?.startsWith("/agentos/events/stream")) {
+    if (req.url?.startsWith("/substation/events/stream")) {
       net.streamUrls.push(req.url);
       if (net.refuseStreams) return void res.writeHead(502).end("Bad gateway");
       if (net.replayAll) {
@@ -74,7 +74,7 @@ async function setup(t: TestContext) {
   });
   server.listen(0);
   await once(server, "listening");
-  const client = new AgentosBrowserClient({ baseUrl: `http://localhost:${(server.address() as AddressInfo).port}/agentos`, user: human });
+  const client = new SubstationBrowserClient({ baseUrl: `http://localhost:${(server.address() as AddressInfo).port}/substation`, user: human });
   t.after(() => {
     client.close();
     server.closeAllConnections();
@@ -211,7 +211,7 @@ test("targets that do not fit in one URL are split across streams, and each list
 
 test("an older answer that arrives late does not overwrite newer data", async (t) => {
   const { client, net, agentEdits } = await setup(t);
-  net.slow = { path: "/agentos/proposals", ms: 300 };
+  net.slow = { path: "/substation/proposals", ms: 300 };
   client.subscribeProposals("doc:d1", () => undefined); // its first load sees no proposals, and answers last
   await until("the stream", () => net.ready === 1);
   await agentEdits("d1", "Cap liability at 1x fees");
@@ -292,7 +292,7 @@ test("a baseUrl that is not the engine gives an error that says how to fix it", 
   const other = createServer((_req, res) => void res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html>"));
   other.listen(0);
   await once(other, "listening");
-  const client = new AgentosBrowserClient({ baseUrl: `http://localhost:${(other.address() as AddressInfo).port}`, user: human });
+  const client = new SubstationBrowserClient({ baseUrl: `http://localhost:${(other.address() as AddressInfo).port}`, user: human });
   t.mock.method(console, "warn", () => undefined); // the stream is refused too
   t.after(() => {
     client.close();
@@ -302,6 +302,6 @@ test("a baseUrl that is not the engine gives an error that says how to fix it", 
   client.subscribeRuns("comment:c1", () => undefined);
   assert.equal(client.runs("comment:c1").loading, true);
   const error = await until("the error", () => client.runs("comment:c1").error);
-  assert.match(error.message, /answered HTTP 200 but is not the agentos engine\. Set baseUrl/);
+  assert.match(error.message, /answered HTTP 200 but is not the Substation engine\. Set baseUrl/);
   assert.equal(client.runs("comment:c1").loading, false);
 });

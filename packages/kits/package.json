@@ -1,5 +1,5 @@
 {
-  "name": "@agentos/kits",
+  "name": "@substation/kits",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,10 +9,10 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
   },
   "dependencies": {
-    "@agentos/core": "0.0.0",
+    "@substation/core": "0.0.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@agentos/engine": "0.0.0"
+    "@substation/engine": "0.0.0"
   }
 }

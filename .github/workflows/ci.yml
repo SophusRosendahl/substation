@@ -33,26 +33,26 @@ jobs:
       # The same scenarios on the Claude Agent SDK, with the mocked model served over the Anthropic Messages API.
       - run: npm run e2e
         env:
-          AGENTOS_HARNESS: claude-agent
+          SUBSTATION_HARNESS: claude-agent
       - run: uvx --from jupyter-core --with nbconvert --with nbclient jupyter nbconvert --to notebook --execute --stdout notebooks/build-an-agentic-app.ipynb > /dev/null
         env:
-          AGENTOS_HARNESS: claude-agent
+          SUBSTATION_HARNESS: claude-agent
       # The Python client and the Hermes adapter, against a fake model.
       - run: uv run --extra hermes python -m unittest discover -s tests
         working-directory: packages/client-py
       # The same scenarios on Hermes (Python), with the mocked model served over the OpenAI Chat Completions API.
       - run: npm run e2e
         env:
-          AGENTOS_HARNESS: hermes
+          SUBSTATION_HARNESS: hermes
       - run: uvx --from jupyter-core --with nbconvert --with nbclient jupyter nbconvert --to notebook --execute --stdout notebooks/build-an-agentic-app.ipynb > /dev/null
         env:
-          AGENTOS_HARNESS: hermes
+          SUBSTATION_HARNESS: hermes
       # The NeMo Agent Toolkit adapter (its own environment: its dependencies conflict with Hermes's), then the scenarios on it.
       - run: uv run --extra nat python -m unittest discover -s tests
         working-directory: packages/client-py
       - run: npm run e2e
         env:
-          AGENTOS_HARNESS: nat
+          SUBSTATION_HARNESS: nat
       - run: uvx --from jupyter-core --with nbconvert --with nbclient jupyter nbconvert --to notebook --execute --stdout notebooks/build-an-agentic-app.ipynb > /dev/null
         env:
-          AGENTOS_HARNESS: nat
+          SUBSTATION_HARNESS: nat

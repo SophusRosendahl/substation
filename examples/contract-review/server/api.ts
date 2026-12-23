@@ -1,13 +1,13 @@
 /**
- * The app's own API: ordinary app traffic, not mediated by agentos. People's
+ * The app's own API: ordinary app traffic, not mediated by Substation. People's
  * comments and task changes go through the agent modules' doors (`post`,
  * `create`, `update`, `comment`), which store them and record their events;
  * rule changes are recorded here with `meta.target = doc:<docId>`, so a page
  * watching the document sees them live.
  */
-import type { Principal } from "@agentos/core";
-import { appApi, HttpError } from "@agentos/engine";
-import { commentInput, sectionName, taskChange, taskCommentInput, taskInput } from "@agentos/kits";
+import type { Principal } from "@substation/core";
+import { appApi, HttpError } from "@substation/engine";
+import { commentInput, sectionName, taskChange, taskCommentInput, taskInput } from "@substation/kits";
 import { z } from "zod";
 import { comments, tasks } from "../agent/actions.js";
 import { documents, rules, setRule, taskStore, threads } from "../agent/db.js";

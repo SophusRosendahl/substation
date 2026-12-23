@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@agentos/core";
-import { AgentosProvider, AgentStatus, useAgentic, type Agentic, type PersonChange, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type AgentosBrowserClient, type ToolCallView } from "../dist/index.js";
+import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@substation/core";
+import { SubstationProvider, AgentStatus, useAgentic, type Agentic, type PersonChange, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type SubstationBrowserClient, type ToolCallView } from "../dist/index.js";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const loaded = <T>(data: T) => ({ data, loading: false, error: undefined });
@@ -43,11 +43,11 @@ function fakeClient(data: { runs?: RunView[]; detail?: RunDetailEntry[]; approva
     proposals: () => answer(data.proposals ?? []),
     subscribeToolCalls: none,
     toolCalls: () => answer(data.calls ?? []),
-  } as unknown as AgentosBrowserClient;
+  } as unknown as SubstationBrowserClient;
 }
 
-const html = (client: AgentosBrowserClient, node: ReactNode, onNavigate?: () => void) =>
-  renderToStaticMarkup(h(AgentosProvider, { client, children: node, ...(onNavigate ? { onNavigate } : {}) }));
+const html = (client: SubstationBrowserClient, node: ReactNode, onNavigate?: () => void) =>
+  renderToStaticMarkup(h(SubstationProvider, { client, children: node, ...(onNavigate ? { onNavigate } : {}) }));
 
 test("runEffects keeps the app's changes: applied, proposed and refused, not reads, errors or built-in tools", () => {
   const effects = runEffects("r_1", detail);
@@ -67,7 +67,7 @@ test("AgentStatus shows the progress line while the agent works, and no effects 
   const out = html(fakeClient({ runs: [run("running", { progress: "Reading the playbook…" })], detail }), h(AgentStatus, { about: "comment:c_1" }));
   assert.match(out, /data-status="running" role="status"/);
   assert.match(out, /Agent is working.*Reading the playbook…/);
-  assert.doesNotMatch(out, /data-agentos="effects"/);
+  assert.doesNotMatch(out, /data-substation="effects"/);
 });
 
 test("AgentStatus shows the outcome and the run's effects, with the proposal's live status", () => {
@@ -77,12 +77,12 @@ test("AgentStatus shows the outcome and the run's effects, with the proposal's l
   assert.match(out, /2 edits to the contract.*waiting for approval/);
   assert.match(out, /data-outcome="refused".*refused.*Rule for §12: edits are not allowed\./);
   // Without onNavigate the places are plain text; with it they are links.
-  assert.doesNotMatch(out, /data-agentos="link"/);
-  assert.match(html(client, h(RunEffects, { runId: "r_1" }), () => {}), /<button type="button" data-agentos="link">2 edits to the contract<\/button>/);
+  assert.doesNotMatch(out, /data-substation="link"/);
+  assert.match(html(client, h(RunEffects, { runId: "r_1" }), () => {}), /<button type="button" data-substation="link">2 edits to the contract<\/button>/);
 });
 
 test("AgentStatus says why a run stopped, and waits visibly for an answer", () => {
-  assert.match(html(fakeClient({ runs: [run("failed", { summary: "The model was unreachable." })] }), h(AgentStatus, { about: "comment:c_1" })), /failed<\/span><span data-agentos="summary">The model was unreachable\./);
+  assert.match(html(fakeClient({ runs: [run("failed", { summary: "The model was unreachable." })] }), h(AgentStatus, { about: "comment:c_1" })), /failed<\/span><span data-substation="summary">The model was unreachable\./);
   // The question is shown with the status, at the same place.
   const question: ApprovalRequest = { id: "a_1", run: "r_1", question: "Rewrite §7 or flag it?", options: ["Rewrite", "Flag"], target: "comment:c_1", source: "tool", status: "pending", createdAt: ts };
   assert.match(html(fakeClient({ runs: [run("awaiting_approval")], approvals: [question] }), h(AgentStatus, { about: "comment:c_1" })), /Rewrite §7 or flag it\?.*Waiting for your answer/);
@@ -110,13 +110,13 @@ test("Proposals: pending ones first with Accept and Reject, then calls applied d
   );
   const order = [...out.matchAll(/data-change="">([^<]+)</g)].map((m) => m[1]);
   assert.deepEqual(order, ["p_new", "r_1#4", "p_old2"]); // settled: 1 keeps only the latest decided one
-  assert.match(out, /data-agentos-proposal="p_new".*Suggested change.*>Accept<\/button>.*>Reject<\/button>/);
+  assert.match(out, /data-substation-proposal="p_new".*Suggested change.*>Accept<\/button>.*>Reject<\/button>/);
   assert.match(out, /Applied directly.*You asked for a direct edit\./);
 });
 
 test("a failed load shows where it failed, with the error's fix", () => {
-  const out = html(fakeClient({ error: new Error("agentos: target must be an artifact reference") }), h(AgentStatus, { about: "comment:c_1" }));
-  assert.match(out, /role="alert">The agent&#x27;s status could not be loaded: agentos: target must be an artifact reference/);
+  const out = html(fakeClient({ error: new Error("substation: target must be an artifact reference") }), h(AgentStatus, { about: "comment:c_1" }));
+  assert.match(out, /role="alert">The agent&#x27;s status could not be loaded: substation: target must be an artifact reference/);
 });
 
 test("TextDocument shows pending edits as tracked changes and highlights over the real text", () => {
@@ -125,14 +125,14 @@ test("TextDocument shows pending edits as tracked changes and highlights over th
     fakeClient({}),
     h(TextDocument, { blocks, suggestions: [{ proposal: "p_1", find: "2x fees", replace: "12 months' fees" }], highlights: [{ block: "s7", quote: "capped at 2x" }] }),
   );
-  assert.match(out, /<p data-agentos-block="s1"><span>Fees are due in 30 days\.<\/span><\/p>/);
+  assert.match(out, /<p data-substation-block="s1"><span>Fees are due in 30 days\.<\/span><\/p>/);
   // The highlight and the edit overlap on "2x": that piece is both marked and deleted; the insertion follows the deletion.
-  assert.match(out, /<mark data-agentos="highlight">capped at <\/mark>.*<del data-agentos-proposal-mark="p_1"><mark data-agentos="highlight">2x<\/mark><\/del>.*<del data-agentos-proposal-mark="p_1"> fees<\/del><\/span><ins data-agentos="inserted">12 months&#x27; fees<\/ins><span>\.<\/span>/);
+  assert.match(out, /<mark data-substation="highlight">capped at <\/mark>.*<del data-substation-proposal-mark="p_1"><mark data-substation="highlight">2x<\/mark><\/del>.*<del data-substation-proposal-mark="p_1"> fees<\/del><\/span><ins data-substation="inserted">12 months&#x27; fees<\/ins><span>\.<\/span>/);
 });
 
 test("MentionText marks @agent only as a word of its own", () => {
   const out = html(fakeClient({}), h(MentionText, { text: "@agent mail ops@agent.example.com" }));
-  assert.match(out, /<span data-agentos="mention">@agent<\/span> mail ops@agent\.example\.com/);
+  assert.match(out, /<span data-substation="mention">@agent<\/span> mail ops@agent\.example\.com/);
 });
 
 test("useAgentic: a save runs as before, then is recorded as the item's change, tagged when it mentions @agent", async () => {

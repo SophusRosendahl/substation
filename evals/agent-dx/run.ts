@@ -81,7 +81,7 @@ process.once("SIGINT", () => process.exit(130));
 for (const task of tasks) {
   const name = `${task.replace(".md", "")}${hint ? "" : "-nohint"}`;
   const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "");
-  const work = mkdtempSync(path.join(os.tmpdir(), `agentos-eval-${name}-`));
+  const work = mkdtempSync(path.join(os.tmpdir(), `substation-eval-${name}-`));
   cpSync(root, work, { recursive: true, filter: copied });
   console.log(`\n=== ${name} in ${work}`);
   const install = await sh("npm install --no-audit --no-fund", work);

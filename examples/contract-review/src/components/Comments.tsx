@@ -1,7 +1,7 @@
-/** Comment threads anchored to quotes, with the agent's work (from @agentos/react) under each comment that tags it. */
-import { mentionsAgent, type ArtifactRef } from "@agentos/core";
-import { MentionText, MentionTextarea, Questions, type TextQuote, type TextSelection } from "@agentos/react";
-import { nameOf } from "@agentos/kits";
+/** Comment threads anchored to quotes, with the agent's work (from @substation/react) under each comment that tags it. */
+import { mentionsAgent, type ArtifactRef } from "@substation/core";
+import { MentionText, MentionTextarea, Questions, type TextQuote, type TextSelection } from "@substation/react";
+import { nameOf } from "@substation/kits";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
   const thread: ArtifactRef = `thread:${first.threadId}`;
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
   return (
-    <Card data-testid="thread" data-agentos-artifact={thread} tabIndex={-1}>
+    <Card data-testid="thread" data-substation-artifact={thread} tabIndex={-1}>
       <CardContent className="flex flex-col gap-3 pt-3">
         {first.anchorText && <p className="line-clamp-2 border-l-2 border-amber-300 pl-2 text-xs text-muted-foreground">{first.anchorText}</p>}
         {comments.map((c) => (

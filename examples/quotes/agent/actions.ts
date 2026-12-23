@@ -2,8 +2,8 @@
  * The quote workflow: the workflowSteps kit on the app's quotes, with three
  * steps (intake, offer, PDF), and the two actions only this app has.
  */
-import { defineAction } from "@agentos/core";
-import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@agentos/kits";
+import { defineAction } from "@substation/core";
+import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation/kits";
 import { z } from "zod";
 import { flows } from "./db.js";
 import { catalogue, people, pricing } from "./seed.js";

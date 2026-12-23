@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { ContextPackage, ToolResult } from "@agentos/core";
+import type { ContextPackage, ToolResult } from "@substation/core";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -9,7 +9,7 @@ import {
   type FauxResponseStep,
   type StreamOptions,
 } from "@mariozechner/pi-ai";
-import type { AgentosClient } from "../src/index.js";
+import type { SubstationClient } from "../src/index.js";
 import { runWithPi } from "../src/pi.js";
 import { claimedRun, human } from "./setup.js";
 
@@ -119,10 +119,10 @@ test("output cut off at max tokens, or a model error: the run fails with the rea
 test("the harness's own finish is retried when the engine cannot be reached", async (t) => {
   const { engine, client, pkg } = await claimedRun(t);
   let finishCalls = 0;
-  const flaky: AgentosClient = {
+  const flaky: SubstationClient = {
     ...client,
     callTool: async (runId, tool, input, key) => {
-      if (tool === "finish" && ++finishCalls === 1) throw new Error("Cannot reach the agentos engine");
+      if (tool === "finish" && ++finishCalls === 1) throw new Error("Cannot reach the Substation engine");
       return client.callTool(runId, tool, input, key);
     },
   };
@@ -136,10 +136,10 @@ test("the harness's own finish is retried when the engine cannot be reached", as
 
 test("when the engine stays unreachable, runWithPi logs it and still returns how the run ended", async (t) => {
   const { client, pkg } = await claimedRun(t);
-  const down: AgentosClient = {
+  const down: SubstationClient = {
     ...client,
     callTool: async (runId, tool, input, key) => {
-      if (tool === "finish") throw new Error("Cannot reach the agentos engine");
+      if (tool === "finish") throw new Error("Cannot reach the Substation engine");
       return client.callTool(runId, tool, input, key);
     },
   };
@@ -215,7 +215,7 @@ test("the model sees the engine's prompt, tool descriptions and result text verb
     instructions: "",
     tools: [{ name: "edit", description: "Does edit. Engine note.", inputSchema: { type: "object", properties: {} }, policy: "propose" }],
   };
-  const fake: AgentosClient = {
+  const fake: SubstationClient = {
     claim: async () => null,
     requestApproval: async () => assert.fail("not used"),
     heartbeat: async () => ({ status: "running", active: true }),

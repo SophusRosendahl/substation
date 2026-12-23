@@ -38,11 +38,11 @@ const port =
 const base = `http://localhost:${port}`;
 const app = process.env.E2E_APP ?? "contract-review";
 const demo = fileURLToPath(new URL(`../examples/${app}`, import.meta.url));
-const dataDir = mkdtempSync(path.join(os.tmpdir(), "agentos-e2e-"));
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "substation-e2e-"));
 const dev = spawn(process.execPath, ["--import", "tsx", "--no-warnings", "server.ts"], {
   // A short pause per model step, so the follow-up scenario can comment while a run works.
   cwd: demo,
-  env: { ...process.env, AGENTOS_MODEL: "mock", AGENTOS_MOCK_DELAY_MS: "200", AGENTOS_DATA_DIR: dataDir, PORT: String(port) },
+  env: { ...process.env, SUBSTATION_MODEL: "mock", SUBSTATION_MOCK_DELAY_MS: "200", SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
   stdio: ["ignore", "inherit", "inherit"],
   detached: true, // its own process group, with the worker it starts
 });
@@ -97,13 +97,13 @@ const del = (url: string) => json(url, { method: "DELETE" });
 
 type Run = { id: string; status: string; continues?: { approval: string } };
 type Detail = { kind: string; tool?: string; result?: { status: string; reason?: string } }[];
-const runsAbout = (commentId: string) => json(`/agentos/runs?target=comment:${commentId}`) as Promise<Run[]>;
-const detailOf = async (runId: string) => ((await json(`/agentos/runs/${runId}`)) as { detail: Detail }).detail;
+const runsAbout = (commentId: string) => json(`/substation/runs?target=comment:${commentId}`) as Promise<Run[]>;
+const detailOf = async (runId: string) => ((await json(`/substation/runs/${runId}`)) as { detail: Detail }).detail;
 
 /** The logged events for an artifact: the SSE backlog up to `event: ready`. */
 async function events(target: string): Promise<{ artifact: string; change: string }[]> {
   const abort = new AbortController();
-  const res = await fetch(`${base}/agentos/events/stream?target=${encodeURIComponent(target)}&after=0`, { signal: abort.signal });
+  const res = await fetch(`${base}/substation/events/stream?target=${encodeURIComponent(target)}&after=0`, { signal: abort.signal });
   if (!res.ok || !res.body) throw new Error(`events of ${target}: ${res.status}`);
   const found: { artifact: string; change: string }[] = [];
   const decoder = new TextDecoder();
@@ -139,7 +139,7 @@ async function scenarios() {
       return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
     });
     if (!reply.body.includes("Indemnities are locked")) fail(`the reply should give the rule's reason, got: ${reply.body}`);
-    if ((await json("/agentos/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
+    if ((await json("/substation/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
     const [run] = await until("the denied run to end", async () => {
       const runs = await runsAbout(c.id);
       return runs[0]?.status === "done" ? runs : undefined;
@@ -157,21 +157,21 @@ async function scenarios() {
     const ask = await hero("@agent ask first: align this with our liability cap in the playbook");
     // Asked without a target, so the question shows at the comment that started the run.
     const question = await until("the agent's question", async () => {
-      const list = (await json(`/agentos/approvals?target=comment:${ask.id}`)) as { id: string; status: string; options?: string[] }[];
+      const list = (await json(`/substation/approvals?target=comment:${ask.id}`)) as { id: string; status: string; options?: string[] }[];
       return list.find((a) => a.status === "pending");
     });
     // Pi ends the run to wait (needs_input; the answer starts a continuation run).
     // The Claude Agent SDK waits inside the run (AskUserQuestion), which carries on.
     // Harnesses with their own ask tool (Claude Agent SDK, Hermes) wait for the answer in the run; Pi ends it needs_input.
-    const waitsInRun = process.env.AGENTOS_HARNESS === "claude-agent" || process.env.AGENTOS_HARNESS === "hermes";
+    const waitsInRun = process.env.SUBSTATION_HARNESS === "claude-agent" || process.env.SUBSTATION_HARNESS === "hermes";
     await until(waitsInRun ? "the run to wait for the answer" : "the first run to end needs_input", async () => {
       const [run] = await runsAbout(ask.id);
       return run?.status === (waitsInRun ? "awaiting_approval" : "needs_input") ? run : undefined;
     });
-    if ((await json("/agentos/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
-    await post(`/agentos/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
+    if ((await json("/substation/proposals?target=doc:contract")).length) fail("no proposal may exist before the answer");
+    await post(`/substation/approvals/${question.id}/answer`, { choice: question.options?.[0], by: { kind: "human", id: "ci" } });
     const proposal = await until("a proposal from the continuation run", async () => {
-      const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; run: string }[];
+      const list = (await json("/substation/proposals?target=doc:contract")) as { id: string; status: string; run: string }[];
       return list.find((p) => p.status === "pending");
     });
     const runs = await runsAbout(ask.id);
@@ -180,21 +180,21 @@ async function scenarios() {
     }
     // A rule added while the proposal is pending is enforced on approval.
     const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
-    const refused = await fetch(`${base}/agentos/proposals/${proposal.id}/approve`, {
+    const refused = await fetch(`${base}/substation/proposals/${proposal.id}/approve`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ by: { kind: "human", id: "ci" } }),
     });
     if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
     await del(`/api/rules/${lock.id}`);
-    await post(`/agentos/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
+    await post(`/substation/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
     console.log(`E2E: ask-first scenario passed (question -> ${waitsInRun ? "answer in the same run" : "needs_input -> answer -> continuation"} -> proposal)`);
   }
 
   // --- Scenario 2: the hero comment ---
   const comment = await hero();
   const proposal = await until("a pending proposal on doc:contract", async () => {
-    const list = (await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: unknown[] } }[];
+    const list = (await json("/substation/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: unknown[] } }[];
     return list.find((p) => p.status === "pending");
   });
   if (proposal.input.edits.length !== 2) fail(`expected 2 edits (§7 and §12), got ${proposal.input.edits.length}`);
@@ -206,7 +206,7 @@ async function scenarios() {
     const [latest] = await runsAbout(comment.id);
     return latest?.status === "done" ? latest : undefined;
   });
-  const applied = await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
+  const applied = await post(`/substation/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
   if (applied.status !== "applied") fail(`approve returned status ${applied.status}`);
   const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
   const text = (id: string) => doc.blocks.find((b) => b.id === id)?.text ?? "";
@@ -233,7 +233,7 @@ async function scenarios() {
       return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
     });
     if (!/directly/.test(reply.body)) fail(`the reply should say the edits were made directly, got: ${reply.body}`);
-    const pending = ((await json("/agentos/proposals?target=doc:contract")) as { status: string }[]).filter((p) => p.status === "pending");
+    const pending = ((await json("/substation/proposals?target=doc:contract")) as { status: string }[]).filter((p) => p.status === "pending");
     if (pending.length) fail("a direct edit must not leave a proposal");
     const edited = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
     if (!edited.blocks.find((b) => b.id === "s7")?.text.includes("twelve (12) months")) fail("§7 was not edited directly");
@@ -285,13 +285,13 @@ async function scenarios() {
       return thread.length && thread.every((r) => ["done", "failed"].includes(r.status)) ? thread : undefined;
     });
     // Pi, the Claude Agent SDK and Hermes take new input mid-run; the NeMo Agent Toolkit gets it in the next run.
-    const midRun = process.env.AGENTOS_HARNESS !== "nat";
+    const midRun = process.env.SUBSTATION_HARNESS !== "nat";
     if (midRun && (runs.length !== 1 || runs[0]!.inputs.length !== 2 || runs[0]!.status !== "done")) {
       fail(`expected one run that handled both comments, got: ${JSON.stringify(runs.map((r) => ({ status: r.status, inputs: r.inputs })))}`);
     }
     if (!midRun && runs.length !== 2) fail(`expected the follow-up in a second run, got ${runs.length} runs`);
-    const pending = ((await json("/agentos/proposals?target=doc:contract")) as { id: string; status: string }[]).filter((p) => p.status === "pending");
-    for (const p of pending) await post(`/agentos/proposals/${p.id}/reject`, { by: { kind: "human", id: "ci" } });
+    const pending = ((await json("/substation/proposals?target=doc:contract")) as { id: string; status: string }[]).filter((p) => p.status === "pending");
+    for (const p of pending) await post(`/substation/proposals/${p.id}/reject`, { by: { kind: "human", id: "ci" } });
     console.log(`E2E: follow-up scenario passed (a comment while the agent works -> ${midRun ? "the same run answers it" : "the next run answers it"}: "${ack.body.slice(0, 40)}…")`);
   }
 }
@@ -354,7 +354,7 @@ async function shiftScenarios() {
   // What the page does: save through the app's API, then record the change in the event log (useAgentic).
   const say = async (path: string, change: string, body: string, tags = false) => {
     const saved = (await post(path, { body })) as { id: string };
-    await post("/agentos/events", { artifact: "schedule:week", change, actor: sam, ref: saved.id, ...(tags ? { meta: { mentionsAgent: true } } : {}) });
+    await post("/substation/events", { artifact: "schedule:week", change, actor: sam, ref: saved.id, ...(tags ? { meta: { mentionsAgent: true } } : {}) });
   };
   await until("the dev server", week);
 
@@ -363,7 +363,7 @@ async function shiftScenarios() {
   const covered = await week();
   if (!covered.people.find((p) => p.name === "Maria")?.off.includes("thu")) fail("expected Maria off on Thursday");
   if ((await shift("thu_morning_counter")).person !== "Jonas") fail(`expected Jonas on Thursday morning, got: ${reply.body}`);
-  const run = await until("the chat's run done", async () => ((await json("/agentos/runs?target=schedule:week")) as Run[]).find((r) => r.status === "done"));
+  const run = await until("the chat's run done", async () => ((await json("/substation/runs?target=schedule:week")) as Run[]).find((r) => r.status === "done"));
   const calls = (await detailOf(run.id)).filter((d) => d.kind === "tool_call").map((d) => `${d.tool}:${d.result?.status}`);
   for (const expected of ["set_time_off:executed", "find_available:executed", "assign_shift:executed", "reply_in_chat:executed"]) {
     if (!calls.includes(expected)) fail(`expected ${expected} in the run, got: ${calls.join(", ")}`);
@@ -373,9 +373,9 @@ async function shiftScenarios() {
   // Taking a shift from someone who can work it waits for the manager.
   await say("/api/shifts/tue_evening_counter/notes", "noted", "Jonas asked about this one");
   await say("/api/shifts/tue_evening_counter/notes", "noted", "@agent find someone to swap", true);
-  const proposal = await until("a proposal for the swap", async () => ((await json("/agentos/proposals?target=schedule:week")) as { id: string; status: string; input: { person?: string } }[]).find((p) => p.status === "pending"));
+  const proposal = await until("a proposal for the swap", async () => ((await json("/substation/proposals?target=schedule:week")) as { id: string; status: string; input: { person?: string } }[]).find((p) => p.status === "pending"));
   if ((await shift("tue_evening_counter")).person !== "Jonas") fail("the shift must stay with Jonas until the manager accepts");
-  await post(`/agentos/proposals/${proposal.id}/approve`, { by: sam });
+  await post(`/substation/proposals/${proposal.id}/approve`, { by: sam });
   if ((await shift("tue_evening_counter")).person !== proposal.input.person) fail("accepting the proposal should move the shift");
   console.log(`E2E: shifts swap passed (@agent find someone to swap -> proposal -> accepted -> ${proposal.input.person} has the shift)`);
 
@@ -384,7 +384,7 @@ async function shiftScenarios() {
   const note = await until("the agent's note on the refusal", async () => (await shift("sat_evening_counter")).notes.find((n) => n.author === "Agent"));
   if (!/over their 32/.test(note.body)) fail(`expected the hours rule as the reason, got: ${note.body}`);
   if ((await shift("sat_evening_counter")).person !== null) fail("the refused shift must stay open");
-  if (((await json("/agentos/runs?target=schedule:week")) as Run[]).length !== 3) fail("expected three runs: the note without @agent starts none");
+  if (((await json("/substation/runs?target=schedule:week")) as Run[]).length !== 3) fail("expected three runs: the note without @agent starts none");
   console.log("E2E: shifts refusal passed (@agent give this one to Lena anyway -> refused: over her hours -> says who could)");
 }
 
@@ -394,40 +394,40 @@ async function ticketScenarios() {
   await until("the dev server", () => json("/api/tickets"));
   // What the page does: save the comment through the app's API, then record it in the event log (useAgentic).
   const comment = (await post("/api/tickets/t_1/comments", { body: "@agent take this one" })) as { id: string };
-  await post("/agentos/events", { artifact: "ticket:t_1", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: comment.id, meta: { mentionsAgent: true } });
+  await post("/substation/events", { artifact: "ticket:t_1", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: comment.id, meta: { mentionsAgent: true } });
   const ticket = await until("the ticket handed back in review", async () => {
     const t = (await json("/api/tickets/t_1")) as Ticket;
     return t.status === "in_review" ? t : undefined;
   });
   if (ticket.assignee !== "Sam" || !ticket.comments.some((c) => c.author === "Agent")) fail(`expected the ticket back with Sam and a comment by the agent, got: ${JSON.stringify(ticket)}`);
-  const run = await until("the run done", async () => ((await json("/agentos/runs?target=ticket:t_1")) as Run[]).find((r) => r.status === "done"));
+  const run = await until("the run done", async () => ((await json("/substation/runs?target=ticket:t_1")) as Run[]).find((r) => r.status === "done"));
   const calls = (await detailOf(run.id)).filter((d) => d.kind === "tool_call").map((d) => `${d.tool}:${d.result?.status}`);
   if (calls.filter((c) => c === "update_ticket:executed").length !== 2) fail(`expected the agent to take the ticket and hand it back, got: ${calls.join(", ")}`);
   // A comment that does not tag the agent starts nothing.
   const plain = (await post("/api/tickets/t_2/comments", { body: "Any news?" })) as { id: string };
-  await post("/agentos/events", { artifact: "ticket:t_2", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: plain.id });
-  if (((await json("/agentos/runs?target=ticket:t_2")) as Run[]).length) fail("a comment without @agent must not start a run");
+  await post("/substation/events", { artifact: "ticket:t_2", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: plain.id });
+  if (((await json("/substation/runs?target=ticket:t_2")) as Run[]).length) fail("a comment without @agent must not start a run");
   console.log("E2E: tickets passed (@agent on a ticket -> in progress -> comment -> in review, back to Sam)");
 
   // Story 2: closing a ticket is a person's call. The agent's change waits as a proposal until someone accepts it.
   const tag = async (ticketId: string, body: string) => {
     const saved = (await post(`/api/tickets/${ticketId}/comments`, { body })) as { id: string };
-    await post("/agentos/events", { artifact: `ticket:${ticketId}`, change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: saved.id, meta: { mentionsAgent: true } });
+    await post("/substation/events", { artifact: `ticket:${ticketId}`, change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: saved.id, meta: { mentionsAgent: true } });
   };
   type Pending = { id: string; status: string; input: { status?: string } };
   await tag("t_2", "@agent close this, it shipped last week");
-  const proposal = await until("a proposal to close the ticket", async () => ((await json("/agentos/proposals?target=ticket:t_2")) as Pending[]).find((p) => p.status === "pending"));
+  const proposal = await until("a proposal to close the ticket", async () => ((await json("/substation/proposals?target=ticket:t_2")) as Pending[]).find((p) => p.status === "pending"));
   if (proposal.input.status !== "done") fail(`expected a proposal to move the ticket to done, got: ${JSON.stringify(proposal.input)}`);
   if (((await json("/api/tickets/t_2")) as Ticket).status === "done") fail("the ticket must not be closed before a person accepts");
-  await post(`/agentos/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "u_sam", name: "Sam" } });
+  await post(`/substation/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "u_sam", name: "Sam" } });
   if (((await json("/api/tickets/t_2")) as Ticket).status !== "done") fail("accepting the proposal should close the ticket");
   console.log("E2E: tickets approval passed (@agent close this -> proposal -> a person accepts -> done)");
 
   // Story 3: the agent asks before it acts, and the answer continues the work.
   await tag("t_3", "@agent take this one, and ask me who should review it");
-  const question = await until("the agent's question", async () => ((await json("/agentos/approvals?target=ticket:t_3")) as { id: string; status: string; options?: string[] }[]).find((a) => a.status === "pending"));
+  const question = await until("the agent's question", async () => ((await json("/substation/approvals?target=ticket:t_3")) as { id: string; status: string; options?: string[] }[]).find((a) => a.status === "pending"));
   if (question.options?.join() !== "Sam,Alex") fail(`expected the reviewers as options, got: ${JSON.stringify(question.options)}`);
-  await post(`/agentos/approvals/${question.id}/answer`, { choice: "Alex", by: { kind: "human", id: "u_sam", name: "Sam" } });
+  await post(`/substation/approvals/${question.id}/answer`, { choice: "Alex", by: { kind: "human", id: "u_sam", name: "Sam" } });
   const reviewed = await until("the ticket in review with the reviewer the person chose", async () => {
     const t = (await json("/api/tickets/t_3")) as Ticket;
     return t.status === "in_review" ? t : undefined;

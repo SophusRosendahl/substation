@@ -3,7 +3,7 @@
  * The propose_edit policy reads them on every call, and the engine checks them
  * again when someone accepts a suggestion.
  */
-import { useAgentosEvents } from "@agentos/react";
+import { useSubstationEvents } from "@substation/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +18,7 @@ const field = "h-9 rounded-md border border-border bg-card px-2 text-sm";
 /** Rule changes are recorded on the document they cover, so another tab's edits show up here live. */
 function WatchRules({ docId }: { docId: string }) {
   const qc = useQueryClient();
-  useAgentosEvents(`doc:${docId}`, (e) => e.artifact.startsWith("rule:") && qc.invalidateQueries({ queryKey: ["rules"] }));
+  useSubstationEvents(`doc:${docId}`, (e) => e.artifact.startsWith("rule:") && qc.invalidateQueries({ queryKey: ["rules"] }));
   return null;
 }
 

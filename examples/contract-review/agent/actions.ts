@@ -1,10 +1,10 @@
 /**
- * The agent's modules from @agentos/kits, on this app's data: the tools it
+ * The agent's modules from @substation/kits, on this app's data: the tools it
  * calls (with their policies), what it reads and what triggers it. Approval
  * rules from the Rules page decide propose_edit; where none applies, a comment
  * that asked for direct edits applies them, any other is a suggestion.
  */
-import { commentThreads, taskTracker, textDocuments } from "@agentos/kits";
+import { commentThreads, taskTracker, textDocuments } from "@substation/kits";
 import { documents, rules, taskStore, threads } from "./db.js";
 import { people } from "./seed.js";
 

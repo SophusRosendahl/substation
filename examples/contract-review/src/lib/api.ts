@@ -1,5 +1,5 @@
 /** The app's own API (server/api.ts). Errors carry the server's message, which states the fix. */
-import type { Activity, EditRule, Person, Task, TaskStatus, TextDoc, ThreadComment } from "@agentos/kits";
+import type { Activity, EditRule, Person, Task, TaskStatus, TextDoc, ThreadComment } from "@substation/kits";
 
 export type { Activity, Person, Task, TaskStatus, ThreadComment as Comment };
 export type Rule = EditRule & { id: string; note: string; section: string | null };

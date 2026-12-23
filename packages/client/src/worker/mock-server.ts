@@ -3,19 +3,19 @@
  * HTTP. Serves the scenarios in `script.ts`, as `mock.ts` does for Pi, in two
  * dialects:
  * - the Anthropic Messages API (the Claude Agent SDK): POST /v1/messages
- *   (streamed or not) and /v1/messages/count_tokens. The SDK shows agentos
- *   tools as `mcp__agentos__<name>` and asks with AskUserQuestion;
+ *   (streamed or not) and /v1/messages/count_tokens. The SDK shows Substation
+ *   tools as `mcp__substation__<name>` and asks with AskUserQuestion;
  * - the OpenAI Chat Completions API (Hermes): POST /v1/chat/completions
  *   (streamed or not). Tools keep their names; Hermes asks with `clarify`, the
  *   NeMo Agent Toolkit with the engine's `request_approval`.
- * The server maps both back to agentos names for the script.
+ * The server maps both back to Substation names for the script.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mockDelayMs } from "./mock.js";
 import { scriptedStep, type ToolCall, type ToolOutcome } from "./script.js";
 
-const PREFIX = "mcp__agentos__";
+const PREFIX = "mcp__substation__";
 const ASK = "AskUserQuestion";
 
 type Block = { type: string; [key: string]: unknown };
@@ -27,8 +27,8 @@ interface MessagesRequest {
   messages: { role: "user" | "assistant"; content: string | Block[] }[];
 }
 
-/** A harness's tool name -> the agentos name the script uses. */
-const toAgentos = (name: string) => (name === ASK ? "request_approval" : name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name);
+/** A harness's tool name -> the Substation name the script uses. */
+const toSubstation = (name: string) => (name === ASK ? "request_approval" : name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name);
 
 function toToolUse(call: ToolCall, id: string): Block {
   if (call.name === "request_approval") {
@@ -49,7 +49,7 @@ const textOf = (content: unknown): string =>
 /** The script's view of a Messages API request. */
 function step(req: MessagesRequest): Block[] {
   const tools = (req.tools ?? []).map((t) => t.name);
-  // Requests without the agentos tools (e.g. a harness's own housekeeping) get plain text.
+  // Requests without the Substation tools (e.g. a harness's own housekeeping) get plain text.
   if (!tools.some((t) => t.startsWith(PREFIX))) return [{ type: "text", text: "OK" }];
   const names = new Map<string, string>();
   const results: ToolOutcome[] = [];
@@ -58,7 +58,7 @@ function step(req: MessagesRequest): Block[] {
     if (m.role === "assistant") turns++;
     if (typeof m.content === "string") continue;
     for (const b of m.content) {
-      if (b.type === "tool_use") names.set(String(b.id), toAgentos(String(b.name)));
+      if (b.type === "tool_use") names.set(String(b.id), toSubstation(String(b.name)));
       if (b.type === "tool_result") results.push({ name: names.get(String(b.tool_use_id)) ?? "unknown", text: textOf(b.content), isError: b.is_error === true, turn: turns });
     }
   }
@@ -67,7 +67,7 @@ function step(req: MessagesRequest): Block[] {
   if (last?.name === "finish" && !last.isError) return [{ type: "text", text: "Done." }];
   const systemPrompt = typeof req.system === "string" ? req.system : (req.system ?? []).map((b) => String(b.text ?? "")).join("\n");
   const turn = req.messages.filter((m) => m.role === "assistant").length;
-  const calls = scriptedStep({ systemPrompt, tools: tools.map(toAgentos), turn, results });
+  const calls = scriptedStep({ systemPrompt, tools: tools.map(toSubstation), turn, results });
   return calls.map((c, i) => toToolUse(c, `toolu_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`));
 }
 
@@ -103,7 +103,7 @@ function chatResult(content: unknown): { text: string; isError: boolean } {
 /** The script's view of a Chat Completions request: the tool calls to make, or a text reply. */
 function chatStep(req: ChatRequest): { text?: string; calls: ChatToolCall[] } {
   const tools = (req.tools ?? []).map((t) => t.function.name);
-  // Requests without the agentos tools (e.g. a harness's own housekeeping) get plain text.
+  // Requests without the Substation tools (e.g. a harness's own housekeeping) get plain text.
   if (!tools.includes("finish")) return { text: "OK", calls: [] };
   const names = new Map<string, string>();
   const results: ToolOutcome[] = [];

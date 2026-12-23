@@ -1,5 +1,5 @@
 {
-  "name": "@agentos/react",
+  "name": "@substation/react",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
@@ -17,13 +17,13 @@
     "./styles.css": "./styles.css"
   },
   "dependencies": {
-    "@agentos/core": "0.0.0"
+    "@substation/core": "0.0.0"
   },
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
-    "@agentos/engine": "0.0.0",
+    "@substation/engine": "0.0.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

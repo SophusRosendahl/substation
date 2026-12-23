@@ -1,15 +1,15 @@
 [project]
-name = "agentos-client"
+name = "substation-client"
 version = "0.0.0"
 license = "Apache-2.0"
-description = "Python client for agentos harnesses: claim runs, call tools through the engine, ask the user."
+description = "Python client for Substation harnesses: claim runs, call tools through the engine, ask the user."
 requires-python = ">=3.11,<3.14"
 dependencies = []
 
 [project.optional-dependencies]
-# The Hermes Agent adapter (agentos_client.hermes).
+# The Hermes Agent adapter (substation_client.hermes).
 hermes = ["hermes-agent==0.19.0"]
-# The NVIDIA NeMo Agent Toolkit adapter (agentos_client.nat), on its LangChain agents.
+# The NVIDIA NeMo Agent Toolkit adapter (substation_client.nat), on its LangChain agents.
 nat = ["nvidia-nat[langchain]==1.10.0"]
 
 [build-system]

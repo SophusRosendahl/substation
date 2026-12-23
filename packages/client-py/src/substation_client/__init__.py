@@ -1,4 +1,4 @@
-"""Python client for agentos harnesses.
+"""Python client for Substation harnesses.
 
 Speaks only the HTTP contract (packages/core/src/contract.ts), like the
 TypeScript client: claim work, call tools through the engine (which applies
@@ -34,7 +34,7 @@ __all__ = [
     "DEFAULT_APPROVAL_TIMEOUT_S",
 ]
 
-ENGINE_HEADER = "x-agentos"
+ENGINE_HEADER = "x-substation"
 #: The contract version this client speaks; the engine sends its own as the ENGINE_HEADER value.
 CONTRACT_VERSION = "1"
 # Default time a harness waits for a human's answer before ending the run `needs_input`.
@@ -69,10 +69,10 @@ def _default_log(line: str) -> None:
 
 
 class Client:
-    """Talks to one agentos engine.
+    """Talks to one Substation engine.
 
-    url: engine URL including the mount path, e.g. http://localhost:5173/agentos.
-    Default: $AGENTOS_URL. harness: a name recorded on claimed runs.
+    url: engine URL including the mount path, e.g. http://localhost:5173/substation.
+    Default: $SUBSTATION_URL. harness: a name recorded on claimed runs.
     ask: the harness's own "ask the user" tool (Hermes: "clarify"), if it has
     one: the engine then leaves request_approval out and tells the agent to ask
     with it, and the adapter maps it to request_approval().
@@ -83,16 +83,16 @@ class Client:
     """
 
     def __init__(self, harness: str, url: Optional[str] = None, interactions: Optional[list[str]] = None, ask: Optional[str] = None, mid_run: bool = False, token: Optional[str] = None):
-        url = (url or os.environ.get("AGENTOS_URL") or "").rstrip("/")
+        url = (url or os.environ.get("SUBSTATION_URL") or "").rstrip("/")
         if not (url.startswith("http://") or url.startswith("https://")):
-            raise ValueError(f'{url and f"{url!r} is not an engine URL" or "No engine URL"}. Pass url= or set AGENTOS_URL, e.g. http://localhost:5173/agentos.')
+            raise ValueError(f'{url and f"{url!r} is not an engine URL" or "No engine URL"}. Pass url= or set SUBSTATION_URL, e.g. http://localhost:5173/substation.')
         self.url = url
         self.harness = harness
         self.interactions = interactions
         self.ask = ask
         self.mid_run = mid_run
         # Sent as Authorization: Bearer, for an engine whose identify checks it.
-        self.token = token or os.environ.get("AGENTOS_TOKEN")
+        self.token = token or os.environ.get("SUBSTATION_TOKEN")
 
     # --- HTTP -------------------------------------------------------------
     def _request(self, method: str, path: str, body: Any = None, timeout: float = 90) -> Any:
@@ -105,21 +105,21 @@ class Client:
             status, headers, raw = err.code, err.headers, err.read()
         except urllib.error.URLError as err:
             raise ConnectionError(
-                f"Cannot reach the agentos engine at {self.url} ({err.reason}). Is the app server running, and does AGENTOS_URL include the mount path, e.g. http://localhost:5173/agentos?"
+                f"Cannot reach the Substation engine at {self.url} ({err.reason}). Is the app server running, and does SUBSTATION_URL include the mount path, e.g. http://localhost:5173/substation?"
             ) from err
         if ENGINE_HEADER not in headers:
-            raise RuntimeError(f"{self.url}{path} answered HTTP {status} but is not an agentos engine. AGENTOS_URL must include the mount path (e.g. /agentos).")
+            raise RuntimeError(f"{self.url}{path} answered HTTP {status} but is not a Substation engine. SUBSTATION_URL must include the mount path (e.g. /substation).")
         if headers[ENGINE_HEADER] != CONTRACT_VERSION:
-            raise RuntimeError(f"The engine at {self.url} speaks contract version {headers[ENGINE_HEADER]}; this client speaks {CONTRACT_VERSION}. Use the same agentos version for the engine and agentos-client.")
+            raise RuntimeError(f"The engine at {self.url} speaks contract version {headers[ENGINE_HEADER]}; this client speaks {CONTRACT_VERSION}. Use the same Substation version for the engine and substation-client.")
         try:
             parsed = json.loads(raw or b"null")
         except json.JSONDecodeError as err:
-            raise RuntimeError(f"agentos {method} {path} answered HTTP {status} with a body that is not JSON. Check that nothing between the harness and the engine rewrites responses.") from err
+            raise RuntimeError(f"substation {method} {path} answered HTTP {status} with a body that is not JSON. Check that nothing between the harness and the engine rewrites responses.") from err
         if status >= 400:
             message = parsed.get("error") if isinstance(parsed, dict) else None
             # 503: the engine is closed for a moment (a dev reload); 502/504: a proxy lost it.
             error = EngineUnavailable if status in (502, 503, 504) else RuntimeError
-            raise error(f"agentos {method} {path} -> HTTP {status}: {message or 'error'}")
+            raise error(f"substation {method} {path} -> HTTP {status}: {message or 'error'}")
         return parsed
 
     # --- the harness routes ----------------------------------------------

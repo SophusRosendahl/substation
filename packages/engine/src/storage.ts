@@ -20,7 +20,7 @@ import type {
   Run,
   RunDetailEntry,
   RunStatus,
-} from "@agentos/core";
+} from "@substation/core";
 
 export interface Storage {
   /** Appends an event and assigns seq and ts. */

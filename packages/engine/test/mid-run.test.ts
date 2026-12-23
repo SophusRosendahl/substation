@@ -1,7 +1,7 @@
 /** Mid-run input: a harness that claims with midRun gets new input of its group in the same run (docs/BRIEF-agent-interface.md §4). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineInteraction, defineResolver, type LogEvent } from "@agentos/core";
+import { defineInteraction, defineResolver, type LogEvent } from "@substation/core";
 import { createEngine, sqliteStorage } from "../src/index.js";
 
 const human = { kind: "human" as const, id: "u1", name: "Sam" };

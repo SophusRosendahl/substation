@@ -1,5 +1,5 @@
 {
-  "name": "@agentos/client",
+  "name": "@substation/client",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
@@ -28,7 +28,7 @@
     }
   },
   "dependencies": {
-    "@agentos/core": "0.0.0",
+    "@substation/core": "0.0.0",
     "zod": "^4.0.0"
   },
   "peerDependencies": {
@@ -48,12 +48,12 @@
     }
   },
   "devDependencies": {
-    "@agentos/engine": "0.0.0",
+    "@substation/engine": "0.0.0",
     "@anthropic-ai/claude-agent-sdk": "^0.3.347",
     "@mariozechner/pi-agent-core": "0.73.1",
     "@mariozechner/pi-ai": "0.73.1"
   },
   "bin": {
-    "agentos-worker": "bin/agentos-worker.js"
+    "substation-worker": "bin/substation-worker.js"
   }
 }

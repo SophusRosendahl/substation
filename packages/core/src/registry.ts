@@ -72,7 +72,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           severity: "error",
           code: "not_a_resolver",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in context that is not a resolver. Create it with defineResolver() (agent/resolvers.ts) or take it from a kit (@agentos/kits).`,
+          message: `Interaction "${interaction.name}" lists something in context that is not a resolver. Create it with defineResolver() (agent/resolvers.ts) or take it from a kit (@substation/kits).`,
         });
         continue;
       }
@@ -93,7 +93,7 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
           severity: "error",
           code: "not_an_action",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/actions.ts) or take it from a kit (@agentos/kits).`,
+          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/actions.ts) or take it from a kit (@substation/kits).`,
         });
         continue;
       }

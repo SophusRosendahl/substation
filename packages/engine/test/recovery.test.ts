@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineAction, defineInteraction, defineResolver } from "@agentos/core";
+import { defineAction, defineInteraction, defineResolver } from "@substation/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage, type Storage } from "../src/index.js";
 
@@ -40,7 +40,7 @@ async function until(what: string, check: () => Promise<boolean>, ms = 5000) {
 }
 
 test("a proposal left `approved` by a stopped server becomes pending again", async (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "agentos-recovery-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "substation-recovery-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "log.db");
 

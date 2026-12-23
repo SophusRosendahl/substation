@@ -1,9 +1,9 @@
 /**
  * Tagging the agent in the app's own text: `@agent` stands out in posted text
- * and while typing. The rule is `mentionsAgent` from `@agentos/core`, the one
+ * and while typing. The rule is `mentionsAgent` from `@substation/core`, the one
  * the app's server uses when it records the change.
  */
-import { mentionsAgent, type ArtifactRef } from "@agentos/core";
+import { mentionsAgent, type ArtifactRef } from "@substation/core";
 import { useRef, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { AgentStatus } from "./components.js";
 
@@ -14,7 +14,7 @@ function highlight(text: string): ReactNode[] {
   let last = 0;
   for (const m of text.matchAll(MENTIONS)) {
     const start = m.index + m[1]!.length;
-    out.push(text.slice(last, start), <span key={start} data-agentos="mention">{m[2]}</span>);
+    out.push(text.slice(last, start), <span key={start} data-substation="mention">{m[2]}</span>);
     last = start + m[2]!.length;
   }
   out.push(text.slice(last));
@@ -33,7 +33,7 @@ export function submitOnModEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
 export function MentionText({ text, about, className }: { text: string; about?: ArtifactRef; className?: string }) {
   return (
     <>
-      <p data-agentos="mention-text" className={className}>
+      <p data-substation="mention-text" className={className}>
         {highlight(text)}
       </p>
       {about && mentionsAgent(text) && <AgentStatus about={about} />}
@@ -50,8 +50,8 @@ export function MentionText({ text, about, className }: { text: string; about?: 
 export function MentionTextarea({ className, value, onKeyDown, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
   const mirror = useRef<HTMLDivElement>(null);
   return (
-    <div data-agentos="mention-input" className={className}>
-      <div ref={mirror} aria-hidden data-agentos="mention-mirror">
+    <div data-substation="mention-input" className={className}>
+      <div ref={mirror} aria-hidden data-substation="mention-mirror">
         {highlight(value)}
         {/* A trailing newline needs a character after it to take up a line. */}
         {value.endsWith("\n") && " "}

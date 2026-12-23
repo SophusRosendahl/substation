@@ -8,10 +8,10 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { toolsFor, validateRegistry, type ActionDefinition, type InteractionDefinition, type RegistryIssue } from "@agentos/core";
-import type { AgentOS } from "@agentos/engine";
+import { toolsFor, validateRegistry, type ActionDefinition, type InteractionDefinition, type RegistryIssue } from "@substation/core";
+import type { AgentOS } from "@substation/engine";
 
-const dataDir = (process.env.AGENTOS_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "agentos-check-")));
+const dataDir = (process.env.SUBSTATION_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "substation-check-")));
 const root = path.resolve(import.meta.dirname, "..");
 const apps = readdirSync(path.join(root, "examples")).filter((d) => existsSync(path.join(root, "examples", d, "agent", "interactions.ts")));
 
@@ -47,7 +47,7 @@ for (const app of apps) {
     const os = (await load("os.ts")).os as AgentOS | undefined;
     const engine = os?.engine;
     if (!engine?.interactions) {
-      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/os.ts must export the OS: \`export const os = agentos({ interactions: Object.values(interactions), api })\`. Without it no interaction runs.` });
+      issues.push({ severity: "error", code: "not_registered", message: `examples/${app}/agent/os.ts must export the OS: \`export const os = new AgentOS({ interactions: Object.values(interactions), api })\`. Without it no interaction runs.` });
     } else {
       const registered = new Set(engine.interactions.map((i) => i.name));
       for (const i of interactions.filter((i) => !registered.has(i.name))) {

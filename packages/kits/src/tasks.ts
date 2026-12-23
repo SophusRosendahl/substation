@@ -7,7 +7,7 @@
  * store the change and record its event. Statuses are fixed:
  * todo → in_progress → in_review → done.
  */
-import { defineAction, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type LogEvent, type TriggerDefinition } from "@agentos/core";
+import { defineAction, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type LogEvent, type TriggerDefinition } from "@substation/core";
 import { z } from "zod";
 import { metaRef, nameOf, newId, plainId, RequestError, type Person } from "./shared.js";
 import type { Recorder } from "./threads.js";

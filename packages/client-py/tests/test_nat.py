@@ -10,7 +10,7 @@ import unittest
 
 from fakes import FakeClient, FakeModel, package
 
-from agentos_client import STOPPED_SUMMARY, RunEnd
+from substation_client import STOPPED_SUMMARY, RunEnd
 
 HAS_NAT = importlib.util.find_spec("nat") is not None
 
@@ -36,7 +36,7 @@ EDIT = {
 
 
 def run(steps, client=None, pkg=None, **kw):
-    from agentos_client.nat import run_with_nat
+    from substation_client.nat import run_with_nat
 
     model = FakeModel(steps)
     client = client or FakeClient()

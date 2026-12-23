@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="agentos: build your agentic operating system, with documents, comments and tasks where people and agents work together. A comment tags the agent, which proposes a tracked change that a person accepts. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit." width="100%">
+  <img src="docs/assets/banner.svg" alt="substation: build your agentic operating system, with documents, comments and tasks where people and agents work together. A comment tags the agent, which proposes a tracked change that a person accepts. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit." width="100%">
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <a href="AGENTS.md">For coding agents</a>
 </p>
 
-**The world is moving from standalone agents to agentic operating systems: digital workspaces where people and agents work side by side.** Leading products and scale-ups are already built this way. agentos is the toolkit for building your own.
+**The world is moving from standalone agents to agentic operating systems: digital workspaces where people and agents work side by side.** Leading products and scale-ups are already built this way. Substation is the toolkit for building your own.
 
 Connect the agent harness you already use to ready-made UI and agent modules, and build:
 - **Document editors for people and agents.** The agent's edits arrive as tracked changes that a person accepts.
@@ -31,7 +31,7 @@ Under the hood, every agent action goes through tools the engine checks against 
 
 In the demo, someone types `@agent align this with our liability cap` in a comment. The agent reads the playbook, proposes edits to §7 and §12 as tracked changes, and replies in the thread. **Steps** shows each call it made and what the policy decided. Nothing in the contract changes until a person clicks **Accept**.
 
-agentos is not an agent loop. A harness runs the agent; agentos is the plumbing around it:
+Substation is not an agent loop. A harness runs the agent; Substation is the plumbing around it:
 
 | | |
 | --- | --- |
@@ -47,7 +47,7 @@ agentos is not an agent loop. A harness runs the agent; agentos is the plumbing 
 Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
 
 ```bash
-git clone https://github.com/SophusRosendahl/Dialogue.git agentos && cd agentos
+git clone https://github.com/SophusRosendahl/Dialogue.git Substation && cd Substation
 npm install
 npm run dev
 ```
@@ -97,7 +97,7 @@ export const scheduleChat = defineInteraction({
 });
 
 // server.ts: pages, your API, the engine and the agent's worker, on one port
-const os = agentos({ interactions: [scheduleChat, shiftNote], api });
+const os = new AgentOS({ interactions: [scheduleChat, shiftNote], api });
 await os.serve({ app: import.meta.dirname });
 ```
 
@@ -116,7 +116,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 
 ## How it works
 
-![How agentos works: a human change is recorded in the event log, a matching interaction queues a run, a harness claims it and calls policy-checked tools, and proposals stream back to the app for approval.](docs/assets/how-it-works.svg)
+![How Substation works: a human change is recorded in the event log, a matching interaction queues a run, a harness claims it and calls policy-checked tools, and proposals stream back to the app for approval.](docs/assets/how-it-works.svg)
 
 - **An event is a change to an artifact.** Reads, progress and tool calls go in the run's detail, not the log.
 - **The engine enforces policy, never the harness.** Each tool is `auto`, `propose`, `deny`, or a function that reads your data, such as your users' approval rules.
@@ -135,7 +135,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 
 ## Status
 
-**v0 preview.** The packages are not on npm or PyPI yet: to build on agentos today, clone the repo and add your app under `examples/` (the npm workspace links the packages), or copy `examples/tickets` as a start. The HTTP contract is versioned (`x-agentos` header); expect it to change before 1.0.
+**v0 preview.** The packages are not on npm or PyPI yet: to build on Substation today, clone the repo and add your app under `examples/` (the npm workspace links the packages), or copy `examples/tickets` as a start. The HTTP contract is versioned (`x-substation` header); expect it to change before 1.0.
 
 Done: all five steps of [`docs/BRIEF.md`](docs/BRIEF.md) (contract and developer API, engine, Pi harness, example app, and the guards: `check`, replay, CI against a mocked model, the agent-DX eval), then the task tracker, the kits (with a workflow in steps and its quotes demo), the React connector, adapters for the Claude Agent SDK, Hermes and the NeMo Agent Toolkit (the last two with a Python client), the agent-interface contract, and engine authentication (`createHandler({ identify })`).
 

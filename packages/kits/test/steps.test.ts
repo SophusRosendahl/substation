@@ -1,8 +1,8 @@
 /** The workflowSteps kit through the real engine: one step at a time, people sign each off, an @agent comment hands it back. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { defineInteraction, type Principal, type ToolResult } from "@agentos/core";
-import { createEngine, sqliteStorage } from "@agentos/engine";
+import { defineInteraction, type Principal, type ToolResult } from "@substation/core";
+import { createEngine, sqliteStorage } from "@substation/engine";
 import { workflowSteps, type Flow } from "../dist/index.js";
 
 const sam: Principal = { kind: "human", id: "u_sam", name: "Sam" };

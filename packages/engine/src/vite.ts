@@ -1,10 +1,10 @@
 /**
  * How AgentOS serves an app in development: a Vite plugin that mounts the
- * engine's HTTP handler (under /agentos) and the app's API in Vite's dev
- * server. Internal to `os.serve()`; apps use `agentos()`.
+ * engine's HTTP handler (under /substation) and the app's API in Vite's dev
+ * server. Internal to `os.serve()`; apps use `new AgentOS()`.
  */
 import type { Plugin } from "vite";
-import { CONTRACT_VERSION, ENGINE_HEADER } from "@agentos/core";
+import { CONTRACT_VERSION, ENGINE_HEADER } from "@substation/core";
 import type { AppApi } from "./app.js";
 import type { Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
@@ -18,7 +18,7 @@ export interface MountOptions {
   identify?: HandlerOptions["identify"];
 }
 
-const BASE = "/agentos";
+const BASE = "/substation";
 
 export function mount({ engine, api, identify }: MountOptions): Plugin {
   // One handler per engine.
@@ -29,7 +29,7 @@ export function mount({ engine, api, identify }: MountOptions): Plugin {
     return current.handle;
   };
   return {
-    name: "agentos",
+    name: "substation",
     configureServer(server) {
       if (api) server.middlewares.use((req, res, next) => void api(req, res, next));
       server.middlewares.use((req, res, next) => {
@@ -37,7 +37,7 @@ export function mount({ engine, api, identify }: MountOptions): Plugin {
         Promise.resolve()
           .then(() => handler()(req, res, next))
           .catch((err: Error) => {
-            // Answer as the engine, so clients show this error instead of blaming AGENTOS_URL.
+            // Answer as the engine, so clients show this error instead of blaming SUBSTATION_URL.
             if (res.headersSent) return next(err);
             res.writeHead(500, { "content-type": "application/json", [ENGINE_HEADER]: CONTRACT_VERSION });
             res.end(JSON.stringify({ error: `The engine failed: ${err.message}` }));

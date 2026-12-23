@@ -1,5 +1,5 @@
 /** The quote as a one-page PDF (pdf-lib): customer, lines, totals with VAT, terms. */
-import type { Flow } from "@agentos/kits";
+import type { Flow } from "@substation/kits";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import type { Offer, PdfVersion } from "../agent/actions.js";
 import { pricing } from "../agent/seed.js";
@@ -58,6 +58,6 @@ export async function quotePdf(flow: Flow, version: PdfVersion): Promise<Uint8Ar
   text("Terms", 48, y, { size: 9, color: GREY });
   text(`Payment ${version.paymentTerms}. Prices in ${pricing.currency}. Valid for ${version.validDays} days.`, 48, (y -= 14));
   for (const line of version.note.match(/.{1,95}(\s|$)/g) ?? []) text(line.trim(), 48, (y -= 14));
-  text("Fjord Office Supply · a fictional company for the agentos demo", 48, 40, { size: 8, color: GREY });
+  text("Fjord Office Supply · a fictional company for the Substation demo", 48, 40, { size: 8, color: GREY });
   return doc.save();
 }

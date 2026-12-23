@@ -2,7 +2,7 @@
 
 Notes from moving the contract-review demos (doc comments and tasks) off the
 scripted mock and onto a real model through a real harness. Each note says what
-happened and what it suggests for agentos's abstractions. Newest at the bottom
+happened and what it suggests for Substation's abstractions. Newest at the bottom
 of each section.
 
 ## What already worked without changes
@@ -49,7 +49,7 @@ of each section.
    the adapters under test.
 
 5. **What an adapter owns.** Comparing Pi with a second harness, the shared
-   parts are already in `@agentos/client` (then `systemPrompt` and
+   parts are already in `@substation/client` (then `systemPrompt` and
    `describeResult`, since moved into the engine, see 13; `workLoop`, `endRun`). Each adapter still has to: convert `ToolSpec`s to the
    harness's tool format, map the harness's "ask the user" hook to
    `requestApproval` (or expose the `request_approval` tool), turn an unknown
@@ -79,7 +79,7 @@ Built `runWithClaudeAgent` (`packages/client/src/claude-agent.ts`) next to
 
 7. **Instructions name tools, and tool names are harness-specific.** The app's
    instructions say "ask with request_approval" and "call update_task". On
-   Claude Code the tools are `mcp__agentos__update_task`, and there is no
+   Claude Code the tools are `mcp__substation__update_task`, and there is no
    `request_approval`. The adapter aliases bare names and adds one line to the
    prompt mapping request_approval to AskUserQuestion. That works, but it is a
    translation layer in each adapter.
@@ -100,7 +100,7 @@ Built `runWithClaudeAgent` (`packages/client/src/claude-agent.ts`) next to
    be switched off.** Claude Code has files, a shell, web tools, settings
    files, a user config with credentials, telemetry and its own permission
    prompts. The adapter turns its tools off (only AskUserQuestion stays),
-   loads no settings, approves agentos tools without a prompt (rule 11: engine
+   loads no settings, approves Substation tools without a prompt (rule 11: engine
    policy governs them; pre-approving them by name also bypasses the
    callback, which the SDK warns about), and starts Claude Code with an
    environment built from scratch: only the given endpoint and key, PATH,
@@ -124,7 +124,7 @@ Built `runWithClaudeAgent` (`packages/client/src/claude-agent.ts`) next to
     well under a second) and it caught learnings 6 and 8 before any key was
     involved. CI now runs every e2e scenario on both harnesses.
     *Suggests:* make the scripted model server a reusable piece of
-    `@agentos/client` (or a test package), speaking the Anthropic and OpenAI
+    `@substation/client` (or a test package), speaking the Anthropic and OpenAI
     wire formats, so any app can test any adapter without a key.
 
 12. **One key, two harnesses.** Alibaba Cloud serves Qwen over an
@@ -152,7 +152,7 @@ is a `RunHandler` that:
 - hands the harness nothing it was not given.
 
 The last three bullets are identical in both adapters today and could move into
-`@agentos/client`, with one conformance test suite that every adapter runs
+`@substation/client`, with one conformance test suite that every adapter runs
 against the scripted model server. What stays per adapter is tool conversion
 and the ask mapping.
 
@@ -222,7 +222,7 @@ runs, in TypeScript and Python.
 
 ## A fourth harness: the NVIDIA NeMo Agent Toolkit (Python)
 
-`run_with_nat` (`packages/client-py/src/agentos_client/nat.py`) builds a
+`run_with_nat` (`packages/client-py/src/substation_client/nat.py`) builds a
 toolkit workflow in code for each run: the toolkit's `tool_calling_agent`
 (LangChain/LangGraph underneath) with an OpenAI-compatible model. All demo
 scenarios passed on it on the first try. What it showed:
@@ -244,8 +244,8 @@ scenarios passed on it on the first try. What it showed:
     with no new code.
 
 22. **Config first, so tools need one generic type.** The toolkit builds tools
-    from registered function types. agentos tools differ per run, so the
-    adapter registers one type, `agentos_tool` (name, description, schema),
+    from registered function types. Substation tools differ per run, so the
+    adapter registers one type, `substation_tool` (name, description, schema),
     and builds a workflow per run. `finish` is a `return_direct` tool, the
     toolkit's own way to stop after a tool: no interrupt needed (compare 8).
 
@@ -275,7 +275,7 @@ scenarios passed on it on the first try. What it showed:
 
 26. **No queue to steer into.** Unlike Pi, the Claude Agent SDK and Hermes,
     the toolkit's agent takes no new input mid-run (its front ends queue whole
-    requests). If agentos hands new input to running runs, this harness gets
+    requests). If Substation hands new input to running runs, this harness gets
     the engine's fallback: the input starts the next run in its group.
 
 ## Hardening after a review
@@ -302,7 +302,7 @@ scenarios passed on it on the first try. What it showed:
     earlier (constraints shown, not checked).
 30. **Pass a child process only what it needs.** The Python worker inherited
     the whole environment, keys included. It now gets an allowlist: path,
-    locale, proxy and CA settings, uv's settings and `AGENTOS_URL`, and the
+    locale, proxy and CA settings, uv's settings and `SUBSTATION_URL`, and the
     harness's own four variables.
 
 ## Mid-run input
