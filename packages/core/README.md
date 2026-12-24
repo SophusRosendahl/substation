@@ -1,5 +1,7 @@
 # @substation/core
 
+> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation/engine` (`npx substation guide`).
+
 The contract every other package shares, and the three helpers an app defines its agent with.
 
 ```ts

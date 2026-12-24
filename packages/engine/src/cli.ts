@@ -3,18 +3,24 @@
  *
  *   substation check            the app in this folder
  *   substation check apps/*     several apps
+ *   substation guide            how to build an app on Substation, for a coding agent (AGENTS.md in this package)
  *
  * Prints JSON on stdout and a one-line summary on stderr; exits 1 on errors.
  * Uses a throwaway data folder, so it never touches an app's data.
  */
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkApp } from "./check.js";
 
 const [command, ...args] = process.argv.slice(2);
+if (command === "guide") {
+  // How to build an app on Substation, for a coding agent: the file this package ships.
+  process.stdout.write(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8"));
+  process.exit(0);
+}
 if (command !== "check") {
-  console.error(`Unknown command${command ? ` "${command}"` : ""}. Use: substation check [app folder ...]`);
+  console.error(`Unknown command${command ? ` "${command}"` : ""}. Use: substation check [app folder ...], or substation guide.`);
   process.exit(2);
 }
 

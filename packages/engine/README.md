@@ -1,5 +1,7 @@
 # @substation/engine
 
+> **Coding agents:** read [`AGENTS.md`](AGENTS.md) in this package before you write app code (or run `npx substation guide`). It has the one path, the steps and the rules.
+
 `AgentOS`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
 ```ts
@@ -34,6 +36,8 @@ npx substation check        # in an app's folder: is its agent wired correctly?
 ```
 
 It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction the OS does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
+
+`npx substation guide` prints [`AGENTS.md`](AGENTS.md): how to build an app on Substation, written for a coding agent. Point your app's own `AGENTS.md` or `CLAUDE.md` at it.
 
 ## Testing an app end to end
 

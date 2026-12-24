@@ -1,5 +1,7 @@
 # @substation/react
 
+> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation/engine` (`npx substation guide`).
+
 Connects a page to the agent: records what people do, and shows what the agent does.
 
 ```tsx

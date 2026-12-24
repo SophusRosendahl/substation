@@ -6,18 +6,12 @@ For coding agents working in this repo. Needs Node 22.13+. Run `npm run check` b
 
 Substation connects an app's items (tickets, documents, comments) to an agent harness. It is not an agent loop: a harness (Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit) runs the agent. Substation turns people's changes into runs, gives the agent context and policy-checked tools, and keeps every change in one event log.
 
-## The one path
+## Two readers
 
-An app meets Substation in four places. `examples/tickets` is the shortest complete app: read it first. `examples/shifts` is the lead demo, with more tools, a policy function and proposals on the page.
+- **Building an app with Substation** (including the apps in `examples/`): read [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md) first. It has the one path, the steps for adding something the agent can do, and the rules for app code. It ships inside the package, so developers' own coding agents get the same text.
+- **Changing the framework** (`packages/`, `tests/`, `docs/`): this file.
 
-| Where | What | In `examples/tickets` |
-| --- | --- | --- |
-| Server | `new AgentOS({ interactions, api })`, then `os.serve({ app })` | `agent/os.ts`, `server.ts` |
-| API | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls | `server/api.ts` |
-| Agent | `defineTool` (what it may do), `defineResolver` (what it reads), `defineInteraction` (what wakes it) | `agent/tools.ts`, `agent/interactions.ts` |
-| Page | `useAgentic(ref, saves)` records people's changes and gives the agent's latest run | `src/TicketPage.tsx` |
-
-There is no other entry point: no Vite plugin to add, no server to write, no files generated for you.
+`examples/tickets` is the shortest complete app: read it before any other code.
 
 ## Map
 
@@ -52,18 +46,16 @@ Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md
 14. The engine compiles the prompt, the tool descriptions and the result text. Adapters pass them on unchanged.
 15. Policy functions are synchronous and fail closed. One verdict covers the whole call.
 
-## Adding an interaction
+## When you change an example
 
-Each step in full: ["Adding an interaction" in the guide](docs/guide.md#adding-an-interaction).
+The steps are in [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md), and in full in [the guide](docs/guide.md#adding-an-interaction). Two more apply in this repo:
 
-1. A kit first, if `@substation/kits` covers the artifact.
-2. The person's change: wrap the page's save in `useAgentic`, or call `os.record()` in the API route.
-3. A resolver for what the agent reads.
-4. A tool for each thing it may do, with a `policy`.
-5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
-6. A test in the app's `test/` folder, on a real engine (`examples/tickets/test/tickets.test.ts`).
-7. A scenario for the mocked model (`packages/client/src/worker/script.ts`) and a case in the example's end-to-end test (`tests/<example>.test.ts`).
-8. `npm run check`.
+- The mocked model plays the agent when no API key is set. It knows only the scenarios in `packages/client/src/worker/script.ts`. New behaviour in an example needs a scenario there.
+- Guard it with a case in the example's end-to-end test (`tests/<example>.test.ts`). A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
+
+## When you change what app developers do
+
+The shipped guide, `packages/engine/AGENTS.md`, is what their coding agents read. Keep it true: a change to the one path, to a define helper or to a rule for app code changes that file in the same commit.
 
 ## Commands
 
