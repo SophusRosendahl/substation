@@ -8,6 +8,17 @@
     "url": "git+https://github.com/SophusRosendahl/substation.git",
     "directory": "packages/kits"
   },
+  "homepage": "https://github.com/SophusRosendahl/substation#readme",
+  "bugs": {
+    "url": "https://github.com/SophusRosendahl/substation/issues"
+  },
+  "keywords": [
+    "substation",
+    "agents",
+    "ai",
+    "agent-harness",
+    "llm"
+  ],
   "files": [
     "dist"
   ],
@@ -29,5 +40,8 @@
   },
   "devDependencies": {
     "@substation-ai/engine": "0.1.0"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

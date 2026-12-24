@@ -8,6 +8,18 @@
     "url": "git+https://github.com/SophusRosendahl/substation.git",
     "directory": "packages/react"
   },
+  "homepage": "https://github.com/SophusRosendahl/substation#readme",
+  "bugs": {
+    "url": "https://github.com/SophusRosendahl/substation/issues"
+  },
+  "keywords": [
+    "substation",
+    "agents",
+    "ai",
+    "agent-harness",
+    "llm",
+    "react"
+  ],
   "files": [
     "dist",
     "styles.css"
