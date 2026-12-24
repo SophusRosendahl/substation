@@ -802,6 +802,13 @@ export function createEngine(options: EngineOptions): Engine {
       if (!parsed.success) {
         result = { status: "error", message: `Invalid input for finish: ${zodMessage(parsed.error)}. Send { outcome: "done" | "needs_input" | "failed", summary }.` };
       } else {
+        // needs_input with nothing asked is a dead end: only an answer to a question continues the work.
+        if (parsed.data.outcome === "needs_input" && !(await storage.approvalsOfRun(run.id)).some((a) => a.status === "pending" || (a.status === "answered" && !a.consumedBy))) {
+          result = { status: "error", message: "finish with outcome needs_input needs an open question, and this run has none. Ask it with request_approval first, then call finish again; or finish with done or failed and say what you need in the summary." };
+          await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(result, tool) });
+          await remember(result);
+          return result;
+        }
         const delivered = parsed.data.outcome === "done" && run.midRun ? await deliverPending(run) : undefined;
         if (delivered) {
           await storage.addDetail(runId, { kind: "tool_call", ts: ts(), tool, input: body.input, result: withText(delivered, tool) });

@@ -73,6 +73,11 @@ test("input the agent never saw goes to the next run when the run ends another w
       const pkg = (await engine.claim({ harness: "h", midRun: true }))!;
       const c2 = await comment("c2");
       const c3 = await comment("c3");
+      // needs_input ends a run that asked something: without a question it is refused.
+      if (outcome === "needs_input") {
+        assert.match((await finish(pkg.run.id, "f0", outcome) as { message: string }).message, /needs an open question/);
+        await engine.callTool(pkg.run.id, "request_approval", { input: { question: "Which one?" }, idempotencyKey: "q1" });
+      }
       assert.equal((await finish(pkg.run.id, "f1", outcome)).status, "executed", `${outcome} is not refused`);
       const next = await engine.claim({ harness: "h", midRun: true });
       assert.deepEqual(next?.inputs.map((e) => e.seq), [c2.seq, c3.seq], outcome);

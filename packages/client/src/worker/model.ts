@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { getEnvApiKey, getModel, type Model } from "@mariozechner/pi-ai";
+import { getEnvApiKey, getModel, getModels, type Model } from "@mariozechner/pi-ai";
 import { mockModel } from "./mock.js";
 
 /** The app's .env: the worker runs in the app's folder. */
@@ -16,7 +16,7 @@ export const envFile = path.resolve(".env");
 
 /** The variables the app's .env sets: only a key from there picks a real model by default. */
 const inEnvFile = new Set(existsSync(envFile) ? Object.entries(parseEnv(readFileSync(envFile, "utf8"))).filter(([, v]) => v).map(([k]) => k) : []);
-const KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DASHSCOPE_API_KEY"];
+const KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DASHSCOPE_API_KEY", "FIREWORKS_API_KEY"];
 /** Whether the app's .env sets this key (and it is in the environment, as the worker loads the file). */
 const chosen = (key: string) => inEnvFile.has(key) && Boolean(process.env[key]);
 /** Why the mocked model plays the agent, with the keys that were left alone. */
@@ -39,6 +39,25 @@ const builtIn: [envKey: string, provider: string, model: string][] = [
   ["OPENAI_API_KEY", "openai", "gpt-5.4-mini"],
   ["GEMINI_API_KEY", "google", "gemini-3-flash-preview"],
 ];
+
+/**
+ * Fireworks AI: open models behind one key. Pi knows it (through Fireworks' Anthropic-compatible
+ * endpoint); the Claude Agent SDK uses the same endpoint, the Python harnesses the OpenAI-compatible one.
+ * A model is "fireworks/kimi-k3" for short, or its full id, "fireworks/accounts/fireworks/models/kimi-k3".
+ */
+const FIREWORKS_KEY = "FIREWORKS_API_KEY";
+const FIREWORKS_DEFAULT = "kimi-k3";
+const FIREWORKS_ANTHROPIC_URL = "https://api.fireworks.ai/inference";
+const FIREWORKS_OPENAI_URL = "https://api.fireworks.ai/inference/v1";
+/** Fireworks' full model id: a short name is one of its own models. */
+const fireworksId = (id: string) => (!id ? `accounts/fireworks/models/${FIREWORKS_DEFAULT}` : id.includes("/") ? id : `accounts/fireworks/models/${id}`);
+/** The Pi model for a Fireworks id; one Pi does not list yet is described like the ones it does. */
+function fireworksModel(id: string): Model<any> {
+  const known = (getModel as any)("fireworks", id) as Model<any> | undefined;
+  if (known) return known;
+  const like = (getModels as any)("fireworks")[0] as Model<any>;
+  return { ...like, id, name: id, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+}
 
 /**
  * Alibaba Cloud Model Studio (Qwen), through its OpenAI-compatible endpoint.
@@ -87,6 +106,11 @@ export function pickModel(log: (line: string) => void): ModelChoice {
       log(`using ${choice} (from SUBSTATION_MODEL)`);
       return alibabaModel(id || ALIBABA_DEFAULT);
     }
+    if (provider === "fireworks") {
+      if (!process.env[FIREWORKS_KEY]) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${FIREWORKS_KEY} in ${envFile}.`);
+      log(`using fireworks/${fireworksId(id)} (from SUBSTATION_MODEL)`);
+      return { model: fireworksModel(fireworksId(id)) };
+    }
     const model = (getModel as any)(provider, id);
     if (!model) throw new Error(`Unknown model "${choice}". Set SUBSTATION_MODEL to "provider/model-id" (e.g. ${EXAMPLE}) or "mock".`);
     // Checked only where the key variable is known: other providers (e.g. Bedrock, Vertex) may authenticate another way.
@@ -106,6 +130,10 @@ export function pickModel(log: (line: string) => void): ModelChoice {
   if (chosen(ALIBABA_KEY)) {
     log(`using alibaba/${ALIBABA_DEFAULT} (from ${ALIBABA_KEY})`);
     return alibabaModel(ALIBABA_DEFAULT);
+  }
+  if (chosen(FIREWORKS_KEY)) {
+    log(`using fireworks/${fireworksId("")} (from ${FIREWORKS_KEY})`);
+    return { model: fireworksModel(fireworksId("")) };
   }
   log(`using the mocked model: ${whyMock()}`);
   return { model: mockModel() };
@@ -131,7 +159,7 @@ const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropi
  * DASHSCOPE_API_KEY, then the mock.
  */
 export async function pickClaudeAgentModel(log: (line: string) => void): Promise<ClaudeAgentChoice> {
-  const choice = process.env.SUBSTATION_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : "mock");
+  const choice = process.env.SUBSTATION_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen(FIREWORKS_KEY) ? "fireworks/" : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
@@ -155,7 +183,13 @@ export async function pickClaudeAgentModel(log: (line: string) => void): Promise
       env: { ANTHROPIC_BASE_URL: process.env.DASHSCOPE_ANTHROPIC_BASE_URL ?? ALIBABA_ANTHROPIC_URL, ANTHROPIC_AUTH_TOKEN: key },
     };
   }
-  throw new Error(`SUBSTATION_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set SUBSTATION_MODEL to "anthropic/<id>", "alibaba/<id>" or "mock", not "${choice}".`);
+  if (provider === "fireworks") {
+    const key = process.env[FIREWORKS_KEY];
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${FIREWORKS_KEY} in ${envFile}.`);
+    log(`using fireworks/${fireworksId(id)} on the Claude Agent SDK`);
+    return { model: fireworksId(id), env: { ANTHROPIC_BASE_URL: FIREWORKS_ANTHROPIC_URL, ANTHROPIC_AUTH_TOKEN: key } };
+  }
+  throw new Error(`SUBSTATION_HARNESS=claude-agent needs a model that speaks the Anthropic Messages API. Set SUBSTATION_MODEL to "anthropic/<id>", "alibaba/<id>", "fireworks/<id>" or "mock", not "${choice}".`);
 }
 
 /** A model for the Python harnesses (SUBSTATION_HARNESS=hermes or nat): an OpenAI-compatible endpoint, passed to the Python worker. */
@@ -174,7 +208,7 @@ export interface OpenAIChoice {
  * by mock-server.ts). Default, from the app's .env: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
  */
 export async function pickOpenAIModel(harness: string, log: (line: string) => void): Promise<OpenAIChoice> {
-  const choice = process.env.SUBSTATION_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : "mock");
+  const choice = process.env.SUBSTATION_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : chosen(FIREWORKS_KEY) ? "fireworks/" : "mock");
   if (choice === "mock") {
     const { startMockServer } = await import("./mock-server.js");
     const { url, server } = await startMockServer();
@@ -195,5 +229,11 @@ export async function pickOpenAIModel(harness: string, log: (line: string) => vo
     log(`using ${provider}/${id} on ${harness}`);
     return { model: id || "gpt-5.4-mini", baseUrl: "https://api.openai.com/v1", apiKey: key };
   }
-  throw new Error(`SUBSTATION_HARNESS=${harness} needs a model with an OpenAI-compatible API. Set SUBSTATION_MODEL to "alibaba/<id>", "openai/<id>" or "mock", not "${choice}".`);
+  if (provider === "fireworks") {
+    const key = process.env[FIREWORKS_KEY];
+    if (!key) throw new Error(`SUBSTATION_MODEL=${choice} needs an API key: set ${FIREWORKS_KEY} in ${envFile}.`);
+    log(`using fireworks/${fireworksId(id)} on ${harness}`);
+    return { model: fireworksId(id), baseUrl: FIREWORKS_OPENAI_URL, apiKey: key };
+  }
+  throw new Error(`SUBSTATION_HARNESS=${harness} needs a model with an OpenAI-compatible API. Set SUBSTATION_MODEL to "alibaba/<id>", "openai/<id>", "fireworks/<id>" or "mock", not "${choice}".`);
 }

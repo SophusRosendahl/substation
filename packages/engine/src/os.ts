@@ -31,6 +31,7 @@ const KEY_VARIABLES: Record<string, string> = {
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   alibaba: "DASHSCOPE_API_KEY",
+  fireworks: "FIREWORKS_API_KEY",
 };
 
 export interface AgentOSOptions {

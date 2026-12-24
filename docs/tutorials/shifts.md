@@ -81,10 +81,10 @@ policy: ({ shiftId, person }) => {
   const shift = getShift(shiftId);
   // A hard rule: nobody takes a shift they cannot work.
   const problem = person ? whyNot(shift, person) : undefined;
-  if (problem) return { decision: "deny", reason: `${problem} Use find_available to see who can take it.` };
+  if (problem) return { decision: "deny", reason: `${problem} Leave the shift as it is and say who could take it instead (find_available lists them).` };
   // Nobody loses a shift without the manager's say, unless they cannot work it anyway.
   const held = shift.person && shift.person !== person && !getPerson(shift.person).off.includes(shift.day);
-  return held ? { decision: "propose", reason: `${shift.person} has this shift and can work it.` } : { decision: "auto" };
+  return held ? { decision: "propose", reason: `${shift.person} has this shift and can work it, so the manager decides.` } : { decision: "auto" };
 },
 ```
 
