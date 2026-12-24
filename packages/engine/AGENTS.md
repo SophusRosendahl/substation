@@ -74,7 +74,6 @@ An app installs two packages. Everything for the server comes from `@substation/
 
 - `tsx watch server.ts` in development; `vite build`, then `NODE_ENV=production tsx server.ts`.
 - With no API key a mocked model plays the agent; it knows only scripted requests. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default).
-- In development, the first `@agent` on a change no interaction handles gets a starter agent, so you see something before you write the interaction.
 - The server listens on localhost. Before anyone else can reach it, pass `identify` to `new AgentOS()` to say who is calling.
 
-The full guide, complete example apps and the design decisions are in the repository: https://github.com/SophusRosendahl/Dialogue
+The full guide, complete example apps and the design decisions are in the repository: https://github.com/SophusRosendahl/substation

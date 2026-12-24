@@ -21,7 +21,6 @@ Substation is the plumbing between an app's own items (documents, tickets, shift
 - **Edits target exact quotes, not positions.**
 - **Agent traffic goes through the engine.** The agent reaches app data only through tools, and its activity reaches the page only through engine events. Ordinary traffic between the page and the app's server is not mediated.
 - **React marks what wakes the agent; the server marks the rest.** `useAgentic(ref, saves)` records a person's change from the browser after the app saved it, from an outbox with one idempotency key, so it is recorded once. The server says what the agent reads (`defineResolver`) and what it may do (`defineTool`).
-- **A starter, in memory, in development.** The first `@agent` on a change nothing handles gets a working agent, so a developer sees something before writing an interaction. It is never written to files and never runs in production unless asked.
 - **Kits for the common items.** Text documents, comment threads and work in steps come as ready-made modules (`@substation/kits`) that work on the app's own data through a store.
 - **No app UI in the framework.** The app renders itself. Framework components show the agent's activity only (status, questions, proposals, tracked changes), and the app restyles them.
 - **One command.** `substation check` ships with the engine, so any app can ask whether its agent is wired correctly. Everything else is an npm script.

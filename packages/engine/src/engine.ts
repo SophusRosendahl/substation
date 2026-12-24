@@ -107,18 +107,6 @@ export interface Engine {
    */
   subscribe(targets: ArtifactRef[], listener: EventListener, onClose?: () => void): () => void;
   /**
-   * Calls `listener` with each person's change whose type (`ticket.commented`)
-   * no interaction's trigger is on. AgentOS uses it in development to set up a
-   * starter for it. Returns unsubscribe.
-   */
-  onUnmatched(listener: EventListener): () => void;
-  /**
-   * Starts the interactions an earlier person's change triggers now, e.g. one
-   * added after the change was recorded; interactions that already ran for it
-   * are skipped. Returns the runs it queued.
-   */
-  retrigger(seq: number): Promise<Run[]>;
-  /**
    * Stops the engine: ends live streams and long polls (pending claims return
    * null), stops the sweeper and closes storage.
    */
@@ -243,7 +231,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   function assertOpen() {
-    if (closed) throw new EngineError(503, "This engine was closed (the server stopped, or replaced it after add() or tools()). Retry the request.");
+    if (closed) throw new EngineError(503, "This engine was closed (the server stopped). Retry the request.");
   }
 
   // --- live fan-out ---------------------------------------------------------
@@ -398,24 +386,13 @@ export function createEngine(options: EngineOptions): Engine {
     return event;
   }
 
-  const unmatchedListeners = new Set<EventListener>();
-
-  /** Queues (or joins) a run for each interaction the event triggers, skipping `skip`. Returns the new runs. */
-  async function dispatch(event: LogEvent, skip = new Set<string>()): Promise<Run[]> {
+  /** Queues (or joins) a run for each interaction the event triggers. Returns the new runs. */
+  async function dispatch(event: LogEvent): Promise<Run[]> {
     const type = `${artifactType(event.artifact)}.${event.change}`;
     const queued: Run[] = [];
-    if (!interactions.some((i) => i.trigger.on === type)) {
-      for (const listener of unmatchedListeners) {
-        try {
-          listener(event);
-        } catch (err) {
-          log(`An onUnmatched listener threw on event ${event.seq}: ${(err as Error).message}`);
-        }
-      }
-    }
     try {
       for (const interaction of interactions) {
-        if (interaction.trigger.on !== type || skip.has(interaction.name)) continue;
+        if (interaction.trigger.on !== type) continue;
         try {
           if (interaction.trigger.when && !interaction.trigger.when(event)) continue;
         } catch (err) {
@@ -453,17 +430,6 @@ export function createEngine(options: EngineOptions): Engine {
       wakeClaimers();
     }
     return queued;
-  }
-
-  async function retrigger(seq: number): Promise<Run[]> {
-    assertOpen();
-    const event = await storage.event(seq);
-    if (!event) throw new EngineError(404, `No event ${seq} in the log.`);
-    if (event.actor.kind === "agent" || ["run", "proposal", "approval"].includes(artifactType(event.artifact))) {
-      throw new EngineError(400, `Event ${seq} is ${event.actor.kind === "agent" ? "an agent's change" : "the engine's own"}; only people's changes trigger interactions.`);
-    }
-    const ran = new Set((await storage.runsAbout(event.artifact)).filter((r) => r.inputs.includes(seq)).map((r) => r.interaction));
-    return dispatch(event, ran);
   }
 
   /** A new queued run for `events` (oldest first), on behalf of the first event's actor. */
@@ -1310,11 +1276,6 @@ export function createEngine(options: EngineOptions): Engine {
       listeners.add(entry);
       return () => listeners.delete(entry);
     },
-    onUnmatched(listener) {
-      unmatchedListeners.add(listener);
-      return () => unmatchedListeners.delete(listener);
-    },
-    retrigger: tracked(retrigger),
     close,
     retire,
   };

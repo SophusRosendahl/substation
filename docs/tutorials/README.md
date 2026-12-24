@@ -3,7 +3,7 @@
 Walkthroughs for developers: what you can build with Substation, and how little it takes. They run with no API key: a mocked model plays the agent.
 
 ```bash
-git clone https://github.com/SophusRosendahl/Dialogue.git substation && cd substation
+git clone https://github.com/SophusRosendahl/substation.git && cd substation
 npm install
 npm run dev        # http://localhost:5173
 ```

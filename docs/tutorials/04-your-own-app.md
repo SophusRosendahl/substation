@@ -1,6 +1,6 @@
 # 4. Bring it to your own app
 
-The ticket tracker is small on purpose. The same four changes add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
+The ticket tracker is small on purpose. The same four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
 
 > Substation is a v0 preview and its packages are not on npm yet. Until they are, build inside a clone of this repo: a folder under `examples/` is a workspace that gets the packages. `os.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
 
@@ -8,7 +8,7 @@ The ticket tracker is small on purpose. The same four changes add an agent to an
 
 Say the app has support cases, a page that shows one, and an API with `GET /cases/:id` and `POST /cases/:id/replies`.
 
-**1. Serve the app with substation.** Write your routes as an `appApi` (or move them into one), and start the server with it:
+**1. Write your routes as an `appApi`** (or move them into one):
 
 ```ts
 // server/api.ts
@@ -16,10 +16,6 @@ export const api = appApi({
   "GET /cases/:id": ({ params }) => getCase(params.id!),
   "POST /cases/:id/replies": async ({ params, body }) => addReply(params.id!, user.name, (await body(replyInput)).body),
 });
-
-// server.ts
-const os = new AgentOS({ api });
-await os.serve({ app: import.meta.dirname });
 ```
 
 **2. Wrap the page's saves.** Name each by what happens to the item:
@@ -28,12 +24,11 @@ await os.serve({ app: import.meta.dirname });
 const agent = useAgentic(`case:${id}`, { replied: (body: string) => api.reply(id, body) }, { onChange: refetch });
 ```
 
-**3. Tag the agent.** Run the app and write `@agent` in a reply. You have not told the agent anything yet, and it still answers: Substation sets up a *starter* for `case.replied`, which reads the case through your `GET /cases/:id` and says what it found. This is the moment to check that the page, the API and the agent are connected.
-
-**4. Give it tools, then its own instructions.** A tool wraps a function you already have:
+**3. Say what the agent may do, and what wakes it.** A tool wraps a function you already have. An interaction says which change wakes the agent, what it reads first and which tools it gets:
 
 ```ts
-const replyToCase = defineTool({
+// agent/tools.ts
+export const replyToCase = defineTool({
   name: "reply_to_case",
   description: "Reply to the customer on this case.",
   input: z.object({ caseId: z.string(), body: z.string().min(1) }),
@@ -42,10 +37,26 @@ const replyToCase = defineTool({
   execute: ({ caseId, body }) => addReply(caseId, "Agent", body),
 });
 
-const os = new AgentOS({ api, tools: [replyToCase] });
+// agent/interactions.ts
+const supportCase = defineResolver({ name: "case", resolve: ({ trigger }) => getCase(parseArtifact(trigger.artifact).id) });
+export const caseMention = defineInteraction({
+  name: "case.mention",
+  trigger: { on: "case.replied", when: (e) => e.meta?.mentionsAgent === true },
+  context: [supportCase],
+  instructions: "A person tagged you on this case. Do what their newest reply asks.",
+  tools: [replyToCase],
+});
 ```
 
-The starter offers every tool you pass. When you know what the agent should do, replace the starter with your own interaction (`defineInteraction`, as in [story 1](01-tag-the-agent.md)) and pass it as `interactions`.
+**4. Serve the app with Substation, and tag the agent.**
+
+```ts
+// server.ts
+const os = new AgentOS({ interactions: [caseMention], api });
+await os.serve({ app: import.meta.dirname });
+```
+
+Run the app and write `@agent` in a reply. With no API key the mocked model answers and says which tools it would use: enough to see that the page, the API and the agent are connected. Add a key for real work.
 
 That is the whole integration: your data and your functions stay where they are, and the agent goes through them.
 

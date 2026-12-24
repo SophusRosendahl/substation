@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SophusRosendahl/Dialogue/tools/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/tools/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/SophusRosendahl/substation/actions/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/substation/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
 </p>
 
@@ -24,7 +24,7 @@ The manager wrote one sentence in the chat, and a block moved on the grid. Then 
 Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
 
 ```bash
-git clone https://github.com/SophusRosendahl/Dialogue.git substation && cd substation
+git clone https://github.com/SophusRosendahl/substation.git && cd substation
 npm install
 npm run dev
 ```

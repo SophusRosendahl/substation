@@ -24,14 +24,11 @@ await os.serve({ app: import.meta.dirname }); // pages, your API, the engine und
 
 | | |
 | --- | --- |
-| `new AgentOS({ interactions, tools, api, harness, model, apiKey, data, identify, starters })` | Every option has a default: Pi, the mocked model, `data/` for the log |
+| `new AgentOS({ interactions, api, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
 | `os.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Listens on localhost unless told otherwise |
-| `os.add(interaction)`, `os.tools(...tools)` | Change what the agent does while the server runs |
 | `os.record(event)` | Record a person's change from server code (`ctx.os` in an API route) |
 | `os.runs(ref)`, `os.run(id)`, `os.waitForAgent(ref)` | Read what the agent did |
 | `os.stop()` | Finish the calls in progress, then close |
-
-In development, the first `@agent` on a change nothing handles gets a *starter*: the agent reads the item through your API and may use every tool in `tools`. Your own interaction on the same change replaces it.
 
 ## The `substation` command
 

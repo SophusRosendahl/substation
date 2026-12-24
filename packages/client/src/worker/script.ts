@@ -16,8 +16,8 @@
  *   the intake (no delivery address), offer desks at 18% off (so the sales
  *   manager signs off too), make the PDF; on a step's "@agent the delivery
  *   address is …" or "@agent make the desk discount N%", change only that.
- * - a starter agent setup that Substation wrote (agent/<type>.ts): read the item
- *   and say what a real model would do, with the app's tools.
+ * - any other interaction that says "A person tagged you on this <item>.": read
+ *   the item and say what a real model would do, with the app's tools.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
@@ -184,12 +184,12 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   }
   // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
   if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
-  // A starter setup Substation wrote for a new kind of change: answer straight away, honestly.
+  // An interaction that says "A person tagged you on this <item>.": the tickets scenarios, else an honest answer.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");
     const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
-    // The tickets demo (examples/tickets, and the notebook once its tools are in): take the ticket, then hand it back;
+    // The tickets demo (examples/tickets, and the notebook): take the ticket, then hand it back;
     // or, by what the comment asks, propose closing it, or ask who reviews it first.
     if (tagged[1] === "ticket" && own.includes("update_ticket") && own.includes("comment_on_ticket")) {
       const ticketId = field(prompt, "id");
@@ -251,7 +251,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
     const title = field(prompt, "title");
     const description = field(prompt, "description")?.replace(/[.\s]+$/, "");
     const read = title ? ` "${title}"${description ? `: ${description}` : ""}` : "";
-    const starter = [
+    const reply = [
       [call("report_progress", { message: `Reading the ${item}…` })],
       [call("finish", {
         outcome: "done",
@@ -260,7 +260,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
           `${own.length ? `; with a real model I would use ${own.join(", ")} for the changes you ask for` : ", and I have no tools to change it yet"}. For real answers, ${REAL_MODEL}.`,
       })],
     ];
-    return starter[Math.min(turn, starter.length - 1)]!;
+    return reply[Math.min(turn, reply.length - 1)]!;
   }
   const threadId = field(prompt, "threadId");
   const request = field(prompt, "request") ?? "";

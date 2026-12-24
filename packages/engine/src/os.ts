@@ -3,43 +3,22 @@
  * the event log (the engine), runs the agent on the harness and model you
  * pick, and serves your app with Substation connected.
  *
- *   const os = new AgentOS({ harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey, api });
+ *   const os = new AgentOS({ interactions, api, harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey });
  *   await os.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
- *   os.tools(updateTicket);                      // what the agent may do
- *   os.add(myInteraction);                       // when it wakes and what it reads
  *
- * The first time a person tags @agent on a kind of change nothing handles yet
- * (`ticket.commented`), AgentOS sets up a starter for it: the agent reads the
- * item through your API's `GET /tickets/:id`, may use every tool given to
- * `os.tools()`, and starts on that change. An interaction you `add()` on the
- * same change replaces the starter.
- *
- * Everything you give it can change while it runs (in a notebook cell, say):
- * `add()` and `tools()` build a new engine on the same log, and the browser
- * and the worker move to it.
+ * What the agent does is in the interactions you give it: each says what
+ * wakes the agent, what it reads and which tools it may call.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
-import {
-  defineInteraction,
-  defineResolver,
-  parseArtifact,
-  type ToolDefinition,
-  type ArtifactRef,
-  type EventInput,
-  type EventType,
-  type InteractionDefinition,
-  type LogEvent,
-  type RunView,
-} from "@substation/core";
+import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation/core";
 import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
-import { readRoute, starterInstructions, WORD } from "./starter.js";
 import { sqliteStorage } from "./storage.js";
 
 /** The harnesses AgentOS runs the agent on. */
@@ -65,19 +44,12 @@ export interface AgentOSOptions {
   model?: string;
   /** The model provider's API key. It goes to the agent's worker only, never into the event log or the page. */
   apiKey?: string;
-  /** Your app's API (made with appApi): served under its prefix by `serve()`, and what starters read items through. */
+  /** Your app's API (made with appApi): served under its prefix by `serve()`. */
   api?: AppApi;
   /** Folder for the event log (`substation.db`) and the worker's log. Default: SUBSTATION_DATA_DIR, else `data`. */
   data?: string;
-  /** Interactions to start with; `add()` adds more. */
+  /** What the agent does: each interaction says what wakes it, what it reads and which tools it may call. */
   interactions?: InteractionDefinition[];
-  /** Tools to start with; `tools()` adds more. */
-  tools?: ToolDefinition[];
-  /**
-   * Set up a starter the first time a person tags @agent on a change nothing handles. Default: on in development,
-   * off with NODE_ENV=production, where only the interactions you gave run.
-   */
-  starters?: boolean;
   /**
    * Who is calling the engine: the person behind a browser request (from your session cookie) and the agent's worker
    * (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
@@ -109,12 +81,6 @@ export class AgentOS {
   readonly #apiKey: string | undefined;
   readonly #data: string;
   readonly #interactions: InteractionDefinition[];
-  readonly #tools: ToolDefinition[];
-  /** Changes AgentOS set up a starter for: `ticket.commented` → `ticket`. */
-  readonly #starters = new Map<EventType, { type: string; change: string }>();
-  readonly #startersOn: boolean;
-  /** Starters being set up: `waitForAgent()` waits for them, so it sees the run they start. */
-  readonly #settingUp = new Set<Promise<void>>();
   readonly #identify: HandlerOptions["identify"];
   #onSigterm: (() => void) | undefined;
   #onExit: (() => void) | undefined;
@@ -142,33 +108,17 @@ export class AgentOS {
     this.#api?.attach(this);
     this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
     this.#interactions = [...(options.interactions ?? [])];
-    this.#tools = [...(options.tools ?? [])];
-    this.#startersOn = options.starters ?? process.env.NODE_ENV !== "production";
     this.#identify = options.identify;
   }
 
-  /** The engine that keeps the event log, built on first use and again after `add()` or `tools()`. */
+  /** The engine that keeps the event log, built on first use. */
   get engine(): Engine {
     return (this.#engine ??= this.#build());
   }
 
-  /** The interactions the engine runs: yours, then the starters for changes yours don't cover. */
+  /** The interactions the engine runs. */
   get interactions(): readonly InteractionDefinition[] {
     return this.engine.interactions;
-  }
-
-  /** Adds interactions (or replaces ones with the same name). One on a change that has a starter replaces it. */
-  add(...interactions: InteractionDefinition[]): this {
-    for (const i of interactions) replaceByName(this.#interactions, i);
-    this.#rebuild();
-    return this;
-  }
-
-  /** Adds tools (or replaces ones with the same name): every starter offers them to the agent. */
-  tools(...tools: ToolDefinition[]): this {
-    for (const t of tools) replaceByName(this.#tools, t);
-    this.#rebuild();
-    return this;
   }
 
   /** Records a person's change, as your server does after a save (the browser records with useAgentic). */
@@ -190,8 +140,6 @@ export class AgentOS {
   async waitForAgent(target: ArtifactRef, timeoutMs = 120_000): Promise<Displayed<RunView>> {
     const end = Date.now() + timeoutMs;
     for (;;) {
-      // A starter being set up for the change just recorded queues its run when it is ready.
-      while (this.#settingUp.size) await Promise.all(this.#settingUp);
       const runs = await this.runs(target);
       const busy = runs.some((r) => r.status === "queued" || r.status === "running");
       if (!busy && runs[0]) {
@@ -239,7 +187,7 @@ export class AgentOS {
   async #serveBuild(root: string, port: number, host: string) {
     const api = this.#api;
     const assets = staticFiles(path.join(root, "dist"));
-    // One handler per engine: add() and tools() replace it.
+    // One handler per engine: stop() closes the engine, and the next use builds a new one.
     let handler: { engine: Engine; handle: NodeHandler } | undefined;
     const engineHandler = () => {
       if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine, this.#identify ? { identify: this.#identify } : {}) };
@@ -293,7 +241,7 @@ export class AgentOS {
       ["API key", this.#apiKey ? "set" : this.model === "mock" ? "not needed" : "from the environment or .env"],
       ["Serving", this.url ?? "not yet: `await os.serve(...)`"],
       ["Interactions", names(this.interactions)],
-      ["Tools", names(this.#tools)],
+      ["Tools", names([...new Map(this.interactions.flatMap((i) => i.tools).map((t) => [t.name, t])).values()])],
     ];
     return {
       "text/markdown": `**AgentOS**\n\n| | |\n|---|---|\n${rows.map(([k, v]) => `| ${k} | ${v} |`).join("\n")}`,
@@ -303,72 +251,7 @@ export class AgentOS {
 
   #build(): Engine {
     mkdirSync(this.#data, { recursive: true });
-    const covered = new Set<string>(this.#interactions.map((i) => i.trigger.on));
-    const starters = [...this.#starters.entries()].filter(([on]) => !covered.has(on)).map(([, s]) => this.#starter(s.type, s.change));
-    const engine = createEngine({ interactions: [...this.#interactions, ...starters], storage: sqliteStorage(path.join(this.#data, "substation.db")) });
-    if (this.#startersOn) {
-      engine.onUnmatched((event) => {
-        const setUp = this.#setUpStarter(event)
-          .catch((err: Error) => console.warn(`[substation] Could not set up a starter for ${event.artifact} ${event.change}: ${err.message}`))
-          .finally(() => this.#settingUp.delete(setUp));
-        this.#settingUp.add(setUp);
-      });
-    }
-    return engine;
-  }
-
-  /**
-   * A new engine on the same log. The old one ends its streams and long polls, so the browser and the worker
-   * reconnect to the new one, and closes once the calls it is in the middle of have finished: a tool call that is
-   * running is not cut off (and run again when the worker retries it).
-   */
-  #rebuild(): Engine {
-    const previous = this.#engine;
-    this.#engine = this.#build();
-    void previous?.retire();
-    return this.#engine;
-  }
-
-  /** The starter for a person's @agent on a change nothing handles. */
-  #starter(type: string, change: string): InteractionDefinition {
-    const trigger: EventType = `${type}.${change}`;
-    const api = this.#api;
-    const read = api?.routes ? readRoute(type, api.routes) : undefined;
-    const item = defineResolver({
-      name: type,
-      resolve: ({ trigger: event }) => {
-        const id = parseArtifact(event.artifact).id;
-        if (api && read) return api.request("GET", `${read.base}/${encodeURIComponent(id)}`);
-        throw new Error(`The app's API has no GET /${type}s/:id to read the ${type} ${id} through. Add that route, or give the agent a resolver with os.add(defineInteraction(...)).`);
-      },
-    });
-    return defineInteraction({
-      name: trigger,
-      trigger: { on: trigger, when: (e) => e.meta?.mentionsAgent === true },
-      context: [item],
-      instructions: starterInstructions(type),
-      tools: [...this.#tools],
-    });
-  }
-
-  async #setUpStarter(event: LogEvent) {
-    if (event.meta?.mentionsAgent !== true || event.actor.kind !== "human") return;
-    const { type } = parseArtifact(event.artifact);
-    const trigger: EventType = `${type}.${event.change}`;
-    if (this.#starters.has(trigger)) return;
-    // A starter is for an ordinary kind of change (ticket.commented), not for whatever text a request carries.
-    if (!WORD.test(type) || !WORD.test(event.change)) return;
-    this.#starters.set(trigger, { type, change: event.change });
-    // After the engine has finished recording this change.
-    await new Promise((r) => setTimeout(r, 0));
-    const engine = this.#rebuild();
-    const read = this.#api?.routes ? readRoute(type, this.#api.routes) : undefined;
-    console.log(
-      `[substation] Nothing handled ${trigger}, so AgentOS set up a starter: the agent reads the ${type}` +
-        (read ? ` through your ${read.route}` : "") +
-        `, may use the tools you give os.tools(), and is starting on this comment. os.add() an interaction on ${trigger} to replace it.`,
-    );
-    await engine.retrigger(event.seq).catch((err: Error) => console.warn(`[substation] Could not start the agent on ${trigger}: ${err.message}`));
+    return createEngine({ interactions: this.#interactions, storage: sqliteStorage(path.join(this.#data, "substation.db")) });
   }
 
   #startWorker(root: string, url: string) {
@@ -412,12 +295,6 @@ export class AgentOS {
       );
     }
   }
-}
-
-function replaceByName<T extends { name: string }>(list: T[], item: T) {
-  const at = list.findIndex((x) => x.name === item.name);
-  if (at >= 0) list[at] = item;
-  else list.push(item);
 }
 
 /** The worker that ships with @substation/client, from the app's folder or this package's. */

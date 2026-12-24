@@ -21,18 +21,16 @@ An app meets Substation in four places:
 import { AgentOS } from "@substation/engine";
 
 const os = new AgentOS({
+  interactions: [ticketMention],           // what wakes the agent, what it reads and which tools it may call
   harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
   model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
   apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
-  api,                                     // your appApi: served, and what starters read items through
+  api,                                     // your appApi: served under /api
   data: "data",                            // the event log, data/substation.db
 });
 await os.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
-os.tools(updateTicket, commentOnTicket);   // tools every starter offers
-os.add(ticketMention);                     // your own interactions
 ```
 
-- **Live changes.** `add()` and `tools()` build a new engine on the same log at once. The browser and the worker reconnect to it, so a notebook cell or a reload of your server changes what the agent does without losing anything.
 - **Reading runs.** `os.record(event)` records a person's change from server code. `os.runs("ticket:t_1")` lists the agent's runs, and `os.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await os.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `os`, a run and `os.view()` show themselves.
 - **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
 
@@ -98,17 +96,9 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 
 The engine sets the signed-in person as the actor when the OS has `identify` (see [Beyond localhost](#beyond-localhost)); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `os.record()` (`ctx.os` in an API route).
 
-## The starter
-
-React marks what wakes the agent (`useAgentic`). The server marks what it reads and what it can do. You don't have to write the part that ties them together to see something work: the first time a person tags @agent on a kind of change no interaction handles, say `ticket.commented`, AgentOS sets up a starter for it, in memory, and starts the agent on that change.
-
-- The agent reads the item through your API's `GET /tickets/:id`, when that route exists. Without one, the run fails with a message that says which route to add.
-- It may use every tool you gave `os.tools()`.
-- The starter lasts while the server runs, in development only: with `NODE_ENV=production` only the interactions you gave run, unless you pass `starters: true`. When you know what the agent should do, write the interaction yourself (`defineInteraction`, in `agent/interactions.ts`) and pass it to `new AgentOS({ interactions })`: one on the same change replaces the starter. `examples/tickets/agent/interactions.ts` is a complete one in 25 lines; the next section is how to write yours.
-
 ## Adding an interaction
 
-The quickest start is in the page: connect the item with `useAgentic`, run the app and tag @agent on it. The starter answers. Then write the interaction yourself. `examples/tickets` is the shortest complete example of every step below.
+React marks what wakes the agent (`useAgentic`). The server says what it reads and what it can do, in an interaction. `examples/tickets` is the shortest complete example of every step below; its `agent/interactions.ts` is one interaction in 25 lines.
 
 **1. The data and its changes.** Keep each change a person can make as one function with one zod schema, in `server/` (`changeTicket` and `ticketChange` in `examples/tickets/server/tickets.ts`). The route validates with the schema; the agent's tool will extend it. People and the agent then go through the same door.
 
