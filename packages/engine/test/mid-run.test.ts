@@ -14,7 +14,7 @@ function setup() {
     trigger: { on: "comment.created", group: (e: LogEvent) => e.meta?.thread as `${string}:${string}` },
     context: [inputs, people],
     instructions: "Answer.",
-    actions: [],
+    tools: [],
   });
   const engine = createEngine({ interactions: [mention], storage: sqliteStorage(":memory:"), claimWaitMs: 30 });
   const comment = (id: string, thread = "t1") =>

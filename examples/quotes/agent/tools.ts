@@ -1,8 +1,8 @@
 /**
  * The quote workflow: the workflowSteps kit on the app's quotes, with three
- * steps (intake, offer, PDF), and the two actions only this app has.
+ * steps (intake, offer, PDF), and the two tools only this app has.
  */
-import { defineAction } from "@substation/core";
+import { defineTool } from "@substation/core";
 import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation/kits";
 import { z } from "zod";
 import { flows } from "../server/db.js";
@@ -38,7 +38,7 @@ export const quotes = workflowSteps(flows, {
   signOff: (step: FlowStep, flow: Flow) => [flow.ownerId, ...(step.name === "offer" && bigDiscounts(step.data as Offer).length ? [pricing.approver] : [])],
 });
 
-export const setOfferLines = defineAction({
+export const setOfferLines = defineTool({
   name: "set_offer_lines",
   description: `Set the offer: the catalogue products that answer the customer's request, with quantity and discount per line. Send every line each time: this replaces the offer. A discount over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)}'s sign-off too; none may exceed ${pricing.maxDiscount}% (see terms).`,
   input: z.object({
@@ -83,7 +83,7 @@ export const setOfferLines = defineAction({
   },
 });
 
-export const makePdf = defineAction({
+export const makePdf = defineTool({
   name: "make_pdf",
   description:
     "Make a new version of the quote PDF from the approved intake and offer, with the terms you set, and draft the email that sends it to the customer. Nothing is sent: people send it once they sign the step off. Each call adds a version; people see the newest.",

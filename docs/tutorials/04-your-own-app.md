@@ -25,7 +25,7 @@ await os.serve({ app: import.meta.dirname });
 **2. Wrap the page's saves.** Name each by what happens to the item:
 
 ```tsx
-const actions = useAgentic(`case:${id}`, { replied: (body: string) => api.reply(id, body) }, { onChange: refetch });
+const agent = useAgentic(`case:${id}`, { replied: (body: string) => api.reply(id, body) }, { onChange: refetch });
 ```
 
 **3. Tag the agent.** Run the app and write `@agent` in a reply. You have not told the agent anything yet, and it still answers: Substation sets up a *starter* for `case.replied`, which reads the case through your `GET /cases/:id` and says what it found. This is the moment to check that the page, the API and the agent are connected.
@@ -33,7 +33,7 @@ const actions = useAgentic(`case:${id}`, { replied: (body: string) => api.reply(
 **4. Give it tools, then its own instructions.** A tool wraps a function you already have:
 
 ```ts
-const replyToCase = defineAction({
+const replyToCase = defineTool({
   name: "reply_to_case",
   description: "Reply to the customer on this case.",
   input: z.object({ caseId: z.string(), body: z.string().min(1) }),

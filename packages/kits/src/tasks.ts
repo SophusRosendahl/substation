@@ -1,13 +1,13 @@
 /**
  * Tasks (tickets) people hand to the agent by tagging it in a task comment:
  * the trigger (grouped by task), the `task` and `people` resolvers, the
- * `update_task`, `comment_on_task` and `create_task` actions (only on the task
+ * `update_task`, `comment_on_task` and `create_task` tools (only on the task
  * the agent was tagged on; only a person closes a task), default instructions,
  * and the doors for people's own changes (`create`, `update`, `comment`), which
  * store the change and record its event. Statuses are fixed:
  * todo → in_progress → in_review → done.
  */
-import { defineAction, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type LogEvent, type TriggerDefinition } from "@substation/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type LogEvent, type TriggerDefinition } from "@substation/core";
 import { z } from "zod";
 import { metaRef, nameOf, newId, plainId, RequestError, type Person } from "./shared.js";
 import type { Recorder } from "./threads.js";
@@ -66,7 +66,7 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
   const requireOwnTask = (taskId: string, about: ArtifactRef) => {
     const ref = parseArtifact(about);
     const own = ref.type === "task_comment" ? store.activityItem(ref.id)?.taskId : undefined;
-    if (!own) throw new Error(`Task actions only work in runs started from a task comment; this run is about ${about}.`);
+    if (!own) throw new Error(`Task tools only work in runs started from a task comment; this run is about ${about}.`);
     if (taskId !== own) throw new Error(`You can only change the task you were tagged on. Call it again with taskId "${own}" (task.taskId from the context).`);
   };
   const knownPerson = (id: string, fix = `Use an id from people in the context: ${people.map((p) => p.id).join(", ")}.`) => {
@@ -118,7 +118,7 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
   const taskId = plainId("t_check").describe("task.taskId from the context.");
   // Status and assignee are workflow state the person hands over by tagging the agent, so they apply directly;
   // the activity records every change with the agent as author.
-  const updateTask = defineAction({
+  const updateTask = defineTool({
     name: "update_task",
     description:
       'Update the task you were tagged on: its status and/or who it is assigned to. Set it to in_progress and assign it to "agent" when you start work; when you finish, set in_review (Ready for review) and assign it back to the person who should check your work. Only a person closes a task: you cannot set done. Every change shows in the task\'s activity.',
@@ -142,7 +142,7 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
     },
   });
 
-  const commentOnTask = defineAction({
+  const commentOnTask = defineTool({
     name: "comment_on_task",
     description:
       "Comment on the task you were tagged on: say what you did or found, or answer the question. Do not ask questions here (a plain comment never reaches you again); ask with request_approval instead.",
@@ -156,7 +156,7 @@ export function taskTracker(store: TaskStore, { people }: { people: Person[] }) 
     },
   });
 
-  const createTask = defineAction({
+  const createTask = defineTool({
     name: "create_task",
     description:
       "Create a follow-up of the task you were tagged on and assign it to a person: work only a person can do, such as a decision or a call with the customer. One call per task. The person sees it in their task list.",

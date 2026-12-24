@@ -12,7 +12,7 @@ export function TicketPage({ id, onChanged }: { id: string; onChanged: () => voi
   // The page's saves, named by what happens to the ticket. useAgentic runs each as before, then records it in the
   // event log (ticket:<id> commented / updated): a comment that tags @agent wakes the agent. It also gives the
   // agent's latest run on this ticket, and calls onChange when anyone changes the ticket, the agent too.
-  const actions = useAgentic(
+  const agent = useAgentic(
     `ticket:${id}`,
     {
       commented: (body: string) => api.comment(id, body),
@@ -31,7 +31,7 @@ export function TicketPage({ id, onChanged }: { id: string; onChanged: () => voi
       <p>
         <label>
           Status{" "}
-          <select value={ticket.status} onChange={(e) => save(actions.updated(e.target.value))}>
+          <select value={ticket.status} onChange={(e) => save(agent.updated(e.target.value))}>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s.replace("_", " ")}
@@ -41,9 +41,9 @@ export function TicketPage({ id, onChanged }: { id: string; onChanged: () => voi
         </label>{" "}
         · Assignee {ticket.assignee}
       </p>
-      {actions.run && (
+      {agent.run && (
         <p className="agent" role="status">
-          <b>Agent</b> {actions.active ? (actions.run.progress ?? "working…") : (actions.run.summary ?? actions.run.status)}
+          <b>Agent</b> {agent.active ? (agent.run.progress ?? "working…") : (agent.run.summary ?? agent.run.status)}
         </p>
       )}
       <h2>Comments</h2>
@@ -55,7 +55,7 @@ export function TicketPage({ id, onChanged }: { id: string; onChanged: () => voi
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (draft.trim()) void save(actions.commented(draft).then(() => setDraft("")));
+          if (draft.trim()) void save(agent.commented(draft).then(() => setDraft("")));
         }}
       >
         <textarea aria-label="Comment" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Comment… tag @agent to hand it the ticket" />

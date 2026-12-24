@@ -20,7 +20,7 @@ Substation is the plumbing between an app's own items (documents, tickets, shift
 - **Proposals do not block the agent.** `propose` returns at once. On approval the engine validates and checks again; if the data moved on, the proposal becomes `stale` instead of being applied.
 - **Edits target exact quotes, not positions.**
 - **Agent traffic goes through the engine.** The agent reaches app data only through tools, and its activity reaches the page only through engine events. Ordinary traffic between the page and the app's server is not mediated.
-- **React marks what wakes the agent; the server marks the rest.** `useAgentic(ref, saves)` records a person's change from the browser after the app saved it, from an outbox with one idempotency key, so it is recorded once. The server says what the agent reads (`defineResolver`) and what it may do (`defineAction`).
+- **React marks what wakes the agent; the server marks the rest.** `useAgentic(ref, saves)` records a person's change from the browser after the app saved it, from an outbox with one idempotency key, so it is recorded once. The server says what the agent reads (`defineResolver`) and what it may do (`defineTool`).
 - **A starter, in memory, in development.** The first `@agent` on a change nothing handles gets a working agent, so a developer sees something before writing an interaction. It is never written to files and never runs in production unless asked.
 - **Kits for the common items.** Text documents, comment threads, tasks and work in steps come as ready-made modules (`@substation/kits`) that work on the app's own data through a store.
 - **No app UI in the framework.** The app renders itself. Framework components show the agent's activity only (status, questions, proposals, tracked changes), and the app restyles them.
@@ -56,10 +56,10 @@ The engine compiles the prompt, and every harness uses it as it is: `pkg.prompt.
 
 ## Tools
 
-- **One catalog.** A run's tools are its interaction's actions, minus any with a fixed `deny`, plus the built-ins. There is no other way to give an agent a tool.
+- **One catalog.** A run's tools are its interaction's tools, minus any with a fixed `deny`, plus the built-ins. There is no other way to give an agent a tool.
 - **One adapter per harness.** Each turns the catalog into its harness's tool format and routes every call to the engine. There is no generic interface for other frameworks yet (no MCP server, no catalog route).
 - **Every tool call happens in a run.** The run is the unit of permission and of audit. A future surface without a triggering event starts a run first.
-- **The engine words what the model reads**: each tool's description (the action's own, followed by a note on its policy), its JSON Schema, and the text of every result. Adapters pass them on unchanged.
+- **The engine words what the model reads**: each tool's description (the tool's own, followed by a note on its policy), its JSON Schema, and the text of every result. Adapters pass them on unchanged.
 
 ## Input and queueing
 

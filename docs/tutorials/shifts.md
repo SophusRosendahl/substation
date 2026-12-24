@@ -43,7 +43,7 @@ No API key is involved so far: a mocked model plays the agent and knows these th
 The page had three saves: send a chat message, add a note to a shift, assign a shift. One hook wraps them ([`src/App.tsx`](../../examples/shifts/src/App.tsx)):
 
 ```tsx
-const actions = useAgentic(
+const agent = useAgentic(
   "schedule:week",
   {
     messaged: (body: string) => api.message(body),
@@ -61,7 +61,7 @@ Each save runs as before, then lands in the event log as a change to the week. `
 The agent gets no special access. Each tool wraps a function the API already uses ([`agent/tools.ts`](../../examples/shifts/agent/tools.ts)):
 
 ```ts
-export const findAvailable = defineAction({
+export const findAvailable = defineTool({
   name: "find_available",
   description: "List who can take a shift: people with the role who are not off, not already working that day, and under their weekly hours. …",
   input: z.object({ shiftId }),
@@ -107,7 +107,7 @@ const { proposals, approve, reject } = useProposals("schedule:week");
 And the list of calls under the chat is one component:
 
 ```tsx
-<RunSteps runId={actions.run.id} />
+<RunSteps runId={agent.run.id} />
 ```
 
 ### Two ways in, one agent
@@ -120,7 +120,7 @@ export const shiftNote = defineInteraction({
   trigger: { on: "schedule.noted", when: (e) => e.meta?.mentionsAgent === true, group },
   context: [request, schedule],
   instructions: "…",
-  actions: [findAvailable, assignShiftTo, markTimeOff, noteOnShift],
+  tools: [findAvailable, assignShiftTo, markTimeOff, noteOnShift],
 });
 ```
 

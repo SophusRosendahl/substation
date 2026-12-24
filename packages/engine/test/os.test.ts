@@ -10,7 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { defineAction, defineInteraction, defineResolver } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver } from "@substation/core";
 import { AgentOS } from "../src/os.js";
 import { appApi } from "../src/app.js";
 
@@ -35,7 +35,7 @@ test("AgentOS: a person's @agent on a new kind of change gets a starter that rea
 
   await system.record({ artifact: "ticket:t_1", change: "commented", actor: sam, meta: { mentionsAgent: true } });
   const starter = await until(() => system.interactions.find((i) => i.name === "ticket.commented"));
-  assert.deepEqual(starter.actions, []);
+  assert.deepEqual(starter.tools, []);
   const run = await until(async () => (await system.runs("ticket:t_1"))[0]);
   assert.equal(run.status, "queued");
 
@@ -44,9 +44,9 @@ test("AgentOS: a person's @agent on a new kind of change gets a starter that rea
   assert.deepEqual((pkg?.context as Record<string, unknown>).ticket, ticket);
 
   // Tools given later: the starter offers them.
-  const comment = defineAction({ name: "comment_on_ticket", description: "Comment.", input: z.object({ body: z.string() }), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
+  const comment = defineTool({ name: "comment_on_ticket", description: "Comment.", input: z.object({ body: z.string() }), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
   system.tools(comment);
-  assert.deepEqual(system.interactions.find((i) => i.name === "ticket.commented")?.actions.map((a) => a.name), ["comment_on_ticket"]);
+  assert.deepEqual(system.interactions.find((i) => i.name === "ticket.commented")?.tools.map((a) => a.name), ["comment_on_ticket"]);
 
   // An interaction on the same change replaces the starter.
   const mine = defineInteraction({
@@ -54,7 +54,7 @@ test("AgentOS: a person's @agent on a new kind of change gets a starter that rea
     trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true },
     context: [defineResolver({ name: "ticket", resolve: () => ticket })],
     instructions: "Help with the ticket.",
-    actions: [comment],
+    tools: [comment],
   });
   system.add(mine);
   assert.deepEqual(system.interactions.map((i) => i.name), ["ticket.mention"]);
@@ -118,7 +118,7 @@ test("AgentOS: tools() while a tool call runs lets it finish, and the worker's r
   const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({ "GET /tickets/:id": ({ params }) => ({ ...ticket, id: params.id }) });
   let executed = 0;
-  const slow = defineAction({
+  const slow = defineTool({
     name: "slow_tool",
     description: "Takes a while.",
     input: z.object({}),
@@ -140,7 +140,7 @@ test("AgentOS: tools() while a tool call runs lets it finish, and the worker's r
 
   const call = system.engine.callTool(pkg.run.id, "slow_tool", { input: {}, idempotencyKey: "k" });
   await sleep(30);
-  const other = defineAction({ name: "other_tool", description: "Another.", input: z.object({}), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
+  const other = defineTool({ name: "other_tool", description: "Another.", input: z.object({}), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
   system.tools(other);
   assert.equal((await call).status, "executed");
   // The same call again, as a worker retries it, now on the new engine.

@@ -7,5 +7,5 @@ export const commentMention = defineInteraction({
   trigger: comments.trigger,
   context: [comments.thread, docs.document, docs.related],
   instructions: comments.instructions,
-  actions: [docs.readDocument, docs.proposeEdit, comments.replyToThread],
+  tools: [docs.readDocument, docs.proposeEdit, comments.replyToThread],
 });

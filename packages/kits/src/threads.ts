@@ -1,11 +1,11 @@
 /**
  * Comment threads on text documents, where people tag the agent: the trigger
  * (an @agent comment, grouped by thread), the `thread` resolver, the
- * `reply_to_thread` action (only in the run's own thread), default
+ * `reply_to_thread` tool (only in the run's own thread), default
  * instructions, and `post`, the one door for a person's comment: it checks
  * the comment, stores it and records `comment.created`.
  */
-import { defineAction, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type PolicyContext, type TriggerDefinition } from "@substation/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type PolicyContext, type TriggerDefinition } from "@substation/core";
 import { z } from "zod";
 import { metaRef, newId, plainId, RequestError } from "./shared.js";
 import type { DocumentStore } from "./text.js";
@@ -87,7 +87,7 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
     return own;
   };
 
-  const replyToThread = defineAction({
+  const replyToThread = defineTool({
     name: "reply_to_thread",
     description:
       "Reply in this run's comment thread: say what you did, or answer the user's question. Do not ask the user questions here (a plain reply never reaches you again); ask with request_approval instead.",

@@ -14,7 +14,7 @@ An app meets Substation in four places. `examples/tickets` is the shortest compl
 | --- | --- | --- |
 | Server | `new AgentOS({ interactions, api })`, then `os.serve({ app })` | `agent/os.ts`, `server.ts` |
 | API | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls | `server/api.ts` |
-| Agent | `defineAction` (a tool), `defineResolver` (what it reads), `defineInteraction` (what wakes it) | `agent/tools.ts`, `agent/interactions.ts` |
+| Agent | `defineTool` (what it may do), `defineResolver` (what it reads), `defineInteraction` (what wakes it) | `agent/tools.ts`, `agent/interactions.ts` |
 | Page | `useAgentic(ref, saves)` records people's changes and gives the agent's latest run | `src/TicketPage.tsx` |
 
 There is no other entry point: no Vite plugin to add, no server to write, no files generated for you.
@@ -36,16 +36,16 @@ There is no other entry point: no Vite plugin to add, no server to write, no fil
 
 Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md), same numbers. Read the full rule before you work on what it covers.
 
-1. One way to do each thing: `defineInteraction`, `defineAction`, `defineResolver`. Do not add alternatives.
-2. Interactions reference action and resolver objects, never names as strings.
-3. Action names are snake_case: they are the tool names the agent sees.
+1. One way to do each thing: `defineInteraction`, `defineTool`, `defineResolver`. Do not add alternatives.
+2. Interactions reference tool and resolver objects, never names as strings.
+3. Tool names are snake_case: the agent sees them as written.
 4. An event is a change to an artifact. Reads, progress and tool calls are not events. A tool that only reads has `readOnly: true`.
 5. Policy is enforced by the engine, never by the harness or the UI. Use `propose` for anything that changes user content unless told otherwise.
 6. Errors state the fix. Errors from `check` and `execute` reach the agent, so write them for the agent. Word request-body failures with `formatZodError`.
 7. No dependencies on Vercel products.
 8. Edits target exact quotes, not positions. An input that can go out of date gets a `check`; `execute` throws `StaleError`.
 9. Events whose actor is an agent never trigger interactions. People's changes are recorded with `useAgentic` in the page, or `os.record()` on the server.
-10. Keep `meta` to small scalars. `meta.target` routes an event to the artifact it concerns; an action's `target` is what it changes, `within` what that belongs to. Split refs with `parseArtifact(ref)`, not `split(":")`.
+10. Keep `meta` to small scalars. `meta.target` routes an event to the artifact it concerns; a tool's `target` is what it changes, `within` what that belongs to. Split refs with `parseArtifact(ref)`, not `split(":")`.
 11. Two kinds of approval, never mixed: a policy's `propose` (a proposal), and the agent asking first (an approval request).
 12. Rules your users set belong in a policy function that reads app data. Never in the harness or the UI.
 13. An answer to a run that ended `needs_input` starts a continuation run. Do not add another way to resume.
@@ -59,7 +59,7 @@ Each step in full: ["Adding an interaction" in the guide](docs/guide.md#adding-a
 1. A kit first, if `@substation/kits` covers the artifact.
 2. The person's change: wrap the page's save in `useAgentic`, or call `os.record()` in the API route.
 3. A resolver for what the agent reads.
-4. An action for each thing it may do, with a `policy`.
+4. A tool for each thing it may do, with a `policy`.
 5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
 6. A test in the app's `test/` folder, on a real engine (`examples/tickets/test/tickets.test.ts`).
 7. A scenario for the mocked model (`packages/client/src/worker/script.ts`) and a case in the example's end-to-end test (`tests/<example>.test.ts`).

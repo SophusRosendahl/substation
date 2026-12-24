@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { toolsFor, validateRegistry, type ActionDefinition, type InteractionDefinition, type RegistryIssue } from "@substation/core";
+import { toolsFor, validateRegistry, type ToolDefinition, type InteractionDefinition, type RegistryIssue } from "@substation/core";
 import type { AgentOS } from "./os.js";
 
 export interface AppReport {
@@ -16,7 +16,7 @@ export interface AppReport {
   issues: RegistryIssue[];
 }
 
-const isAction = (v: unknown): v is ActionDefinition => (v as ActionDefinition)?.kind === "action";
+const isTool = (v: unknown): v is ToolDefinition => (v as ToolDefinition)?.kind === "tool";
 
 /** Checks the app in `dir` (the folder that holds `agent/`). Imports the app's modules, so run it once per process. */
 export async function checkApp(dir: string): Promise<AppReport> {
@@ -27,17 +27,17 @@ export async function checkApp(dir: string): Promise<AppReport> {
 
   // The app's tools: exports of agent/tools.ts, and those of the kits it exports (e.g. `docs.proposeEdit`).
   const tools = Object.entries(await load("tools.ts")).flatMap(([name, v]) =>
-    isAction(v) ? [{ action: v, from: name }] : v && typeof v === "object" ? Object.entries(v).filter(([, a]) => isAction(a)).map(([key, a]) => ({ action: a as ActionDefinition, from: `${name}.${key}` })) : [],
+    isTool(v) ? [{ tool: v, from: name }] : v && typeof v === "object" ? Object.entries(v).filter(([, a]) => isTool(a)).map(([key, a]) => ({ tool: a as ToolDefinition, from: `${name}.${key}` })) : [],
   );
 
   const registryIssues = validateRegistry(interactions);
   issues.push(...registryIssues);
   // toolsFor throws for an interaction the registry rejects; those errors are already in issues.
   const rejected = new Set(registryIssues.filter((i) => i.severity === "error").map((i) => i.interaction));
-  const used = new Set(interactions.flatMap((i) => i.actions));
-  for (const { action, from } of tools) {
-    if (!used.has(action)) {
-      issues.push({ severity: "warning", code: "unused_action", action: action.name, message: `Tool "${action.name}" (${from} in agent/tools.ts) is not listed by any interaction. Add ${from} to an interaction's actions, or delete it.` });
+  const used = new Set(interactions.flatMap((i) => i.tools));
+  for (const { tool, from } of tools) {
+    if (!used.has(tool)) {
+      issues.push({ severity: "warning", code: "unused_tool", tool: tool.name, message: `Tool "${tool.name}" (${from} in agent/tools.ts) is not listed by any interaction. Add ${from} to an interaction's tools, or delete it.` });
     }
   }
   if (!interactions.length) {

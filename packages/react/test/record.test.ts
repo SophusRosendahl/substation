@@ -16,7 +16,7 @@ const sam: Principal = { kind: "human", id: "u_sam", name: "Sam" };
 
 async function setup(t: TestContext) {
   const engine = createEngine({
-    interactions: [defineInteraction({ name: "ticket.mention", trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true }, context: [], instructions: "", actions: [] })],
+    interactions: [defineInteraction({ name: "ticket.mention", trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true }, context: [], instructions: "", tools: [] })],
     storage: sqliteStorage(":memory:"),
   });
   const handler = createHandler(engine);

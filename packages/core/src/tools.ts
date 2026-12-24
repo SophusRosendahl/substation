@@ -1,12 +1,12 @@
 /**
- * Turns an interaction's actions into the tool list a harness receives.
+ * Turns an interaction's tools into the tool list a harness receives.
  * One computed set feeds both the context package and the tools the agent
  * can call, so the two can never disagree. The built-in tools' inputs are
  * defined here once; the engine validates calls against the same schemas.
  */
 import { z } from "zod";
 import { ARTIFACT_REF_PATTERN, type FinishOutcome, type ToolOutcome, type ToolResult, type ToolSpec } from "./contract.js";
-import type { ActionDefinition, InteractionDefinition } from "./define.js";
+import type { ToolDefinition, InteractionDefinition } from "./define.js";
 
 /** Input of the built-in `report_progress` tool. */
 export const reportProgressInput = z.object({ message: z.string().min(1).max(140) });
@@ -35,17 +35,17 @@ export function inputJsonSchema(name: string, schema: z.ZodType): Record<string,
     json = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
   } catch (err) {
     throw new Error(
-      `Action "${name}": its input cannot be sent to a model (${(err as Error).message}). Use JSON types only: ISO strings instead of z.date(), no .transform().`,
+      `Tool "${name}": its input cannot be sent to a model (${(err as Error).message}). Use JSON types only: ISO strings instead of z.date(), no .transform().`,
     );
   }
   if (json.type !== "object") {
-    throw new Error(`Action "${name}": input must be z.object({ ... }); models only accept object arguments.`);
+    throw new Error(`Tool "${name}": input must be z.object({ ... }); models only accept object arguments.`);
   }
   delete json.$schema;
   return json;
 }
 
-/** The model-facing notes added to an action's description, by policy (docs/design.md, "Tools"). */
+/** The model-facing notes added to a tool's description, by policy (docs/design.md, "Tools"). */
 export const POLICY_NOTES: Record<ToolSpec["policy"], string> = {
   auto: "",
   propose: "Calling this creates a proposal: nothing changes until a person approves it.",
@@ -86,26 +86,26 @@ export function formatZodError(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join(".") || "(input)"}: ${i.message}`).join("; ");
 }
 
-export function toToolSpec(action: ActionDefinition): ToolSpec | null {
+export function toToolSpec(tool: ToolDefinition): ToolSpec | null {
   // A fixed `deny` is never shown to the agent. A policy function is decided
-  // per call; the action's description should say what can happen.
-  if (action.policy === "deny") return null;
-  const policy = typeof action.policy === "function" ? "dynamic" : action.policy;
+  // per call; the tool's description should say what can happen.
+  if (tool.policy === "deny") return null;
+  const policy = typeof tool.policy === "function" ? "dynamic" : tool.policy;
   return {
-    name: action.name,
-    description: [action.description.trim(), POLICY_NOTES[policy]].filter(Boolean).join(" "),
-    inputSchema: inputJsonSchema(action.name, action.input),
+    name: tool.name,
+    description: [tool.description.trim(), POLICY_NOTES[policy]].filter(Boolean).join(" "),
+    inputSchema: inputJsonSchema(tool.name, tool.input),
     policy,
   };
 }
 
 /**
- * The tools of one interaction: its actions minus denied ones, plus the
+ * The tools of one interaction: its tools minus denied ones, plus the
  * built-ins. `ask` is the harness's own "ask the user" tool, if it has one:
  * then `request_approval` is left out.
  */
 export function toolsFor(interaction: InteractionDefinition, ask?: string): ToolSpec[] {
-  const specs = interaction.actions
+  const specs = interaction.tools
     .map(toToolSpec)
     .filter((spec): spec is ToolSpec => spec !== null);
   return [...specs, reportProgressSpec, finishSpec(ask), ...(ask ? [] : [requestApprovalSpec])];

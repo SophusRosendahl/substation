@@ -10,16 +10,16 @@ import { test, type TestContext } from "node:test";
 import { checkApp } from "../src/index.js";
 
 const TOOLS = `
-import { defineAction } from "@substation/core";
+import { defineTool } from "@substation/core";
 import { z } from "zod";
-const tool = (name: string) => defineAction({ name, description: name, input: z.object({ id: z.string() }), target: ({ id }) => \`note:\${id}\`, policy: "auto", execute: () => null });
+const tool = (name: string) => defineTool({ name, description: name, input: z.object({ id: z.string() }), target: ({ id }) => \`note:\${id}\`, policy: "auto", execute: () => null });
 export const rename = tool("rename_note");
 export const archive = tool("archive_note");
 `;
 const INTERACTIONS = `
 import { defineInteraction } from "@substation/core";
 import { rename } from "./tools.js";
-const on = (name: string, change: string) => defineInteraction({ name, trigger: { on: \`note.\${change}\` }, context: [], instructions: "Do it.", actions: [rename] });
+const on = (name: string, change: string) => defineInteraction({ name, trigger: { on: \`note.\${change}\` }, context: [], instructions: "Do it.", tools: [rename] });
 export const commented = on("note.mention", "commented");
 export const created = on("note.new", "created");
 `;
@@ -45,8 +45,8 @@ test("substation check: lists each interaction with its tools, and warns about a
     ["note.mention", "note.commented", "auto"],
     ["note.new", "note.created", "auto"],
   ]);
-  assert.deepEqual(report.issues.map((i) => [i.severity, i.code]), [["warning", "unused_action"]]);
-  assert.match(report.issues[0]!.message, /Tool "archive_note" \(archive in agent\/tools\.ts\) is not listed by any interaction\. Add archive to an interaction's actions, or delete it\./);
+  assert.deepEqual(report.issues.map((i) => [i.severity, i.code]), [["warning", "unused_tool"]]);
+  assert.match(report.issues[0]!.message, /Tool "archive_note" \(archive in agent\/tools\.ts\) is not listed by any interaction\. Add archive to an interaction's tools, or delete it\./);
 });
 
 test("substation check: an exported interaction the OS does not run is an error that says how to fix it", async (t) => {

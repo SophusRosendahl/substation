@@ -17,7 +17,7 @@ import {
   toolsFor,
   validateRegistry,
   withText,
-  type ActionDefinition,
+  type ToolDefinition,
   type Actor,
   type ApprovalAnswer,
   type ApprovalRequest,
@@ -158,10 +158,10 @@ export function artifactType(ref: string): string {
   return parseArtifact(ref as ArtifactRef).type;
 }
 
-/** The meta of an agent's change event: the tool, and `target` when the action names the artifact the change belongs to. */
-function changeMeta(action: ActionDefinition, input: unknown): Record<string, string> {
-  const within = action.within?.(input as never);
-  return { tool: action.name, ...(within ? { target: within } : {}) };
+/** The meta of an agent's change event: the tool, and `target` when the tool names the artifact the change belongs to. */
+function changeMeta(tool: ToolDefinition, input: unknown): Record<string, string> {
+  const within = tool.within?.(input as never);
+  return { tool: tool.name, ...(within ? { target: within } : {}) };
 }
 
 function assertArtifact(ref: unknown, field: string): asserts ref is ArtifactRef {
@@ -657,69 +657,69 @@ export function createEngine(options: EngineOptions): Engine {
   }
 
   // --- tool calls -----------------------------------------------------------
-  /** Evaluates an action's policy. Fails closed: a policy that throws or returns no decision denies. */
-  function decide(action: ActionDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
-    const fix = `Fix the policy of ${action.name} in agent/tools.ts, or, for a kit's action, the rules and fallback you gave the kit.`;
-    if (typeof action.policy !== "function") {
-      if (DECISIONS.has(action.policy)) return { decision: action.policy };
-      return { decision: "deny", reason: `The policy for ${action.name} is ${JSON.stringify(action.policy)}, not "auto", "propose", "deny" or a function, so the call was denied. ${fix}` };
+  /** Evaluates a tool's policy. Fails closed: a policy that throws or returns no decision denies. */
+  function decide(tool: ToolDefinition, input: unknown, run: Run, approvedBy?: Principal): PolicyVerdict {
+    const fix = `Fix the policy of ${tool.name} in agent/tools.ts, or, for a kit's tool, the rules and fallback you gave the kit.`;
+    if (typeof tool.policy !== "function") {
+      if (DECISIONS.has(tool.policy)) return { decision: tool.policy };
+      return { decision: "deny", reason: `The policy for ${tool.name} is ${JSON.stringify(tool.policy)}, not "auto", "propose", "deny" or a function, so the call was denied. ${fix}` };
     }
     let verdict: unknown;
     try {
-      verdict = action.policy(input, {
+      verdict = tool.policy(input, {
         actor: run.actor,
         run: { id: run.id, interaction: run.interaction, about: run.about },
         ...(approvedBy ? { approvedBy } : {}),
       });
     } catch (err) {
-      log(`Policy of ${action.name} threw: ${(err as Error).message}. ${fix}`);
-      return { decision: "deny", reason: `The policy for ${action.name} failed (${(err as Error).message}), so the call was denied. ${fix}` };
+      log(`Policy of ${tool.name} threw: ${(err as Error).message}. ${fix}`);
+      return { decision: "deny", reason: `The policy for ${tool.name} failed (${(err as Error).message}), so the call was denied. ${fix}` };
     }
     if (typeof (verdict as { then?: unknown })?.then === "function") {
       // Denied below; keep its rejection from crashing the process.
-      (verdict as Promise<unknown>).then(undefined, (err) => log(`Async policy of ${action.name} rejected: ${(err as Error)?.message}. ${fix}`));
+      (verdict as Promise<unknown>).then(undefined, (err) => log(`Async policy of ${tool.name} rejected: ${(err as Error)?.message}. ${fix}`));
     }
     const v = (typeof verdict === "string" ? { decision: verdict } : verdict) as PolicyVerdict | undefined;
     if (!v || typeof v !== "object" || !DECISIONS.has(v.decision)) {
       const got = typeof (verdict as { then?: unknown })?.then === "function" ? "a Promise (policy functions must be synchronous)" : JSON.stringify(verdict);
-      log(`Policy of ${action.name} returned ${got}. ${fix}`);
-      return { decision: "deny", reason: `The policy for ${action.name} returned ${got}, not "auto", "propose" or "deny", so the call was denied. ${fix}` };
+      log(`Policy of ${tool.name} returned ${got}. ${fix}`);
+      return { decision: "deny", reason: `The policy for ${tool.name} returned ${got}, not "auto", "propose" or "deny", so the call was denied. ${fix}` };
     }
-    if (action.readOnly && v.decision === "propose") {
-      return { decision: "deny", reason: `${action.name} is read-only and cannot be proposed. ${fix}` };
+    if (tool.readOnly && v.decision === "propose") {
+      return { decision: "deny", reason: `${tool.name} is read-only and cannot be proposed. ${fix}` };
     }
     return v;
   }
 
-  async function runAction(run: Run, action: ActionDefinition, rawInput: unknown): Promise<ToolOutcome> {
-    const parsed = action.input.safeParse(rawInput);
+  async function runTool(run: Run, tool: ToolDefinition, rawInput: unknown): Promise<ToolOutcome> {
+    const parsed = tool.input.safeParse(rawInput);
     if (!parsed.success) {
-      return { status: "error", message: `Invalid input for ${action.name}: ${zodMessage(parsed.error)}. Call it again with input matching its schema.` };
+      return { status: "error", message: `Invalid input for ${tool.name}: ${zodMessage(parsed.error)}. Call it again with input matching its schema.` };
     }
     const input = parsed.data;
     const runRef = { id: run.id, interaction: run.interaction, about: run.about };
-    const { decision, reason } = decide(action, input, run);
+    const { decision, reason } = decide(tool, input, run);
     if (decision === "deny") {
       return {
         status: "denied",
-        reason: `${reason ?? `Policy denies ${action.name} for this input.`} Do not retry the same change; tell the user what you could not do.`,
+        reason: `${reason ?? `Policy denies ${tool.name} for this input.`} Do not retry the same change; tell the user what you could not do.`,
       };
     }
     let target: ArtifactRef;
     try {
-      target = action.target(input);
-      assertArtifact(target, `${action.name}.target(input)`);
-      const within = action.within?.(input);
-      if (within !== undefined) assertArtifact(within, `${action.name}.within(input)`);
+      target = tool.target(input);
+      assertArtifact(target, `${tool.name}.target(input)`);
+      const within = tool.within?.(input);
+      if (within !== undefined) assertArtifact(within, `${tool.name}.within(input)`);
     } catch (err) {
       return { status: "error", message: (err as Error).message };
     }
 
-    if (action.check) {
+    if (tool.check) {
       try {
-        await action.check(input, { run: runRef, actor: run.actor });
+        await tool.check(input, { run: runRef, actor: run.actor });
       } catch (err) {
-        return { status: "error", message: `${action.name} cannot be applied: ${(err as Error).message}` };
+        return { status: "error", message: `${tool.name} cannot be applied: ${(err as Error).message}` };
       }
     }
 
@@ -728,7 +728,7 @@ export function createEngine(options: EngineOptions): Engine {
       const proposal: Proposal = {
         id: id("p"),
         run: run.id,
-        action: action.name,
+        tool: tool.name,
         input,
         target,
         status: "pending",
@@ -741,22 +741,22 @@ export function createEngine(options: EngineOptions): Engine {
         change: "created",
         actor: run.actor,
         cause: { run: run.id },
-        meta: { target, action: action.name, status: "pending" },
+        meta: { target, tool: tool.name, status: "pending" },
       });
       return { status: "proposed", proposalId: proposal.id, ...(reason ? { reason } : {}) };
     }
 
     try {
-      const output = await action.execute(input, { run: runRef, actor: run.actor });
+      const output = await tool.execute(input, { run: runRef, actor: run.actor });
       // Reads are not changes: they stay in the run's detail only.
-      if (!action.readOnly) {
+      if (!tool.readOnly) {
         await emit({
           artifact: target,
           change: "updated",
           actor: run.actor,
           cause: { run: run.id },
           ref: `run:${run.id}`,
-          meta: changeMeta(action, input),
+          meta: changeMeta(tool, input),
         });
       }
       return { status: "executed", output: output ?? null, ...(reason ? { reason } : {}) };
@@ -867,18 +867,18 @@ export function createEngine(options: EngineOptions): Engine {
         }
       }
     } else {
-      const action = interaction.actions.find((a) => a.name === tool);
-      if (!action || action.policy === "deny") {
+      const definition = interaction.tools.find((t) => t.name === tool);
+      if (!definition || definition.policy === "deny") {
         const allowed = toolsFor(interaction).map((t) => t.name).join(", ");
         result = { status: "denied", reason: `Tool "${tool}" is not available in "${interaction.name}". Use one of: ${allowed}.` };
       } else {
-        result = await runAction(run, action, body.input);
-        if (action.readOnly) readOnly = true;
+        result = await runTool(run, definition, body.input);
+        if (definition.readOnly) readOnly = true;
         // How the call reads to people, for any call with valid input (a refused change is listed too).
-        const parsed = action.input.safeParse(body.input);
-        if (parsed.success && action.label) {
+        const parsed = definition.input.safeParse(body.input);
+        if (parsed.success && definition.label) {
           try {
-            label = action.label(parsed.data);
+            label = definition.label(parsed.data);
           } catch {
             // A label is only for display; the call stands without one.
           }
@@ -886,9 +886,9 @@ export function createEngine(options: EngineOptions): Engine {
         if (parsed.success && (result.status === "executed" || result.status === "proposed")) {
           // Which artifact it acted on, so a page can list the calls for its own target.
           try {
-            target = action.target(parsed.data);
+            target = definition.target(parsed.data);
           } catch {
-            // runAction already validated both; nothing to add.
+            // runTool already validated both; nothing to add.
           }
         }
       }
@@ -919,7 +919,7 @@ export function createEngine(options: EngineOptions): Engine {
       change: "updated",
       actor,
       cause: { run: p.run },
-      meta: { target: p.target, action: p.action, status },
+      meta: { target: p.target, tool: p.tool, status },
     });
     return updated;
   }
@@ -929,7 +929,7 @@ export function createEngine(options: EngineOptions): Engine {
     assertPrincipal(by, "approving");
     const proposal = await requirePending(proposalId);
     const run = await requireRun(proposal.run);
-    const action = byName.get(run.interaction)?.actions.find((a) => a.name === proposal.action);
+    const tool = byName.get(run.interaction)?.tools.find((a) => a.name === proposal.tool);
 
     // Claim it first, so a second approve or a reject can't interleave with the user's code.
     if (!(await storage.setProposalStatus(proposal.id, "approved", ["pending"]))) {
@@ -938,33 +938,33 @@ export function createEngine(options: EngineOptions): Engine {
     const settle = (status: ProposalStatus, staleReason?: string) => setProposal(proposal, status, by, ["approved"], staleReason);
     const release = () => storage.setProposalStatus(proposal.id, "pending", ["approved"]);
 
-    if (!action) {
+    if (!tool) {
       return settle("stale", byName.has(run.interaction)
-        ? `The app no longer has the action ${proposal.action} in "${run.interaction}".`
+        ? `The app no longer has the tool ${proposal.tool} in "${run.interaction}".`
         : `The app no longer has the interaction "${run.interaction}".`);
     }
     // Re-validate and re-check policy: the app or the registry may have changed since.
-    const parsed = action.input.safeParse(proposal.input);
-    if (!parsed.success) return settle("stale", `The proposal no longer matches ${action.name}'s input: ${zodMessage(parsed.error)}.`);
-    const { decision, reason } = decide(action, parsed.data, run, by);
+    const parsed = tool.input.safeParse(proposal.input);
+    if (!parsed.success) return settle("stale", `The proposal no longer matches ${tool.name}'s input: ${zodMessage(parsed.error)}.`);
+    const { decision, reason } = decide(tool, parsed.data, run, by);
     if (decision === "deny") {
       await release();
-      throw new EngineError(403, `${reason ?? `Policy now denies ${action.name} for this input.`} The proposal cannot be applied; reject it, or change the rule and approve again.`);
+      throw new EngineError(403, `${reason ?? `Policy now denies ${tool.name} for this input.`} The proposal cannot be applied; reject it, or change the rule and approve again.`);
     }
     const ctx = { run: { id: run.id, interaction: run.interaction, about: run.about }, actor: run.actor, approvedBy: by };
-    if (action.check) {
+    if (tool.check) {
       try {
-        await action.check(parsed.data, ctx);
+        await tool.check(parsed.data, ctx);
       } catch (err) {
         return settle("stale", (err as Error)?.message);
       }
     }
     try {
-      await action.execute(parsed.data, ctx);
+      await tool.execute(parsed.data, ctx);
     } catch (err) {
       if (err instanceof StaleError || (err as Error)?.name === "StaleError") return settle("stale", (err as Error).message);
       await release();
-      throw new EngineError(500, `Applying proposal ${proposalId} failed: ${(err as Error).message}. It is still pending; fix ${action.name}'s execute and approve again.`);
+      throw new EngineError(500, `Applying proposal ${proposalId} failed: ${(err as Error).message}. It is still pending; fix ${tool.name}'s execute and approve again.`);
     }
     const applied = await settle("applied");
     await emit({
@@ -973,7 +973,7 @@ export function createEngine(options: EngineOptions): Engine {
       actor: principalOf(by),
       cause: { run: run.id },
       ref: `proposal:${proposal.id}`,
-      meta: changeMeta(action, parsed.data),
+      meta: changeMeta(tool, parsed.data),
     });
     return applied;
   }
@@ -1143,8 +1143,8 @@ export function createEngine(options: EngineOptions): Engine {
     const before = new Date(Date.now() - runTimeoutMs).toISOString();
     for (const p of await storage.approvedBefore(before)) {
       if (!(await storage.setProposalStatus(p.id, "pending", ["approved"]))) continue;
-      log(`Proposal ${p.id} was still being applied after ${Math.round(runTimeoutMs / 60_000) || 1} min (the server stopped or ${p.action}'s execute hung). It is pending again; check whether its change was applied before approving it again.`);
-      await emit({ artifact: `proposal:${p.id}`, change: "updated", actor: SYSTEM, cause: { run: p.run }, meta: { target: p.target, action: p.action, status: "pending" } });
+      log(`Proposal ${p.id} was still being applied after ${Math.round(runTimeoutMs / 60_000) || 1} min (the server stopped or ${p.tool}'s execute hung). It is pending again; check whether its change was applied before approving it again.`);
+      await emit({ artifact: `proposal:${p.id}`, change: "updated", actor: SYSTEM, cause: { run: p.run }, meta: { target: p.target, tool: p.tool, status: "pending" } });
     }
   }
 

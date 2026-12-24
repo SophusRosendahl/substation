@@ -119,7 +119,7 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
 export function QuotePage({ id, user }: { id: string; user: string }) {
   const qc = useQueryClient();
   const quote = useQuery({ queryKey: ["quote", id], queryFn: () => api.quote(id) });
-  // People's changes and the agent's are both recorded on the quote (the agent's through its actions' `within`).
+  // People's changes and the agent's are both recorded on the quote (the agent's through its tools' `within`).
   useSubstationEvents(`flow:${id}`, () => (qc.invalidateQueries({ queryKey: ["quote", id] }), qc.invalidateQueries({ queryKey: ["quotes"] })));
   const [picked, setPicked] = useState<string>();
   if (!quote.data) return <p className="p-8 text-sm text-muted-foreground">{quote.error?.message ?? "Loading…"}</p>;

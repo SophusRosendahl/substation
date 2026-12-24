@@ -5,7 +5,7 @@
  * `document` / `related` resolvers. The app keeps the documents; it passes
  * a store.
  */
-import { defineAction, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@substation/core";
+import { defineTool, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@substation/core";
 import { z } from "zod";
 import { plainId } from "./shared.js";
 
@@ -169,7 +169,7 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
     return { decision: "deny", reason: `${reason} Nothing from this call was applied.${others}` };
   }
 
-  const readDocument = defineAction({
+  const readDocument = defineTool({
     name: "read_document",
     description: "Read a document's full text, with a stable id per block. Use it to open related documents such as the playbook.",
     input: z.object({ docId: plainId("playbook").describe('document.id or an id from the related list, e.g. "playbook".') }),
@@ -183,7 +183,7 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
     },
   });
 
-  const proposeEdit = defineAction({
+  const proposeEdit = defineTool({
     name: "propose_edit",
     description:
       "Edit a document. Each edit quotes the exact current text to replace: copy it character for character from one section (block). Each quote must occur exactly once, and the edits in one call must not overlap. Fix the same issue everywhere it occurs in the document, in one call. The users' approval rules (document.rules) decide the whole call at once: leave out edits to sections whose rule does not allow them, and say what you left out. If a call is refused because of some sections, send the other edits again without them.",

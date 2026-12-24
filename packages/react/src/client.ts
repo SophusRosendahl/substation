@@ -502,7 +502,7 @@ export class SubstationBrowserClient {
             ),
           );
           const proposed = proposals
-            .filter((p) => p.action === tool)
+            .filter((p) => p.tool === tool)
             .map((p): ToolCallView => ({ id: p.id, run: p.run, tool, input: p.input, status: p.status, proposal: p }));
           return [...executed, ...proposed];
         },
@@ -512,7 +512,7 @@ export class SubstationBrowserClient {
             if (e.ref === `run:${e.cause.run}`) runs.add(e.cause.run);
             return true;
           }
-          return e.artifact.startsWith("proposal:") && e.meta?.action === tool;
+          return e.artifact.startsWith("proposal:") && e.meta?.tool === tool;
         },
       };
     });

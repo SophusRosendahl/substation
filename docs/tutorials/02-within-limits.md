@@ -19,7 +19,7 @@ The ticket closes. Nothing stood in the way.
 Every tool has a policy, and the engine checks it on every call. In [`agent/tools.ts`](../../examples/tickets/agent/tools.ts), `update_ticket` says `policy: "auto"`. Make closing a person's call:
 
 ```ts
-export const updateTicket = defineAction({
+export const updateTicket = defineTool({
   name: "update_ticket",
   // …
   policy: ({ status }) =>

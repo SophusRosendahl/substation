@@ -1,4 +1,4 @@
-/** The agent modules through the real engine, on in-memory stores: what each action does with good and bad input. */
+/** The agent modules through the real engine, on in-memory stores: what each tool does with good and bad input. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@substation/core";
@@ -49,8 +49,8 @@ const engine = createEngine({
   storage: sqliteStorage(":memory:"),
   claimWaitMs: 50,
   interactions: [
-    defineInteraction({ name: "comment.mention", trigger: threads.trigger, context: [threads.thread, text.document, text.related], instructions: threads.instructions, actions: [text.readDocument, text.proposeEdit, threads.replyToThread] }),
-    defineInteraction({ name: "task.mention", trigger: board.trigger, context: [board.task, board.people], instructions: board.instructions, actions: [board.updateTask, board.commentOnTask, board.createTask] }),
+    defineInteraction({ name: "comment.mention", trigger: threads.trigger, context: [threads.thread, text.document, text.related], instructions: threads.instructions, tools: [text.readDocument, text.proposeEdit, threads.replyToThread] }),
+    defineInteraction({ name: "task.mention", trigger: board.trigger, context: [board.task, board.people], instructions: board.instructions, tools: [board.updateTask, board.commentOnTask, board.createTask] }),
   ],
 });
 after(() => engine.close());

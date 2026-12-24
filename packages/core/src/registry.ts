@@ -3,7 +3,7 @@
  * `npm run check` (prints JSON). Every issue states the fix.
  */
 import { BUILTIN_TOOLS } from "./contract.js";
-import type { ActionDefinition, InteractionDefinition } from "./define.js";
+import type { ToolDefinition, InteractionDefinition } from "./define.js";
 import { toToolSpec } from "./tools.js";
 
 /** Artifact types the engine owns; their events never trigger interactions. */
@@ -11,31 +11,31 @@ const ENGINE_ARTIFACTS = new Set(["run", "proposal", "approval"]);
 
 export interface RegistryIssue {
   severity: "error" | "warning";
-  /** `unused_action`, `no_interactions` and `not_registered` come from `npm run check`, which also sees the app's files. */
+  /** `unused_tool`, `no_interactions` and `not_registered` come from `npm run check`, which also sees the app's files. */
   code:
     | "not_an_interaction"
     | "duplicate_interaction"
     | "engine_trigger"
     | "invalid_input_schema"
     | "not_registered"
-    | "duplicate_action"
+    | "duplicate_tool"
     | "builtin_shadowed"
-    | "not_an_action"
+    | "not_a_tool"
     | "not_a_resolver"
     | "duplicate_resolver"
-    | "denied_action_listed"
-    | "unused_action"
+    | "denied_tool_listed"
+    | "unused_tool"
     | "no_interactions"
     | "policy_override";
   interaction?: string;
-  action?: string;
+  tool?: string;
   message: string;
 }
 
 export function validateRegistry(interactions: InteractionDefinition[]): RegistryIssue[] {
   const issues: RegistryIssue[] = [];
   const interactionNames = new Set<string>();
-  const actionsByName = new Map<string, ActionDefinition>();
+  const toolsByName = new Map<string, ToolDefinition>();
 
   for (const interaction of interactions) {
     if (interaction?.kind !== "interaction") {
@@ -87,51 +87,51 @@ export function validateRegistry(interactions: InteractionDefinition[]): Registr
       resolverNames.add(resolver.name);
     }
 
-    for (const action of interaction.actions) {
-      if (action?.kind !== "action") {
+    for (const tool of interaction.tools) {
+      if (tool?.kind !== "tool") {
         issues.push({
           severity: "error",
-          code: "not_an_action",
+          code: "not_a_tool",
           interaction: interaction.name,
-          message: `Interaction "${interaction.name}" lists something in actions that is not an action. Create it with defineAction() (agent/tools.ts) or take it from a kit (@substation/kits).`,
+          message: `Interaction "${interaction.name}" lists something in tools that is not a tool. Create it with defineTool() (agent/tools.ts) or take it from a kit (@substation/kits).`,
         });
         continue;
       }
-      if ((BUILTIN_TOOLS as readonly string[]).includes(action.name)) {
+      if ((BUILTIN_TOOLS as readonly string[]).includes(tool.name)) {
         issues.push({
           severity: "error",
           code: "builtin_shadowed",
           interaction: interaction.name,
-          action: action.name,
-          message: `Action "${action.name}" has the name of a built-in tool. Rename it; built-ins are added to every run automatically.`,
+          tool: tool.name,
+          message: `Tool "${tool.name}" has the name of a built-in tool. Rename it; built-ins are added to every run automatically.`,
         });
       }
-      const existing = actionsByName.get(action.name);
-      if (existing && existing !== action) {
-        const sameShape = existing.policy === action.policy;
+      const existing = toolsByName.get(tool.name);
+      if (existing && existing !== tool) {
+        const sameShape = existing.policy === tool.policy;
         issues.push({
           severity: "error",
-          code: sameShape ? "duplicate_action" : "policy_override",
+          code: sameShape ? "duplicate_tool" : "policy_override",
           interaction: interaction.name,
-          action: action.name,
+          tool: tool.name,
           message: sameShape
-            ? `Two different actions are named "${action.name}". Give each a unique name, or reuse the same object (create a kit once and share it).`
-            : `Action "${action.name}" is defined twice with different policies, which would let one interaction override another's policy. Define it once (create a kit once) and share the object; use a policy function if the decision depends on input.`,
+            ? `Two different tools are named "${tool.name}". Give each a unique name, or reuse the same object (create a kit once and share it).`
+            : `Tool "${tool.name}" is defined twice with different policies, which would let one interaction override another's policy. Define it once (create a kit once) and share the object; use a policy function if the decision depends on input.`,
         });
       }
-      actionsByName.set(action.name, action);
+      toolsByName.set(tool.name, tool);
       try {
-        toToolSpec(action);
+        toToolSpec(tool);
       } catch (err) {
-        issues.push({ severity: "error", code: "invalid_input_schema", interaction: interaction.name, action: action.name, message: (err as Error).message });
+        issues.push({ severity: "error", code: "invalid_input_schema", interaction: interaction.name, tool: tool.name, message: (err as Error).message });
       }
-      if (action.policy === "deny") {
+      if (tool.policy === "deny") {
         issues.push({
           severity: "warning",
-          code: "denied_action_listed",
+          code: "denied_tool_listed",
           interaction: interaction.name,
-          action: action.name,
-          message: `Action "${action.name}" has policy "deny", so it is never shown to the agent. Remove it from "${interaction.name}".actions or change its policy.`,
+          tool: tool.name,
+          message: `Tool "${tool.name}" has policy "deny", so it is never shown to the agent. Remove it from "${interaction.name}".tools or change its policy.`,
         });
       }
     }

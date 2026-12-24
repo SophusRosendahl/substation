@@ -8,7 +8,7 @@ An app meets Substation in four places:
 | --- | --- | --- |
 | The server | One object that keeps the log, runs the agent and serves the app | `new AgentOS({ interactions, api })`, `os.serve()` |
 | The page | Which saves the agent should hear about | `useAgentic(ref, saves)` |
-| The tools | What the agent may do, each with a policy | `defineAction` |
+| The tools | What the agent may do, each with a policy | `defineTool` |
 | The interaction | What wakes the agent, what it reads, what it is told | `defineInteraction`, `defineResolver` |
 
 ## AgentOS: one object for your app
@@ -125,7 +125,7 @@ await os.record({ artifact: `order:${order.id}`, change: "placed", actor: user, 
 - A resolver that several interactions list gets each one's trigger: check the artifact type.
 - When the interaction groups events, a run can have several `inputs`: cover each.
 
-**4. A tool: what the agent may do.** `defineAction` in `agent/tools.ts`.
+**4. A tool: what the agent may do.** `defineTool` in `agent/tools.ts`.
 
 - `input`: a zod schema of JSON types, with `.describe()` saying where each value comes from in the context.
 - `target`: the artifact it changes (`order:<id>`). `within`: the artifact that one belongs to, when a page watches that instead, so the agent's change reaches the page like a person's.
@@ -143,11 +143,11 @@ export const orderPlaced = defineInteraction({
   trigger: { on: "order.placed", when: (e) => e.meta?.mentionsAgent === true },
   context: [order],
   instructions,
-  actions: [holdOrder],
+  tools: [holdOrder],
 });
 ```
 
-- Names are unique. `context` and `actions` take the objects, never their names as strings.
+- Names are unique. `context` and `tools` take the objects, never their names as strings.
 - Add `group: (e) => <artifact ref>` to the trigger when events about the same thing should be handled together, one run at a time (a comment's thread).
 - Instructions route by intent first ("a question: answer it; a change: …"). When you add an intent, check the tools' descriptions for "always" or "never" rules it would break.
 
@@ -163,10 +163,10 @@ If `@substation/kits` covers the item (text documents, comment threads, tasks, w
 
 There are two kinds, and they never mix ([design](design.md#approvals)).
 
-**Proposals: a human approves an action's effect.** An action with `policy: "propose"`, or a policy function that returns it, stores a proposal instead of executing; the agent does not wait. Policy functions let the app's users set the rules:
+**Proposals: a human approves a tool's effect.** A tool with `policy: "propose"`, or a policy function that returns it, stores a proposal instead of executing; the agent does not wait. Policy functions let the app's users set the rules:
 
 ```ts
-export const setNoteTitle = defineAction({
+export const setNoteTitle = defineTool({
   name: "set_note_title",
   description: "Set a note's title. The user's rules decide whether it is applied, proposed for approval or refused; the result says which.",
   input: z.object({ noteId: z.string(), title: z.string().min(1) }),
@@ -187,7 +187,7 @@ export const setNoteTitle = defineAction({
 - A policy function must be synchronous. It fails closed: if it throws or returns no decision, the call is denied.
 - It runs on every call and again on approval, with `ctx.approvedBy` set. A rule changed in between applies: a deny then blocks the approval.
 - One verdict covers the whole call. If parts of one input can get different outcomes, say in the description that the agent should send them in separate calls.
-- Tool specs show the action's policy as `dynamic`. The verdict's `reason` is returned with the result, so the agent can say why (and the UI, through `useToolCall`, for calls applied directly).
+- Tool specs show the tool's policy as `dynamic`. The verdict's `reason` is returned with the result, so the agent can say why (and the UI, through `useToolCall`, for calls applied directly).
 - A top-level `rationale: string` in the input is stored as the proposal's `rationale`.
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes ([harnesses](harnesses.md)). A run has at most one open question at a time.
@@ -202,7 +202,7 @@ import "@substation/react/styles.css";
 <SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
 ```
 
-A run's changes read as their action's `label`, which the engine stores with each call: `defineAction({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
+A run's changes read as their tool's `label`, which the engine stores with each call: `defineTool({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
 
 Components cover the agent's side of a page. The app still renders its own content, e.g. what an edit changes, because only it knows its format:
 
@@ -240,7 +240,7 @@ Without React, use `SubstationBrowserClient` from `@substation/react/client`, or
 | `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
 | `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf`, `editMode` |
 | `taskTracker(store, { people })` | `update_task` (never `done`), `comment_on_task`, `create_task` (only on the task the agent was tagged on) | `task`, `people` | `trigger`, `instructions`, `create` / `update` / `comment` (people's changes: stored, recorded) |
-| `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step actions, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
+| `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step tools, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
 
 ```ts
 // agent/tools.ts
@@ -251,9 +251,9 @@ export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: 
 await comments.post(engine, input, user);
 ```
 
-`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal ([design](design.md#approvals)). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your action: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_offer_lines` and `make_pdf`, in `examples/quotes/agent/tools.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
+`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal ([design](design.md#approvals)). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your tool: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_offer_lines` and `make_pdf`, in `examples/quotes/agent/tools.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
 
-`fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the action with `defineAction`; there is no other way to extend one.
+`fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the tool with `defineTool`; there is no other way to extend one.
 
 ## Beyond localhost
 

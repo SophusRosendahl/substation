@@ -14,7 +14,7 @@ function setup(group?: (e: LogEvent) => `${string}:${string}` | undefined) {
     trigger: { on: "comment.created", ...(group ? { group } : {}) },
     context: [inputs],
     instructions: "Answer.",
-    actions: [],
+    tools: [],
   });
   const engine = createEngine({ interactions: [mention], storage: sqliteStorage(":memory:"), claimWaitMs: 30 });
   const comment = (id: string, thread: string) =>
@@ -132,7 +132,7 @@ test("a claim that looks for work while a run is queued does not sleep through i
       return run;
     },
   };
-  const mention = defineInteraction({ name: "comment.mention", trigger: { on: "comment.created" }, context: [], instructions: "Answer.", actions: [] });
+  const mention = defineInteraction({ name: "comment.mention", trigger: { on: "comment.created" }, context: [], instructions: "Answer.", tools: [] });
   engine = createEngine({ interactions: [mention], storage, claimWaitMs: 5_000 });
   const started = Date.now();
   const pkg = await engine.claim({ harness: "test" });

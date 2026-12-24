@@ -10,10 +10,10 @@ import "@substation/react/styles.css";
 <SubstationProvider client={new SubstationBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam" } })}>…</SubstationProvider>
 
 // Per item: wrap the page's saves, named by what happens to the item.
-const actions = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comment(id, body) }, { onChange: refetch });
+const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comment(id, body) }, { onChange: refetch });
 
-actions.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
-actions.run;                               // the agent's latest run on this item; actions.active while it works
+agent.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
+agent.run;                               // the agent's latest run on this item; agent.active while it works
 
 <Proposals target={`ticket:${id}`} tool="update_ticket" render={(call) => <>…</>} /> // changes waiting for Accept or Reject
 <Questions target={`ticket:${id}`} />                                                 // what the agent asks, with its options

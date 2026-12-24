@@ -1,11 +1,11 @@
 /**
  * The three things a developer writes, one helper each (or takes from a kit
  * in @substation/kits, built with the same helpers):
- *   agent/tools.ts       -> defineAction
+ *   agent/tools.ts       -> defineTool
  *   agent/resolvers.ts     -> defineResolver
  *   agent/interactions.ts  -> defineInteraction
  *
- * Interactions reference action and resolver objects, never names, so a
+ * Interactions reference tool and resolver objects, never names, so a
  * missing one is a compile error rather than a runtime surprise.
  */
 import { z } from "zod";
@@ -21,19 +21,19 @@ import type {
 import { inputJsonSchema } from "./tools.js";
 
 // ---------------------------------------------------------------------------
-// Actions
+// Tools
 // ---------------------------------------------------------------------------
 
-export interface ActionContext {
+export interface ToolContext {
   run: RunRef;
   /** The agent, acting on behalf of the human who triggered the run. */
   actor: Actor;
-  /** Set when the action runs because a human approved a proposal: the person approving. */
+  /** Set when the tool runs because a human approved a proposal: the person approving. */
   approvedBy?: Principal;
 }
 
-export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> {
-  readonly kind: "action";
+export interface ToolDefinition<S extends z.ZodType = z.ZodType, O = unknown> {
+  readonly kind: "tool";
   /** Tool name the agent sees, snake_case, e.g. `propose_edit`. */
   name: string;
   /** What the tool does, written for the agent. With a policy function, say what can happen (proposed, applied, refused). */
@@ -57,7 +57,7 @@ export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> 
   label?: (input: z.infer<S>) => string;
   policy: Policy<z.infer<S>>;
   /**
-   * The action only reads (e.g. `read_document`): the engine records the call
+   * The tool only reads (e.g. `read_document`): the engine records the call
    * in the run's detail but logs no event, because reads are not changes.
    * Its policy cannot be `propose`.
    */
@@ -69,9 +69,9 @@ export interface ActionDefinition<S extends z.ZodType = z.ZodType, O = unknown> 
    * error immediately, and again on approval, where any failure marks the
    * proposal `stale` and stores the message as its `staleReason`.
    */
-  check?: (input: z.infer<S>, ctx: ActionContext) => Promise<void> | void;
+  check?: (input: z.infer<S>, ctx: ToolContext) => Promise<void> | void;
   /** Runs when policy is `auto`, or when a human approves a proposal. */
-  execute: (input: z.infer<S>, ctx: ActionContext) => Promise<O> | O;
+  execute: (input: z.infer<S>, ctx: ToolContext) => Promise<O> | O;
 }
 
 /**
@@ -87,22 +87,22 @@ export class StaleError extends Error {
   }
 }
 
-export function defineAction<S extends z.ZodType, O>(
-  def: Omit<ActionDefinition<S, O>, "kind">,
-): ActionDefinition<S, O> {
+export function defineTool<S extends z.ZodType, O>(
+  def: Omit<ToolDefinition<S, O>, "kind">,
+): ToolDefinition<S, O> {
   if (!/^[a-z][a-z0-9_]{0,63}$/.test(def.name)) {
     throw new Error(
-      `Action name "${def.name}" must be snake_case and at most 64 characters (e.g. "propose_edit"); agents see it as a tool name.`,
+      `Tool name "${def.name}" must be snake_case and at most 64 characters (e.g. "propose_edit"); agents see it as a tool name.`,
     );
   }
   inputJsonSchema(def.name, def.input);
   if (typeof def.policy !== "function" && !["auto", "propose", "deny"].includes(def.policy as string)) {
-    throw new Error(`Action "${def.name}" has policy ${JSON.stringify(def.policy)}. Use "auto", "propose", "deny" or a function returning one of them.`);
+    throw new Error(`Tool "${def.name}" has policy ${JSON.stringify(def.policy)}. Use "auto", "propose", "deny" or a function returning one of them.`);
   }
   if (def.readOnly && def.policy === "propose") {
-    throw new Error(`Action "${def.name}" is readOnly, so it cannot be proposed. Use policy "auto" (or a function returning auto or deny).`);
+    throw new Error(`Tool "${def.name}" is readOnly, so it cannot be proposed. Use policy "auto" (or a function returning auto or deny).`);
   }
-  return { kind: "action", ...def };
+  return { kind: "tool", ...def };
 }
 
 // ---------------------------------------------------------------------------
@@ -166,21 +166,21 @@ export interface InteractionDefinition {
   context: ResolverDefinition[];
   /** The tail prompt: how the agent should interpret this interaction. */
   instructions: string;
-  /** Allowed actions. Built-ins (report_progress, finish, request_approval) are added automatically. */
-  actions: ActionDefinition[];
+  /** Allowed tools. Built-ins (report_progress, finish, request_approval) are added automatically. */
+  tools: ToolDefinition[];
 }
 
 export function defineInteraction(
   def: Omit<InteractionDefinition, "kind">,
 ): InteractionDefinition {
   const names = new Set<string>();
-  for (const action of def.actions) {
-    if (names.has(action.name)) {
+  for (const tool of def.tools) {
+    if (names.has(tool.name)) {
       throw new Error(
-        `Interaction "${def.name}" lists action "${action.name}" twice. Remove the duplicate from its actions array.`,
+        `Interaction "${def.name}" lists tool "${tool.name}" twice. Remove the duplicate from its tools array.`,
       );
     }
-    names.add(action.name);
+    names.add(tool.name);
   }
   return { kind: "interaction", ...def };
 }

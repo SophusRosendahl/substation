@@ -27,7 +27,7 @@ import {
   defineInteraction,
   defineResolver,
   parseArtifact,
-  type ActionDefinition,
+  type ToolDefinition,
   type ArtifactRef,
   type EventInput,
   type EventType,
@@ -72,7 +72,7 @@ export interface AgentOSOptions {
   /** Interactions to start with; `add()` adds more. */
   interactions?: InteractionDefinition[];
   /** Tools to start with; `tools()` adds more. */
-  tools?: ActionDefinition[];
+  tools?: ToolDefinition[];
   /**
    * Set up a starter the first time a person tags @agent on a change nothing handles. Default: on in development,
    * off with NODE_ENV=production, where only the interactions you gave run.
@@ -109,7 +109,7 @@ export class AgentOS {
   readonly #apiKey: string | undefined;
   readonly #data: string;
   readonly #interactions: InteractionDefinition[];
-  readonly #tools: ActionDefinition[];
+  readonly #tools: ToolDefinition[];
   /** Changes AgentOS set up a starter for: `ticket.commented` → `ticket`. */
   readonly #starters = new Map<EventType, { type: string; change: string }>();
   readonly #startersOn: boolean;
@@ -165,7 +165,7 @@ export class AgentOS {
   }
 
   /** Adds tools (or replaces ones with the same name): every starter offers them to the agent. */
-  tools(...tools: ActionDefinition[]): this {
+  tools(...tools: ToolDefinition[]): this {
     for (const t of tools) replaceByName(this.#tools, t);
     this.#rebuild();
     return this;
@@ -347,7 +347,7 @@ export class AgentOS {
       trigger: { on: trigger, when: (e) => e.meta?.mentionsAgent === true },
       context: [item],
       instructions: starterInstructions(type),
-      actions: [...this.#tools],
+      tools: [...this.#tools],
     });
   }
 

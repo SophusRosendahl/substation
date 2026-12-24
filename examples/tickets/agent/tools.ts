@@ -3,13 +3,13 @@
  * against its policy on every call, and makes its change through the same
  * function a person's change goes through (server/tickets.ts).
  */
-import { defineAction } from "@substation/core";
+import { defineTool } from "@substation/core";
 import { z } from "zod";
 import { addComment, changeTicket, ticketChange } from "../server/tickets.js";
 
 const ticketId = z.string().describe("ticket.id from the context.");
 
-export const updateTicket = defineAction({
+export const updateTicket = defineTool({
   name: "update_ticket",
   description: "Move the ticket to another status (todo, in_progress, in_review, done) or assign it.",
   input: ticketChange.extend({ ticketId }),
@@ -21,7 +21,7 @@ export const updateTicket = defineAction({
   execute: ({ ticketId, ...change }) => changeTicket(ticketId, change),
 });
 
-export const commentOnTicket = defineAction({
+export const commentOnTicket = defineTool({
   name: "comment_on_ticket",
   description: "Add a comment to the ticket: what you did, what you found, or what you need from the person.",
   input: z.object({ ticketId, body: z.string().min(1).max(4000) }),

@@ -24,7 +24,7 @@ Is an app's agent wired correctly? The command ships with `@substation/engine`; 
 
 - It loads the app's `agent/os.ts`, `agent/interactions.ts` and `agent/tools.ts`.
 - It prints JSON on stdout (every interaction with its trigger, context and tools with their policies), a one-line summary on stderr, and exits 1 on an error.
-- Errors: `not_registered` (an exported interaction the OS does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_action` (a tool no interaction lists), `no_interactions`.
+- Errors: `not_registered` (an exported interaction the OS does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_tool` (a tool no interaction lists), `no_interactions`.
 - A new app under `examples/` also needs adding to the `tsc` list in the root `check` script.
 
 ## End to end, and the other harnesses

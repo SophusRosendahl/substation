@@ -42,7 +42,7 @@ export function editsOf(input: unknown): { find: string; replace: string; ration
 export function useTextSuggestions(target: ArtifactRef, tool = "propose_edit"): TextSuggestion[] {
   const { proposals } = useProposals(target);
   return proposals
-    .filter((p) => p.status === "pending" && p.action === tool)
+    .filter((p) => p.status === "pending" && p.tool === tool)
     .reverse()
     .flatMap((p) => editsOf(p.input).map((e) => ({ proposal: p.id, find: e.find, replace: e.replace })));
 }

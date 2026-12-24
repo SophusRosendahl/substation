@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { z } from "zod";
 import {
   compilePrompt,
-  defineAction,
+  defineTool,
   defineInteraction,
   defineResolver,
   mentionsAgent,
@@ -56,7 +56,7 @@ test("the ask slot: request_approval without one, the harness's tool with one", 
     trigger: { on: "comment.created" },
     context: [],
     instructions: "",
-    actions: [],
+    tools: [],
   });
   assert.deepEqual(toolsFor(interaction).map((t) => t.name), ["report_progress", "finish", "request_approval"]);
   assert.deepEqual(toolsFor(interaction, "AskUserQuestion").map((t) => t.name), ["report_progress", "finish"]);
@@ -69,8 +69,8 @@ test("the ask slot: request_approval without one, the harness's tool with one", 
 
 test("tool descriptions carry the engine's note on the policy", () => {
   const act = (name: string, policy: "auto" | "propose" | (() => "auto")) =>
-    defineAction({ name, description: `Does ${name}.`, input: z.object({}), target: () => "doc:d", policy, execute: () => null });
-  const tools = toolsFor(defineInteraction({ name: "x", trigger: { on: "a.b" }, context: [], instructions: "", actions: [act("reply", "auto"), act("edit", "propose"), act("fix", () => "auto")] }));
+    defineTool({ name, description: `Does ${name}.`, input: z.object({}), target: () => "doc:d", policy, execute: () => null });
+  const tools = toolsFor(defineInteraction({ name: "x", trigger: { on: "a.b" }, context: [], instructions: "", tools: [act("reply", "auto"), act("edit", "propose"), act("fix", () => "auto")] }));
   const d = Object.fromEntries(tools.map((t) => [t.name, t.description]));
   assert.equal(d.reply, "Does reply.");
   assert.equal(d.edit, "Does edit. Calling this creates a proposal: nothing changes until a person approves it.");

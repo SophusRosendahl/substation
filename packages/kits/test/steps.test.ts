@@ -24,7 +24,7 @@ const engine = createEngine({
   storage: sqliteStorage(":memory:"),
   claimWaitMs: 50,
   interactions: ["intake", "offer"].map((name) =>
-    defineInteraction({ name: `steps.${name}`, trigger: steps.trigger(name), context: [steps.step], instructions: steps.instructions(name), actions: [steps.setField, steps.submitStep] }),
+    defineInteraction({ name: `steps.${name}`, trigger: steps.trigger(name), context: [steps.step], instructions: steps.instructions(name), tools: [steps.setField, steps.submitStep] }),
   ),
 });
 after(() => engine.close());
@@ -43,7 +43,7 @@ test("a step goes to the agent, then to people; signing it off hands the next st
   const { pkg, call } = await claim();
   const id = `${flow.id}-intake`;
   assert.equal(pkg.run.about, `step:${id}`);
-  // The agent's changes are recorded on the flow too (the actions' `within`), so a page watches one artifact.
+  // The agent's changes are recorded on the flow too (the tools' `within`), so a page watches one artifact.
   const onFlow: string[] = [];
   const stop = engine.subscribe([`flow:${flow.id}`], (e) => onFlow.push(`${e.artifact} by ${e.actor.id}`));
   assert.equal((pkg.context.step as { request: string }).request, 'Work on the Intake step for "Desks for Nordlys".');

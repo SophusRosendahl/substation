@@ -26,7 +26,7 @@ function run(status: RunView["status"], extra: Partial<RunView> = {}): RunView {
   return { id: "r_1", interaction: "comment.mention", status, about: "comment:c_1", group: "thread:c_1", actor: { kind: "agent", id: "agent" }, inputs: [1], createdAt: ts, ...extra } as RunView;
 }
 
-const proposal: Proposal = { id: "p_1", run: "r_1", action: "propose_edit", input: { docId: "contract" }, target: "doc:contract", status: "pending", createdAt: ts };
+const proposal: Proposal = { id: "p_1", run: "r_1", tool: "propose_edit", input: { docId: "contract" }, target: "doc:contract", status: "pending", createdAt: ts };
 
 /** A client whose caches hold the given data; subscriptions do nothing. */
 function fakeClient(data: { runs?: RunView[]; detail?: RunDetailEntry[]; approvals?: ApprovalRequest[]; proposals?: Proposal[]; calls?: ToolCallView[]; error?: Error }) {
@@ -54,7 +54,7 @@ test("runEffects keeps the app's changes: applied, proposed and refused, not rea
   assert.deepEqual(
     effects.map((e) => [e.id, e.label, e.outcome, e.target, e.proposal]),
     [
-      // The action's label when the engine recorded one, else the tool and its target.
+      // The tool's label when the engine recorded one, else the tool and its target.
       ["r_1#2", "2 edits to the contract", "proposed", "doc:contract", "p_1"],
       ["r_1#3", "propose_edit on doc:contract", "refused", "doc:contract", undefined],
       ["r_1#4", "reply_to_thread on thread:c_1", "applied", "thread:c_1", undefined],

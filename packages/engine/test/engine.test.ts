@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineAction, defineInteraction, defineResolver, StaleError } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver, StaleError } from "@substation/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage } from "../src/index.js";
 
 function setup() {
   let text = "Liability is capped at 2x fees.";
-  const edit = defineAction({
+  const edit = defineTool({
     name: "propose_edit",
     description: "edit",
     input: z.object({ find: z.string(), replace: z.string(), rationale: z.string() }),
@@ -18,14 +18,14 @@ function setup() {
       text = text.replace(find, replace);
     },
   });
-  const hidden = defineAction({ name: "nuke", description: "", input: z.object({}), target: () => "doc:d1", policy: "deny", execute: () => {} });
+  const hidden = defineTool({ name: "nuke", description: "", input: z.object({}), target: () => "doc:d1", policy: "deny", execute: () => {} });
   const doc = defineResolver({ name: "doc", resolve: () => ({ text }) });
   const mention = defineInteraction({
     name: "comment.mention",
     trigger: { on: "comment.created", when: (e) => e.meta?.mentionsAgent === true },
     context: [doc],
     instructions: "do it",
-    actions: [edit, hidden],
+    tools: [edit, hidden],
   });
   const engine = createEngine({ interactions: [mention], storage: sqliteStorage(":memory:"), claimWaitMs: 50 });
   return { engine, getText: () => text, setText: (t: string) => (text = t) };
@@ -61,7 +61,7 @@ test("comment -> run -> proposal -> approve applies", async () => {
   assert.equal(r1.status, "proposed");
   assert.deepEqual(r1, r2, "tool idempotency");
   assert.equal((await engine.proposals("doc:d1")).length, 1);
-  // The action's label is stored with the call, for the UI; a call with invalid input has none.
+  // The tool's label is stored with the call, for the UI; a call with invalid input has none.
   const calls = (await engine.run(pkg.run.id)).detail.filter((d) => d.kind === "tool_call" && d.tool === "propose_edit");
   assert.deepEqual(calls.map((d) => (d.kind === "tool_call" ? d.label : null)), [undefined, "2x → 1x"]);
 

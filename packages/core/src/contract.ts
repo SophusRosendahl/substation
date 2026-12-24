@@ -37,7 +37,7 @@ export function isArtifactRef(value: unknown): value is ArtifactRef {
 /**
  * Split a reference at its last colon: `comment:c_1` -> `{ type: "comment",
  * id: "c_1" }`; `slack:thread:C1.2` -> `{ type: "slack:thread", id: "C1.2" }`.
- * Resolvers and actions use this rather than parsing refs by hand.
+ * Resolvers and tools use this rather than parsing refs by hand.
  */
 export function parseArtifact(ref: ArtifactRef): { type: string; id: string } {
   const at = ref.lastIndexOf(":");
@@ -142,7 +142,7 @@ export interface PolicyVerdict {
  * again when a proposal is approved. It must be synchronous. The engine fails
  * closed: a function that throws or returns anything but a decision denies.
  * One verdict covers the whole call: when parts of one input need different
- * outcomes, say in the action's description that the agent should split them
+ * outcomes, say in the tool's description that the agent should split them
  * into separate calls.
  */
 export type Policy<I = unknown> =
@@ -176,7 +176,7 @@ export interface RunRef {
   interaction: string;
   /**
    * The artifact the run is about: the triggering event's artifact, e.g.
-   * `comment:c_1`. Policies and actions use it to keep the agent to the
+   * `comment:c_1`. Policies and tools use it to keep the agent to the
    * thing it was asked about.
    */
   about: ArtifactRef;
@@ -220,7 +220,7 @@ export type RunDetailEntry =
   | { kind: "progress"; ts: string; message: string }
   /** The prompt the engine compiled when the run was claimed, and the tools it offered. */
   | { kind: "prompt"; ts: string; system: string; user: string; tools: string[]; cuts?: PromptCut[] }
-  /** `target`: the artifact an applied or proposed action acted on. `readOnly`: the action only reads (it logged no event). */
+  /** `target`: the artifact an applied or proposed tool acted on. `readOnly`: the tool only reads (it logged no event). */
   | { kind: "tool_call"; ts: string; tool: string; input: unknown; result: ToolResult; target?: ArtifactRef; readOnly?: true; label?: string };
 
 /** A run as the UI shows it: the run plus its latest progress line. */
@@ -229,7 +229,7 @@ export interface RunView extends Run {
 }
 
 /**
- * `pending` until a human acts; `approved` while the approved action is being
+ * `pending` until a human acts; `approved` while the approved tool is being
  * applied; then `applied`, or `stale` when its `check` failed against current
  * data. `rejected` when a human rejects it.
  */
@@ -238,12 +238,12 @@ export type ProposalStatus = "pending" | "approved" | "rejected" | "applied" | "
 export interface Proposal {
   id: string;
   run: string;
-  action: string;
+  tool: string;
   input: unknown;
   /** The artifact the proposal acts on; the UI renders it there. */
   target: ArtifactRef;
   status: ProposalStatus;
-  /** Copied from a top-level `rationale: string` in the action's input, when it has one. */
+  /** Copied from a top-level `rationale: string` in the tool's input, when it has one. */
   rationale?: string;
   /** Set when the proposal went `stale`: why it could not be applied (the check's message). */
   staleReason?: string;
@@ -311,7 +311,7 @@ export interface ToolSpec {
   inputSchema: JsonSchema;
   /**
    * `auto`: applied when called. `propose`: becomes a proposal a human
-   * approves. `dynamic`: the action's policy function decides per call
+   * approves. `dynamic`: the tool's policy function decides per call
    * (applied, proposed or denied); the result says which.
    */
   policy: Exclude<PolicyDecision, "deny"> | "dynamic";
@@ -384,7 +384,7 @@ export interface ContextPackage {
   /** Output of the interaction's context resolvers, keyed by resolver name. */
   context: Record<string, unknown>;
   instructions: string;
-  /** The interaction's actions (minus `deny`) plus the built-ins; `request_approval` only when the harness named no `ask` tool. */
+  /** The interaction's tools (minus `deny`) plus the built-ins; `request_approval` only when the harness named no `ask` tool. */
   tools: ToolSpec[];
   /** Present when this run continues an earlier one after an approval was answered. */
   continuation?: Continuation;

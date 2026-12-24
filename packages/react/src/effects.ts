@@ -12,7 +12,7 @@ export interface RunEffect {
   id: string;
   tool: string;
   input: unknown;
-  /** How it reads to people: the action's `label`, else the tool and its target. */
+  /** How it reads to people: the tool's `label`, else the tool and its target. */
   label: string;
   /** The artifact the call acted on. */
   target?: ArtifactRef;
@@ -24,7 +24,7 @@ export interface RunEffect {
   reason?: string;
 }
 
-/** The effects in a run's detail, in order: calls of the app's actions that changed, or tried to change, an artifact. Reads and errors are left out. */
+/** The effects in a run's detail, in order: calls of the app's tools that changed, or tried to change, an artifact. Reads and errors are left out. */
 export function runEffects(runId: string, detail: readonly RunDetailEntry[]): RunEffect[] {
   const effects: RunEffect[] = [];
   detail.forEach((entry, n) => {

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/SophusRosendahl/Dialogue/tools/workflows/ci.yml"><img src="https://github.com/SophusRosendahl/Dialogue/tools/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
 </p>
 
@@ -46,7 +46,7 @@ An app meets Substation in four places. These are from the demo you just ran ([`
 **A tool** is one of your app's own functions, with a policy. This one policy made all three outcomes above:
 
 ```ts
-export const assignShiftTo = defineAction({
+export const assignShiftTo = defineTool({
   name: "assign_shift",
   description: "Give a shift to a person, or open it with person: null. …",
   input: assignment.extend({ shiftId }),
@@ -70,7 +70,7 @@ export const scheduleChat = defineInteraction({
   trigger: { on: "schedule.messaged" },
   context: [request, schedule],
   instructions: "You keep a café's weekly shift schedule for its manager. …",
-  actions: [findAvailable, assignShiftTo, markTimeOff, replyInChat],
+  tools: [findAvailable, assignShiftTo, markTimeOff, replyInChat],
 });
 ```
 
@@ -84,7 +84,7 @@ await os.serve({ app: import.meta.dirname });                                   
 **The page** wraps the saves it already has, and draws what the agent wants to do:
 
 ```tsx
-const actions = useAgentic("schedule:week", { messaged: (body: string) => api.message(body) }, { onChange: reload });
+const agent = useAgentic("schedule:week", { messaged: (body: string) => api.message(body) }, { onChange: reload });
 const { proposals, approve, reject } = useProposals("schedule:week");
 ```
 

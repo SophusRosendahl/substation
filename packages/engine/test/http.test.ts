@@ -13,7 +13,7 @@ const human = { kind: "human", id: "u1" } as const;
 
 async function serve(t: TestContext) {
   const engine = createEngine({
-    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [] })],
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", tools: [] })],
     storage: sqliteStorage(":memory:"),
   });
   const server = createServer(createHandler(engine)).listen(0, "127.0.0.1");
@@ -183,7 +183,7 @@ test("SSE rejects a bad after, a bad target and a missing target before the stre
 
 test("mounted after a JSON body parser (express.json()): the parsed body is used; a body read and dropped says so", async (t) => {
   const engine = createEngine({
-    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [] })],
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", tools: [] })],
     storage: sqliteStorage(":memory:"),
   });
   const handler = createHandler(engine);
@@ -212,7 +212,7 @@ test("mounted after a JSON body parser (express.json()): the parsed body is used
 
 test("identify: no caller is 401; callers act as themselves; harness and human routes are kept apart", async (t) => {
   const engine = createEngine({
-    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [] })],
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", tools: [] })],
     storage: sqliteStorage(":memory:"),
     claimWaitMs: 20,
   });

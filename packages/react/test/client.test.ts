@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { defineAction, defineInteraction, type ArtifactRef, type Principal } from "@substation/core";
+import { defineTool, defineInteraction, type ArtifactRef, type Principal } from "@substation/core";
 import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
 import { SubstationBrowserClient } from "../src/client.js";
 
@@ -18,7 +18,7 @@ const AUTO_REASON = "Rule: edits starting with 'auto' apply directly";
 
 /** A real engine behind a server whose event streams the test can refuse, drop, slow down or rewind. */
 async function setup(t: TestContext) {
-  const edit = defineAction({
+  const edit = defineTool({
     name: "edit",
     description: "Edit a doc.",
     input: z.object({ docId: z.string(), text: z.string() }),
@@ -27,7 +27,7 @@ async function setup(t: TestContext) {
     execute: () => undefined,
   });
   const engine = createEngine({
-    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", actions: [edit] })],
+    interactions: [defineInteraction({ name: "mention", trigger: { on: "comment.created" }, context: [], instructions: "", tools: [edit] })],
     storage: sqliteStorage(":memory:"),
     claimWaitMs: 50,
   });

@@ -20,5 +20,5 @@ export const ticketMention = defineInteraction({
     "Then comment on the ticket with what you did or found, move it to in_review and assign it back to the person who tagged you.",
     "If you cannot do what they ask, say so in a comment and hand the ticket back the same way.",
   ].join("\n"),
-  actions: [updateTicket, commentOnTicket],
+  tools: [updateTicket, commentOnTicket],
 });

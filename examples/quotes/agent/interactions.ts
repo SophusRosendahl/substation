@@ -21,7 +21,7 @@ export const intake = defineInteraction({
   trigger: quotes.trigger("intake"),
   context: [quotes.step],
   instructions: [quotes.instructions("intake"), "Intake: fill the fields from the customer's request."].join("\n"),
-  actions: [quotes.setField, quotes.submitStep],
+  tools: [quotes.setField, quotes.submitStep],
 });
 
 export const offer = defineInteraction({
@@ -32,7 +32,7 @@ export const offer = defineInteraction({
     quotes.instructions("offer"),
     "Products and prices: answer each requested item in the intake (earlierSteps) with a catalogue product, with set_offer_lines. List price unless the customer or a comment gives a reason for a discount (terms.discounts); say why on the line. Asked for more than the maximum: offer the maximum, and say in your summary what was asked. Then submit_step, naming the net total and any discount that needs sign-off.",
   ].join("\n"),
-  actions: [setOfferLines, quotes.submitStep],
+  tools: [setOfferLines, quotes.submitStep],
 });
 
 export const pdf = defineInteraction({
@@ -43,5 +43,5 @@ export const pdf = defineInteraction({
     quotes.instructions("pdf"),
     "Quote PDF: make the PDF with make_pdf, with the default terms unless the customer or a comment asks for others, and an email to the contact signed by step.flow.owner. Then submit_step.",
   ].join("\n"),
-  actions: [makePdf, quotes.submitStep],
+  tools: [makePdf, quotes.submitStep],
 });

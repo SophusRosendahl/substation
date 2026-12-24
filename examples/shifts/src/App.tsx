@@ -20,7 +20,7 @@ export function App() {
   // The page's saves, named by what happens to the week. useAgentic runs each as before, then records it in the
   // event log (schedule:week messaged / noted / assigned). A chat message wakes the agent, and so does a note that
   // tags @agent. It also gives the agent's latest run, and calls onChange when anyone changes the week, the agent too.
-  const actions = useAgentic(
+  const agent = useAgentic(
     WEEK,
     {
       messaged: (body: string) => api.message(body),
@@ -31,7 +31,7 @@ export function App() {
   );
   // What the agent wants to change but may not on its own: drawn on the grid as dashed shifts.
   const { proposals, approve, reject } = useProposals(WEEK);
-  const pending: Pending[] = proposals.filter((p) => p.status === "pending" && p.action === "assign_shift").map((p) => ({ id: p.id, ...(p.input as { shiftId: string; person: string | null }) }));
+  const pending: Pending[] = proposals.filter((p) => p.status === "pending" && p.tool === "assign_shift").map((p) => ({ id: p.id, ...(p.input as { shiftId: string; person: string | null }) }));
 
   const save = (change: Promise<unknown>) => change.then(() => (setFailed(undefined), reload()), (err: Error) => setFailed(err.message));
   if (error) return <main role="alert">{error}</main>;
@@ -44,18 +44,18 @@ export function App() {
         <h1>This week</h1>
         <Week schedule={schedule} pending={pending} selected={selected} onSelect={setSelected} onAccept={(id) => save(approve(id))} onReject={(id) => save(reject(id))} />
         {failed && <p role="alert">{failed}</p>}
-        {shift && <ShiftPanel shift={shift} schedule={schedule} onAssign={(person) => save(actions.assigned(shift.id, person))} onNote={(body) => save(actions.noted(shift.id, body))} />}
+        {shift && <ShiftPanel shift={shift} schedule={schedule} onAssign={(person) => save(agent.assigned(shift.id, person))} onNote={(body) => save(agent.noted(shift.id, body))} />}
       </section>
       <aside>
         <h2>Chat with the agent</h2>
-        <Messages messages={schedule.chat} placeholder="Maria is out Thursday, cover her shift" onSend={(body) => save(actions.messaged(body))} />
-        {actions.run && (
+        <Messages messages={schedule.chat} placeholder="Maria is out Thursday, cover her shift" onSend={(body) => save(agent.messaged(body))} />
+        {agent.run && (
           <>
             <p className="agent" role="status">
-              <b>Agent</b> {actions.active ? (actions.run.progress ?? "working…") : (actions.run.summary ?? actions.run.status)}
+              <b>Agent</b> {agent.active ? (agent.run.progress ?? "working…") : (agent.run.summary ?? agent.run.status)}
             </p>
             {/* Every call the agent made in its latest run, with what the policy decided. */}
-            <RunSteps runId={actions.run.id} />
+            <RunSteps runId={agent.run.id} />
           </>
         )}
       </aside>

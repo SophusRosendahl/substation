@@ -18,7 +18,7 @@ export async function startEngine(t: TestContext, { runTimeoutMs, ...options }: 
         trigger: { on: "comment.created", ...(options.midRun ? { group: () => "thread:t1" as const } : {}) },
         context: [],
         instructions: "Help the user.",
-        actions: [],
+        tools: [],
       }),
     ],
     storage: sqliteStorage(":memory:"),

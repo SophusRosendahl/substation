@@ -5,8 +5,8 @@
  * and, for app-specific output (an offer's lines, a PDF), `data`.
  *
  * Parts: a trigger per step, the `step` resolver, the `set_field` and
- * `submit_step` actions, default instructions, helpers for the app's own step
- * actions (`own`, `saveData`), and the doors for people (`start`, `comment`,
+ * `submit_step` tools, default instructions, helpers for the app's own step
+ * tools (`own`, `saveData`), and the doors for people (`start`, `comment`,
  * `approve`), which store the change and record its event. Signing off is a
  * person's change, not a proposal: the app's `signOff` says who must approve a
  * step, and the step is approved when each of them has.
@@ -15,7 +15,7 @@
  * review → approved; an @agent comment on a step in review sends it back to
  * the agent and clears its sign-offs.
  */
-import { defineAction, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type RunRef, type TriggerDefinition } from "@substation/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type RunRef, type TriggerDefinition } from "@substation/core";
 import { z } from "zod";
 import { nameOf, newId, plainId, RequestError, type Person } from "./shared.js";
 import type { Recorder } from "./threads.js";
@@ -30,7 +30,7 @@ export interface FlowStep {
   status: StepStatus;
   /** Set fields by name; a field not here is not set yet. */
   fields: Record<string, StepField>;
-  /** The app's own output for the step, saved by its actions with `saveData`. */
+  /** The app's own output for the step, saved by its tools with `saveData`. */
   data?: unknown;
   /** Who has signed this step off, by person id. */
   signOffs: string[];
@@ -70,7 +70,7 @@ export const stepCommentInput = z.object({ body: z.string().trim().min(1) });
 
 /** `step:<flowId>-<name>` for a step of a flow. */
 export const stepRef = (flowId: string, name: string): ArtifactRef => `step:${flowId}-${name}`;
-/** `flow:<flowId>` for a step id (`<flowId>-<name>`): the artifact a step action's changes belong to (an action's `within`). */
+/** `flow:<flowId>` for a step id (`<flowId>-<name>`): the artifact a step tool's changes belong to (a tool's `within`). */
 export const flowOf = ({ stepId }: { stepId: string }): ArtifactRef => `flow:${stepId.slice(0, stepId.lastIndexOf("-"))}`;
 
 export function workflowSteps(
@@ -92,10 +92,10 @@ export function workflowSteps(
     if (!found) throw new RequestError(`No step ${stepId}. Step ids are <flowId>-<step name>, e.g. ${stepRef("q1", steps[0]!.name).slice(5)}.`, 404);
     return found;
   };
-  /** The step a run works on, checked: the run's own step, and the agent's turn. Use it in the app's own step actions. */
+  /** The step a run works on, checked: the run's own step, and the agent's turn. Use it in the app's own step tools. */
   const own = (stepId: string, run: RunRef) => {
     const about = parseArtifact(run.about);
-    if (about.type !== "step") throw new Error(`Step actions only work in runs about a step; this run is about ${run.about}.`);
+    if (about.type !== "step") throw new Error(`Step tools only work in runs about a step; this run is about ${run.about}.`);
     if (stepId !== about.id) throw new Error(`You can only work on the step you were given. Call it again with stepId "${about.id}" (step.stepId from the context).`);
     const found = existing(stepId);
     if (found.step.status !== "agent") {
@@ -163,7 +163,7 @@ export function workflowSteps(
   });
 
   const stepId = plainId("q1-intake").describe("step.stepId from the context.");
-  const setField = defineAction({
+  const setField = defineTool({
     name: "set_field",
     description:
       "Fill one field of the step you work on, with where you found the value. One call per field. Use value null when the request does not say, and say what is missing when you submit. People see each field as you fill it.",
@@ -187,7 +187,7 @@ export function workflowSteps(
     },
   });
 
-  const submitStep = defineAction({
+  const submitStep = defineTool({
     name: "submit_step",
     description:
       "Hand the step you work on to people for sign-off, with a short summary of what you did and what is missing. The summary is posted as your comment on the step. Call it once, when the step's work is done (every field set, if it has fields), then finish.",
@@ -219,7 +219,7 @@ export function workflowSteps(
       "What people asked in this run is step.request; the customer's request is step.customerRequest; the approved earlier steps are step.earlierSteps; earlier comments on this step are step.comments.",
       s.fields
         ? "Fill each field in step.fields with set_field, one call per field, giving its source; use value null for what the request does not say, and it shows as missing."
-        : "This step has no fields: do its work with the actions you are given.",
+        : "This step has no fields: do its work with the tools you are given.",
       "When people ask you to change something, change only that and keep the rest.",
       "Then submit_step once, with a short summary that names anything missing or needing a decision, and finish. Do not ask in a comment: people answer by commenting, which hands the step back to you.",
     ].join("\n");
@@ -231,9 +231,9 @@ export function workflowSteps(
     setField,
     submitStep,
     instructions,
-    /** For the app's own step actions: the run's own step, checked (see `setField`), with its flow. */
+    /** For the app's own step tools: the run's own step, checked (see `setField`), with its flow. */
     own,
-    /** For the app's own step actions: saves the step's `data`. */
+    /** For the app's own step tools: saves the step's `data`. */
     saveData: (stepId: string, run: RunRef, data: unknown) => {
       const { flow, step: s } = own(stepId, run);
       save(flow, s, { data });

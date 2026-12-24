@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineAction, defineInteraction, defineResolver } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver } from "@substation/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage } from "../src/index.js";
 
@@ -11,7 +11,7 @@ function setup() {
 }
 
 function setupInteractions() {
-  const edit = defineAction({
+  const edit = defineTool({
     name: "propose_edit",
     description: "edit",
     input: z.object({ find: z.string(), replace: z.string() }),
@@ -24,7 +24,7 @@ function setupInteractions() {
     trigger: { on: "comment.created" },
     context: [defineResolver({ name: "noop", resolve: () => null })],
     instructions: "do it",
-    actions: [edit],
+    tools: [edit],
   });
   return [mention];
 }

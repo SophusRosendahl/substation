@@ -33,7 +33,7 @@ export const scheduleChat = defineInteraction({
   trigger: { on: "schedule.messaged", group },
   context: [request, schedule],
   instructions: [...rules, 'The manager wrote to you in the chat: "request" is their message. Do what it asks, then answer with reply_in_chat.'].join("\n"),
-  actions: [...tools, replyInChat],
+  tools: [...tools, replyInChat],
 });
 
 /** A note on a shift that tags @agent. */
@@ -42,5 +42,5 @@ export const shiftNote = defineInteraction({
   trigger: { on: "schedule.noted", when: (e) => e.meta?.mentionsAgent === true, group },
   context: [request, schedule],
   instructions: [...rules, 'A person tagged you in a note on a shift: "request" has the note and the shift\'s id. Do what it asks for that shift, then answer with note_on_shift.'].join("\n"),
-  actions: [...tools, noteOnShift],
+  tools: [...tools, noteOnShift],
 });

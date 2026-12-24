@@ -143,7 +143,7 @@ CREATE INDEX IF NOT EXISTS run_detail_run ON run_detail(run_id, id);
 CREATE TABLE IF NOT EXISTS proposals (
   id TEXT PRIMARY KEY,
   run_id TEXT NOT NULL,
-  action TEXT NOT NULL,
+  tool TEXT NOT NULL,
   input TEXT NOT NULL,
   target TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -245,7 +245,7 @@ function toProposal(r: Row): Proposal {
   const p: Proposal = {
     id: String(r.id),
     run: String(r.run_id),
-    action: String(r.action),
+    tool: String(r.tool),
     input: JSON.parse(String(r.input)),
     target: r.target as ArtifactRef,
     status: r.status as ProposalStatus,
@@ -272,6 +272,8 @@ export function sqliteStorage(path: string): Storage {
   if (!runColumns.includes("mid_run")) db.exec("ALTER TABLE runs ADD COLUMN mid_run INTEGER");
   if (!runColumns.includes("pending")) db.exec("ALTER TABLE runs ADD COLUMN pending TEXT");
   const proposalColumns = (db.prepare("PRAGMA table_info(proposals)").all() as Row[]).map((c) => c.name);
+  // Before the rename of action to tool: carry an older database over.
+  if (proposalColumns.includes("action") && !proposalColumns.includes("tool")) db.exec("ALTER TABLE proposals RENAME COLUMN action TO tool");
   if (!proposalColumns.includes("stale_reason")) db.exec("ALTER TABLE proposals ADD COLUMN stale_reason TEXT");
   if (!proposalColumns.includes("updated_at")) db.exec("ALTER TABLE proposals ADD COLUMN updated_at TEXT");
   const statusIn = (list: string[]) => list.map(() => "?").join(",");
@@ -443,9 +445,9 @@ export function sqliteStorage(path: string): Storage {
 
     async insertProposal(p) {
       db.prepare(
-        `INSERT INTO proposals (id, run_id, action, input, target, status, rationale, created_at)
+        `INSERT INTO proposals (id, run_id, tool, input, target, status, rationale, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(p.id, p.run, p.action, JSON.stringify(p.input), p.target, p.status, p.rationale ?? null, p.createdAt);
+      ).run(p.id, p.run, p.tool, JSON.stringify(p.input), p.target, p.status, p.rationale ?? null, p.createdAt);
     },
     async proposal(id) {
       const r = db.prepare("SELECT * FROM proposals WHERE id = ?").get(id) as Row | undefined;

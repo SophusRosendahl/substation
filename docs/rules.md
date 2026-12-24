@@ -4,19 +4,19 @@
 
 ## 1. One way to do each thing
 
-Use `defineInteraction`, `defineAction` and `defineResolver`. Do not add alternatives: a coding agent that finds two ways will mix them.
+Use `defineInteraction`, `defineTool` and `defineResolver`. Do not add alternatives: a coding agent that finds two ways will mix them.
 
 ## 2. Objects, not names
 
-Interactions reference action and resolver objects, never their names as strings. A typo is then a compile error, and `npm run check` can see what is used.
+Interactions reference tool and resolver objects, never their names as strings. A typo is then a compile error, and `npm run check` can see what is used.
 
 ## 3. Tool names are snake_case
 
-An action's name is the tool name the agent sees, the same on every harness.
+A tool's name is what the agent sees, the same on every harness.
 
 ## 4. An event is a change to an artifact
 
-Reads, progress lines and tool calls are not events; they go in the run's detail. A tool that only reads is `defineAction({ readOnly: true, ... })`: the engine records the call and logs no event.
+Reads, progress lines and tool calls are not events; they go in the run's detail. A tool that only reads is `defineTool({ readOnly: true, ... })`: the engine records the call and logs no event.
 
 ## 5. The engine enforces policy
 

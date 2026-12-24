@@ -27,7 +27,7 @@ Three files connect the app to the agent. The rest of the app does not know the 
 The ticket page already had two saves: add a comment, change the status. `useAgentic` wraps them ([`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx)):
 
 ```tsx
-const actions = useAgentic(
+const agent = useAgentic(
   `ticket:${id}`,
   {
     commented: (body: string) => api.comment(id, body),
@@ -37,14 +37,14 @@ const actions = useAgentic(
 );
 ```
 
-The page calls `actions.commented(text)` where it used to call `api.comment(id, text)`. The save runs as before. Then the change is recorded in the event log as `ticket:t_1` + `commented`, and a comment that tags `@agent` is marked as one. `onChange` runs when anyone changes the ticket, the agent included, so the page stays current. `actions.run` is the agent's latest run on this ticket: that is the status line.
+The page calls `agent.commented(text)` where it used to call `api.comment(id, text)`. The save runs as before. Then the change is recorded in the event log as `ticket:t_1` + `commented`, and a comment that tags `@agent` is marked as one. `onChange` runs when anyone changes the ticket, the agent included, so the page stays current. `agent.run` is the agent's latest run on this ticket: that is the status line.
 
 ### The tools say what the agent can do
 
 A tool is the same function a person's change goes through, with a description for the agent and a policy ([`agent/tools.ts`](../../examples/tickets/agent/tools.ts)):
 
 ```ts
-export const commentOnTicket = defineAction({
+export const commentOnTicket = defineTool({
   name: "comment_on_ticket",
   description: "Add a comment to the ticket: what you did, what you found, or what you need from the person.",
   input: z.object({ ticketId, body: z.string().min(1).max(4000) }),
@@ -72,7 +72,7 @@ export const ticketMention = defineInteraction({
   trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true },
   context: [ticket],
   instructions: "A person tagged you on this ticket. …",
-  actions: [updateTicket, commentOnTicket],
+  tools: [updateTicket, commentOnTicket],
 });
 ```
 

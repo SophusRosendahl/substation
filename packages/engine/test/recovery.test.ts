@@ -5,14 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineAction, defineInteraction, defineResolver } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver } from "@substation/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage, type Storage } from "../src/index.js";
 
 const human = { kind: "human" as const, id: "u1" };
 
 function interactions(execute: () => unknown = () => undefined) {
-  const edit = defineAction({
+  const edit = defineTool({
     name: "edit",
     description: "edit",
     input: z.object({ text: z.string() }),
@@ -26,7 +26,7 @@ function interactions(execute: () => unknown = () => undefined) {
       trigger: { on: "comment.created" },
       context: [defineResolver({ name: "noop", resolve: () => null })],
       instructions: "do it",
-      actions: [edit],
+      tools: [edit],
     }),
   ];
 }
@@ -108,7 +108,7 @@ test("the log keeps identities only: extra actor fields, causes and long refs ar
 
 test("a fixed policy that is not a decision is refused at definition", () => {
   assert.throws(
-    () => defineAction({ name: "x", description: "x", input: z.object({}), target: () => "doc:d1", policy: "Propose" as never, execute: () => undefined }),
+    () => defineTool({ name: "x", description: "x", input: z.object({}), target: () => "doc:d1", policy: "Propose" as never, execute: () => undefined }),
     /Use "auto", "propose", "deny" or a function/,
   );
 });

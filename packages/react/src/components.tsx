@@ -126,7 +126,7 @@ function ProposedEffect({ effect }: { effect: RunEffect & { target: ArtifactRef;
 /**
  * What a run changed, from the engine's record: each change applied, proposed
  * (with its live status) or refused, linking to where it acted. Renders
- * nothing for a run with no changes. Each reads as its action's `label`.
+ * nothing for a run with no changes. Each reads as its tool's `label`.
  */
 export function RunEffects({ runId, className }: { runId: string; className?: string }) {
   const { effects, error } = useRunEffects(runId);
