@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/engine",
   "version": "0.1.0",
-  "description": "Substation: AgentOS, the engine that connects your app's items to an agent harness, with policy-checked tools and one event log.",
+  "description": "Substation, your Agent OS in a Box. Make your web app agent-native: connect front-end interactions to AI agents, let agents act in your app under your rules, generate evals, and plug in any agent harness.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

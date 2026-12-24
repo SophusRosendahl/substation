@@ -2,7 +2,7 @@
 
 The ticket tracker is small on purpose. The same four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
 
-> Substation is a v0 preview and its packages are not on npm yet. Until they are, build inside a clone of this repo: a folder under `examples/` is a workspace that gets the packages. `os.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
+> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `os.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
 
 ## An app you already have
 
