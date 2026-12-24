@@ -1,7 +1,20 @@
 {
   "name": "@substation-ai/react",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "React hooks and components for Substation: record people's changes and show the agent's work.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SophusRosendahl/substation.git",
+    "directory": "packages/react"
+  },
+  "files": [
+    "dist",
+    "styles.css"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,13 +30,13 @@
     "./styles.css": "./styles.css"
   },
   "dependencies": {
-    "@substation-ai/core": "0.0.0"
+    "@substation-ai/core": "0.1.0"
   },
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
-    "@substation-ai/engine": "0.0.0",
+    "@substation-ai/engine": "0.1.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

@@ -1,6 +1,6 @@
 [project]
 name = "substation-client"
-version = "0.0.0"
+version = "0.1.0"
 license = "Apache-2.0"
 description = "Python client for Substation harnesses: claim runs, call tools through the engine, ask the user."
 requires-python = ">=3.11,<3.14"

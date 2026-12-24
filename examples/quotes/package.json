@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@substation-ai/engine": "0.0.0",
-    "@substation-ai/kits": "0.0.0",
-    "@substation-ai/react": "0.0.0",
+    "@substation-ai/engine": "0.1.0",
+    "@substation-ai/kits": "0.1.0",
+    "@substation-ai/react": "0.1.0",
     "@tanstack/react-query": "^5.108.7",
     "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
