@@ -20,7 +20,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 
 ## `substation check`
 
-Is an app's agent wired correctly? The command ships with `@substation/engine`; each example runs it as `npm run check`, and an app of your own as `npx substation check`.
+Is an app's agent wired correctly? The command ships with `@substation-ai/engine`; each example runs it as `npm run check`, and an app of your own as `npx substation check`.
 
 - It loads the app's `agent/os.ts`, `agent/interactions.ts` and `agent/tools.ts`.
 - It prints JSON on stdout (every interaction with its trigger, context and tools with their policies), a one-line summary on stderr, and exits 1 on an error.
@@ -33,7 +33,7 @@ Is an app's agent wired correctly? The command ships with `@substation/engine`; 
 
 - One example: `node --import tsx --test tests/shifts.test.ts`.
 - Another harness: `SUBSTATION_HARNESS=claude-agent npm run e2e`, or `hermes`, or `nat`. CI runs all four.
-- The tests use `startApp` from `@substation/engine/testing`, which an app of your own can use the same way.
+- The tests use `startApp` from `@substation-ai/engine/testing`, which an app of your own can use the same way.
 
 ## Less often
 

@@ -6,7 +6,7 @@
  */
 import { Agent, type AgentEvent, type AgentTool } from "@mariozechner/pi-agent-core";
 import type { AssistantMessage, Model } from "@mariozechner/pi-ai";
-import type { ContextPackage, ToolSpec } from "@substation/core";
+import type { ContextPackage, ToolSpec } from "@substation-ai/core";
 import type { SubstationClient, RunEnd } from "./index.js";
 import { runSession, STOPPED_SUMMARY, type RunSession } from "./session.js";
 

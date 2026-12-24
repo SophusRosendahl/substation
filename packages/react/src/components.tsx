@@ -1,11 +1,11 @@
 /**
  * Components for the agent's work, built on the hooks. Headless by default:
- * plain markup with `data-substation` attributes, styled by `@substation/react/styles.css`
+ * plain markup with `data-substation` attributes, styled by `@substation-ai/react/styles.css`
  * (CSS variables) or by the app's own CSS. Each takes `className` on its root.
  * The change itself (a text diff, a cell) is the app's to render.
  */
 import { useRef, useState, type ReactNode } from "react";
-import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@substation/core";
+import type { ApprovalRequest, ArtifactRef, Proposal, RunDetailEntry, RunStatus, ToolResult } from "@substation-ai/core";
 import type { ToolCallView } from "./client.js";
 import type { RunEffect } from "./effects.js";
 import { useSubstation, useApprovals, useNavigate, useProposals, useRun, useRunEffects, useRunStatus, useToolCalls } from "./hooks.js";

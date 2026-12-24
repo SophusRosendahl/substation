@@ -20,7 +20,7 @@ import type {
   Run,
   RunDetailEntry,
   RunStatus,
-} from "@substation/core";
+} from "@substation-ai/core";
 
 export interface Storage {
   /** Appends an event and assigns seq and ts. */

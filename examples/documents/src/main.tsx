@@ -1,5 +1,5 @@
-import { SubstationBrowserClient, SubstationProvider, parseArtifact, type NavigateTo } from "@substation/react";
-import "@substation/react/styles.css";
+import { SubstationBrowserClient, SubstationProvider, parseArtifact, type NavigateTo } from "@substation-ai/react";
+import "@substation-ai/react/styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useCallback, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,5 +1,5 @@
 /** The quote as a one-page PDF (pdf-lib): customer, lines, totals with VAT, terms. */
-import type { Flow } from "@substation/kits";
+import type { Flow } from "@substation-ai/kits";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import type { Offer, PdfVersion } from "../agent/tools.js";
 import { pricing } from "./seed.js";

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
-import { defineTool, defineInteraction, defineResolver } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver } from "@substation-ai/core";
 import { AgentOS } from "../src/os.js";
 import { appApi } from "../src/app.js";
 

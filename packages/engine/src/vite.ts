@@ -4,7 +4,7 @@
  * server. Internal to `os.serve()`; apps use `new AgentOS()`.
  */
 import type { Plugin } from "vite";
-import { CONTRACT_VERSION, ENGINE_HEADER } from "@substation/core";
+import { CONTRACT_VERSION, ENGINE_HEADER } from "@substation-ai/core";
 import type { AppApi } from "./app.js";
 import type { Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";

@@ -62,7 +62,7 @@ The shipped guide, `packages/engine/AGENTS.md`, is what their coding agents read
 Options and environment variables: [`docs/commands.md`](docs/commands.md).
 
 - `npm install`: also builds `packages/*`.
-- `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation/engine`, so an app outside this repo has it too.
+- `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation-ai/engine`, so an app outside this repo has it too.
 - `npm test`: unit tests. `npm run e2e`: the examples end to end (`tests/`), mocked model, no network.
 - `npm run dev`: the shifts demo on http://localhost:5173, with the mocked model unless the app's `.env` has a key.
 - `npm run build`: after changing `packages/*`, so the examples pick it up.

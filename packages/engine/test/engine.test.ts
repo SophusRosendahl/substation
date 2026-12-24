@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineTool, defineInteraction, defineResolver, StaleError } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver, StaleError } from "@substation-ai/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage } from "../src/index.js";
 

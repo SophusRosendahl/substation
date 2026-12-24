@@ -2,8 +2,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
-import { defineInteraction } from "@substation/core";
-import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
+import { defineInteraction } from "@substation-ai/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation-ai/engine";
 import { createClient } from "../src/index.js";
 
 export const human = { kind: "human", id: "u1", name: "Sam" } as const;

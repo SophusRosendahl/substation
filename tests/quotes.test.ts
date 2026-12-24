@@ -1,7 +1,7 @@
 /** The quotes example, end to end: one quote from the example email through intake, offer and PDF, with sign-offs by Sam and Lena. */
 import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
-import { startApp } from "@substation/engine/testing";
+import { startApp } from "@substation-ai/engine/testing";
 
 const app = await startApp(new URL("../examples/quotes", import.meta.url));
 after(() => app.stop());

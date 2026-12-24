@@ -1,4 +1,4 @@
-# @substation/client
+# @substation-ai/client
 
 What a harness uses to work for a Substation engine: claim a run, call tools through the engine, end the run. Also the ready worker that `AgentOS` starts, with adapters for Pi and the Claude Agent SDK, and the mocked model.
 
@@ -14,9 +14,9 @@ SUBSTATION_URL=http://localhost:5173/substation SUBSTATION_HARNESS=pi npx substa
 | --- | --- |
 | `createClient`, `workLoop`: the HTTP contract, and the loop that claims runs | `src/index.ts` |
 | `runSession`: what every adapter uses to call tools and end a run | `src/session.ts` |
-| `runWithPi` (`@substation/client/pi`) | `src/pi.ts` |
-| `runWithClaudeAgent` (`@substation/client/claude-agent`) | `src/claude-agent.ts` |
-| The worker for all four harnesses (`@substation/client/worker`, `substation-worker`); the Python ones run `substation_client.worker` | `src/worker/index.ts` |
+| `runWithPi` (`@substation-ai/client/pi`) | `src/pi.ts` |
+| `runWithClaudeAgent` (`@substation-ai/client/claude-agent`) | `src/claude-agent.ts` |
+| The worker for all four harnesses (`@substation-ai/client/worker`, `substation-worker`); the Python ones run `substation_client.worker` | `src/worker/index.ts` |
 | Which model runs: `SUBSTATION_MODEL`, or the first key in the app's `.env`, else the mock | `src/worker/model.ts` |
 | The mocked model's scripts, shared by every harness | `src/worker/script.ts` |
 

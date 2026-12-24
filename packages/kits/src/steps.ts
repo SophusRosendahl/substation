@@ -15,7 +15,7 @@
  * review → approved; an @agent comment on a step in review sends it back to
  * the agent and clears its sign-offs.
  */
-import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type RunRef, type TriggerDefinition } from "@substation/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type RunRef, type TriggerDefinition } from "@substation-ai/core";
 import { z } from "zod";
 import { nameOf, newId, plainId, RequestError, type Person } from "./shared.js";
 import type { Recorder } from "./threads.js";

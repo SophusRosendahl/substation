@@ -3,7 +3,7 @@
  * the tool's policy, and each change goes through the same function a
  * person's change goes through (server/schedule.ts).
  */
-import { defineTool } from "@substation/engine";
+import { defineTool } from "@substation-ai/engine";
 import { z } from "zod";
 import { addMessage, addNote, assignment, assignShift, available, getPerson, getShift, setTimeOff, timeOff, whyNot } from "../server/schedule.js";
 

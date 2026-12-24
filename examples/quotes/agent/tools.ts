@@ -2,8 +2,8 @@
  * The quote workflow: the workflowSteps kit on the app's quotes, with three
  * steps (intake, offer, PDF), and the two tools only this app has.
  */
-import { defineTool } from "@substation/engine";
-import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation/kits";
+import { defineTool } from "@substation-ai/engine";
+import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation-ai/kits";
 import { z } from "zod";
 import { flows } from "../server/db.js";
 import { catalogue, people, pricing } from "../server/seed.js";

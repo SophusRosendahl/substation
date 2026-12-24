@@ -5,7 +5,7 @@
  * instructions, and `post`, the one door for a person's comment: it checks
  * the comment, stores it and records `comment.created`.
  */
-import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type PolicyContext, type TriggerDefinition } from "@substation/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type PolicyContext, type TriggerDefinition } from "@substation-ai/core";
 import { z } from "zod";
 import { metaRef, newId, plainId, RequestError } from "./shared.js";
 import type { DocumentStore } from "./text.js";

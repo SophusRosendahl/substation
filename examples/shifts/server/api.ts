@@ -3,7 +3,7 @@
  * about the agent. The page records each save in the event log itself, with
  * useAgentic (src/App.tsx).
  */
-import { appApi } from "@substation/engine";
+import { appApi } from "@substation-ai/engine";
 import { addMessage, addNote, assignment, assignShift, getSchedule, messageInput } from "./schedule.js";
 
 /** v0 has no sign-in: everyone is Sam, the manager. */

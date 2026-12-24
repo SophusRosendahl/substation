@@ -9,8 +9,8 @@ import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { defineTool, defineInteraction, type ArtifactRef, type Principal } from "@substation/core";
-import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
+import { defineTool, defineInteraction, type ArtifactRef, type Principal } from "@substation-ai/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation-ai/engine";
 import { SubstationBrowserClient } from "../src/client.js";
 
 const human: Principal = { kind: "human", id: "u1" };

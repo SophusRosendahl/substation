@@ -1,8 +1,8 @@
 /** The agent modules through the real engine, on in-memory stores: what each tool does with good and bad input. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@substation/core";
-import { createEngine, sqliteStorage } from "@substation/engine";
+import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@substation-ai/core";
+import { createEngine, sqliteStorage } from "@substation-ai/engine";
 import { commentThreads, textDocuments, type EditRule, type TextDoc, type ThreadComment } from "../dist/index.js";
 
 const user: Principal = { kind: "human", id: "u_sam", name: "Sam" };

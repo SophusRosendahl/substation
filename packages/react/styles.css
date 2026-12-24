@@ -1,6 +1,6 @@
 /*
- * Default look for @substation/react components. Import it once
- * (import "@substation/react/styles.css") and set the variables to your theme,
+ * Default look for @substation-ai/react components. Import it once
+ * (import "@substation-ai/react/styles.css") and set the variables to your theme,
  * or skip it and style the [data-substation] attributes yourself.
  */
 :where([data-substation]) {

@@ -1,5 +1,5 @@
 /** The app's own API (server/api.ts). Errors carry the server's message, which states the fix. */
-import type { Flow, FlowStep, Person } from "@substation/kits";
+import type { Flow, FlowStep, Person } from "@substation-ai/kits";
 
 export type { Flow, Person };
 export type Step = FlowStep & { pending: string[] };

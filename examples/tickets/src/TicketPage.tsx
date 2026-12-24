@@ -1,4 +1,4 @@
-import { useAgentic } from "@substation/react";
+import { useAgentic } from "@substation-ai/react";
 import { useCallback, useState } from "react";
 import { api, useLoad } from "./api";
 

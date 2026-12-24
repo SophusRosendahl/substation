@@ -37,7 +37,7 @@ import {
   type RunView,
   type ToolOutcome,
   type ToolResult,
-} from "@substation/core";
+} from "@substation-ai/core";
 import { z } from "zod";
 import type { Storage } from "./storage.js";
 

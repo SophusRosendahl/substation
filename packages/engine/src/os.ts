@@ -14,7 +14,7 @@ import { createWriteStream, mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation/core";
+import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation-ai/core";
 import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
@@ -297,14 +297,14 @@ export class AgentOS {
   }
 }
 
-/** The worker that ships with @substation/client, from the app's folder or this package's. */
+/** The worker that ships with @substation-ai/client, from the app's folder or this package's. */
 function resolveWorker(root: string): string {
   for (const from of [path.join(root, "package.json"), path.resolve("package.json"), import.meta.filename]) {
     try {
-      return createRequire(from).resolve("@substation/client/worker");
+      return createRequire(from).resolve("@substation-ai/client/worker");
     } catch {
       // try the next location
     }
   }
-  throw new Error("AgentOS runs the agent with @substation/client's worker: npm install @substation/client.");
+  throw new Error("AgentOS runs the agent with @substation-ai/client's worker: npm install @substation-ai/client.");
 }

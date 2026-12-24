@@ -1,10 +1,10 @@
-// What an app defines its agent with, from @substation/core: an app's server imports everything from here.
+// What an app defines its agent with, from @substation-ai/core: an app's server imports everything from here.
 export {
   defineInteraction, defineResolver, defineTool, formatZodError, mentionsAgent, parseArtifact, StaleError,
   type Actor, type ArtifactRef, type EventInput, type InteractionDefinition, type LogEvent, type Policy, type PolicyContext,
   type PolicyVerdict, type Principal, type Proposal, type ResolverContext, type ResolverDefinition, type Run, type ToolContext,
   type ToolDefinition, type ToolResult, type TriggerDefinition,
-} from "@substation/core";
+} from "@substation-ai/core";
 export { AgentOS, HARNESSES, type AgentOSOptions, type Harness, type ServeOptions } from "./os.js";
 export { createEngine, EngineError, artifactType, type Engine, type EngineOptions, type EventListener } from "./engine.js";
 export { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";

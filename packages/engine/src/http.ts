@@ -3,7 +3,7 @@
  * Connect/Express/Vite middleware and from `http.createServer`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@substation/core";
+import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@substation-ai/core";
 import { EngineError, type Engine } from "./engine.js";
 
 export type NodeHandler = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => Promise<void>;
@@ -203,7 +203,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
         if (parts[2] === "reject") return send(res, 200, await engine.reject(parts[1]!, by));
       }
       return send(res, 404, {
-        error: `No route ${method} ${path}. See HttpContract in @substation/core for the routes under ${base}.`,
+        error: `No route ${method} ${path}. See HttpContract in @substation-ai/core for the routes under ${base}.`,
       });
     } catch (err) {
       // Not instanceof: under Vite dev the engine and this handler can load separate copies of the class.

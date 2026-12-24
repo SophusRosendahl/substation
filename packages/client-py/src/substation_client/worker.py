@@ -1,7 +1,7 @@
 """Python harness worker: claims runs and runs each on Hermes Agent or the NVIDIA NeMo Agent Toolkit.
 
 Started as `python -m substation_client.worker` by the TypeScript worker
-(`@substation/client/worker`) when SUBSTATION_HARNESS is "hermes" or "nat". That
+(`@substation-ai/client/worker`) when SUBSTATION_HARNESS is "hermes" or "nat". That
 worker picks the model and passes it in HARNESS_MODEL, HARNESS_BASE_URL and
 HARNESS_API_KEY (an OpenAI-compatible endpoint: the mocked model, DashScope,
 OpenAI, ...).

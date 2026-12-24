@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineTool, defineInteraction, defineResolver } from "@substation/core";
+import { defineTool, defineInteraction, defineResolver } from "@substation-ai/core";
 import { z } from "zod";
 import { createEngine, sqliteStorage, type Storage } from "../src/index.js";
 

@@ -1,5 +1,5 @@
-import { SubstationBrowserClient, SubstationProvider } from "@substation/react";
-import "@substation/react/styles.css";
+import { SubstationBrowserClient, SubstationProvider } from "@substation-ai/react";
+import "@substation-ai/react/styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./style.css";

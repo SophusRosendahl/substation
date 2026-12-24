@@ -30,7 +30,7 @@ export const updateTicket = defineTool({
 });
 ```
 
-Then show what is waiting. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Proposals` from `@substation/react` and put it above the comments:
+Then show what is waiting. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Proposals` from `@substation-ai/react` and put it above the comments:
 
 ```tsx
 <Proposals
@@ -41,7 +41,7 @@ Then show what is waiting. In [`src/TicketPage.tsx`](../../examples/tickets/src/
 />
 ```
 
-For its default look, add `import "@substation/react/styles.css";` to `src/main.tsx`.
+For its default look, add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
 
 ## After
 

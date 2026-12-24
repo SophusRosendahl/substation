@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { createEngine, sqliteStorage } from "@substation/engine";
+import { createEngine, sqliteStorage } from "@substation-ai/engine";
 import * as interactions from "../agent/interactions.js";
 import { addComment, getTicket } from "../server/tickets.js";
 

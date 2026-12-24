@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@substation/core";
+import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@substation-ai/core";
 import { SubstationProvider, AgentStatus, useAgentic, type Agentic, type PersonChange, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type SubstationBrowserClient, type ToolCallView } from "../dist/index.js";
 
 const ts = "2026-12-17T10:00:00.000Z";

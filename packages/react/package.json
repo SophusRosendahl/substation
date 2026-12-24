@@ -1,5 +1,5 @@
 {
-  "name": "@substation/react",
+  "name": "@substation-ai/react",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
@@ -17,13 +17,13 @@
     "./styles.css": "./styles.css"
   },
   "dependencies": {
-    "@substation/core": "0.0.0"
+    "@substation-ai/core": "0.0.0"
   },
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
-    "@substation/engine": "0.0.0",
+    "@substation-ai/engine": "0.0.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

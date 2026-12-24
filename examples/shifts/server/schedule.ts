@@ -4,7 +4,7 @@
  * restarts. People change it through the API (server/api.ts), the agent
  * through its tools (agent/tools.ts): one schema and one function for both.
  */
-import { HttpError } from "@substation/engine";
+import { HttpError } from "@substation-ai/engine";
 import { z } from "zod";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;

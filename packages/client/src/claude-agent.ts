@@ -25,7 +25,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSdkMcpServer, query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ContextPackage, ToolSpec } from "@substation/core";
+import type { ContextPackage, ToolSpec } from "@substation-ai/core";
 import { z } from "zod";
 import type { SubstationClient, RunEnd } from "./index.js";
 import { runSession, STOPPED_SUMMARY, type SessionEnd } from "./session.js";

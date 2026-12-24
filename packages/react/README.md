@@ -1,12 +1,12 @@
-# @substation/react
+# @substation-ai/react
 
-> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation/engine` (`npx substation guide`).
+> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation-ai/engine` (`npx substation guide`).
 
 Connects a page to the agent: records what people do, and shows what the agent does.
 
 ```tsx
-import { SubstationBrowserClient, SubstationProvider, Proposals, Questions, useAgentic } from "@substation/react";
-import "@substation/react/styles.css";
+import { SubstationBrowserClient, SubstationProvider, Proposals, Questions, useAgentic } from "@substation-ai/react";
+import "@substation-ai/react/styles.css";
 
 // Once, at the root: who is using the page.
 <SubstationProvider client={new SubstationBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam" } })}>…</SubstationProvider>
@@ -30,7 +30,7 @@ agent.run;                               // the agent's latest run on this item;
 | `MentionTextarea`, `MentionText`: typing and showing `@agent` | `src/mention.tsx` |
 | `TextDocument`, `EditProposals`: a text document with the agent's edits as tracked changes | `src/text.tsx` |
 | `AgentFields`: form fields the agent fills in | `src/fields.tsx` |
-| `SubstationBrowserClient`: the browser client, without React (`@substation/react/client`) | `src/client.ts` |
+| `SubstationBrowserClient`: the browser client, without React (`@substation-ai/react/client`) | `src/client.ts` |
 | The default look; set its CSS variables to your theme | `styles.css` |
 
 Use the components for a ready UI, or the hooks to draw your own. In use: [`examples/tickets/src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx).

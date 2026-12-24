@@ -1,4 +1,4 @@
-import { isArtifactRef, type LogEvent } from "@substation/core";
+import { isArtifactRef, type LogEvent } from "@substation-ai/core";
 import { z } from "zod";
 
 /** An id the agent passes back, e.g. a document or thread id: never a title, never a `type:` prefix. */

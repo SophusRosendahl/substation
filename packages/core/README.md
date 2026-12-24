@@ -1,11 +1,11 @@
-# @substation/core
+# @substation-ai/core
 
-> **Building an app?** You do not install this package: `@substation/engine` re-exports what an app needs from it, and its `AGENTS.md` (`npx substation guide`) says how. This package is the contract underneath, for the other packages and for people writing a harness.
+> **Building an app?** You do not install this package: `@substation-ai/engine` re-exports what an app needs from it, and its `AGENTS.md` (`npx substation guide`) says how. This package is the contract underneath, for the other packages and for people writing a harness.
 
 The contract every other package shares, and the three helpers an app defines its agent with.
 
 ```ts
-import { defineTool, defineInteraction, defineResolver, parseArtifact } from "@substation/engine"; // re-exported from here
+import { defineTool, defineInteraction, defineResolver, parseArtifact } from "@substation-ai/engine"; // re-exported from here
 import { z } from "zod";
 
 // What the agent reads first.

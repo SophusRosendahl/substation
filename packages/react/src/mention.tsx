@@ -1,9 +1,9 @@
 /**
  * Tagging the agent in the app's own text: `@agent` stands out in posted text
- * and while typing. The rule is `mentionsAgent` from `@substation/core`, the one
+ * and while typing. The rule is `mentionsAgent` from `@substation-ai/core`, the one
  * the app's server uses when it records the change.
  */
-import { mentionsAgent, type ArtifactRef } from "@substation/core";
+import { mentionsAgent, type ArtifactRef } from "@substation-ai/core";
 import { useRef, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { AgentStatus } from "./components.js";
 

@@ -19,7 +19,7 @@
 
 body { @apply bg-background text-foreground antialiased; }
 
-/* @substation/react components (agent status, questions, suggestions, steps) in this app's theme. */
+/* @substation-ai/react components (agent status, questions, suggestions, steps) in this app's theme. */
 [data-substation] {
   --substation-border: var(--color-border);
   --substation-muted: var(--color-muted-foreground);

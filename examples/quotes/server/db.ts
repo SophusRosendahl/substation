@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Flow, FlowStore } from "@substation/kits";
+import type { Flow, FlowStore } from "@substation-ai/kits";
 
 export const dataDir = path.resolve(process.env.SUBSTATION_DATA_DIR ?? "data");
 mkdirSync(dataDir, { recursive: true });

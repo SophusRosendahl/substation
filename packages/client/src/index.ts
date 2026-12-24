@@ -15,7 +15,7 @@ import {
   type HttpContract,
   type RunStatus,
   type ToolResult,
-} from "@substation/core";
+} from "@substation-ai/core";
 import { endRun, STOPPED_SUMMARY } from "./session.js";
 
 export { runSession, STOPPED_SUMMARY, type RunSession, type SessionEnd } from "./session.js";
@@ -137,7 +137,7 @@ export function createClient(options: ClientOptions): SubstationClient {
     }
     if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
       await res.body?.cancel();
-      throw new Error(`The engine at ${url} speaks contract version ${res.headers.get(ENGINE_HEADER)}; this client speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and @substation/client.`);
+      throw new Error(`The engine at ${url} speaks contract version ${res.headers.get(ENGINE_HEADER)}; this client speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and @substation-ai/client.`);
     }
     const text = await res.text();
     let data: T & { error?: string };

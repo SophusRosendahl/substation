@@ -5,8 +5,8 @@
  * rule changes are recorded here with `meta.target = doc:<docId>`, so a page
  * watching the document sees them live.
  */
-import { HttpError, appApi, type Principal } from "@substation/engine";
-import { commentInput, sectionName } from "@substation/kits";
+import { HttpError, appApi, type Principal } from "@substation-ai/engine";
+import { commentInput, sectionName } from "@substation-ai/kits";
 import { z } from "zod";
 import { comments } from "../agent/tools.js";
 import { documents, rules, setRule, threads } from "./db.js";

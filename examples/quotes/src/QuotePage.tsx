@@ -1,5 +1,5 @@
 /** One quote: its steps, the selected step's output (what the agent made) and, on the right, the review: sign-off and comments. */
-import { AgentFields, AgentStatus, MentionText, MentionTextarea, mentionsAgent, useRunStatus, useSubstationEvents } from "@substation/react";
+import { AgentFields, AgentStatus, MentionText, MentionTextarea, mentionsAgent, useRunStatus, useSubstationEvents } from "@substation-ai/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Offer, type PdfVersion, type Quote, type Step } from "./api";

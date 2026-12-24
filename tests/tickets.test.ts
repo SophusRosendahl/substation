@@ -1,7 +1,7 @@
 /** The tickets example, end to end: a comment that tags @agent makes the agent take the ticket, comment and hand it back. */
 import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
-import { startApp, type RunSummary } from "@substation/engine/testing";
+import { startApp, type RunSummary } from "@substation-ai/engine/testing";
 
 const app = await startApp(new URL("../examples/tickets", import.meta.url));
 after(() => app.stop());

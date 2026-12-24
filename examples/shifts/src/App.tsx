@@ -1,4 +1,4 @@
-import { RunSteps, useAgentic, useProposals } from "@substation/react";
+import { RunSteps, useAgentic, useProposals } from "@substation-ai/react";
 import { useState } from "react";
 import { api, useLoad, type Schedule, type Shift } from "./api";
 import { Messages } from "./Messages";

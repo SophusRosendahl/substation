@@ -1,11 +1,11 @@
-# @substation/kits
+# @substation-ai/kits
 
-> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation/engine` (`npx substation guide`).
+> **Coding agents:** how to build an app on Substation is in `AGENTS.md` of `@substation-ai/engine` (`npx substation guide`).
 
 Ready-made agent modules for the items most apps have: what the agent reads, its tools with their policies, what triggers it, and the functions through which people's changes reach it. The app keeps its data (it passes a store) and its UI. Use a kit before writing these yourself.
 
 ```ts
-import { commentThreads, textDocuments } from "@substation/kits";
+import { commentThreads, textDocuments } from "@substation-ai/kits";
 
 // The app's own stores go in; what the agent reads, its tools and its trigger come out.
 const comments = commentThreads(threads, { documents });

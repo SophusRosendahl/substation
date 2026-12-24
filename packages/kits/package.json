@@ -1,5 +1,5 @@
 {
-  "name": "@substation/kits",
+  "name": "@substation-ai/kits",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,10 +9,10 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
   },
   "dependencies": {
-    "@substation/core": "0.0.0",
+    "@substation-ai/core": "0.0.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@substation/engine": "0.0.0"
+    "@substation-ai/engine": "0.0.0"
   }
 }

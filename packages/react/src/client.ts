@@ -19,7 +19,7 @@ import {
   type RunDetailEntry,
   type RunView,
   type StreamReady,
-} from "@substation/core";
+} from "@substation-ai/core";
 
 type Listener = (event: LogEvent) => void;
 
@@ -557,7 +557,7 @@ export class SubstationBrowserClient {
       );
     }
     if (res.headers.get(ENGINE_HEADER) !== CONTRACT_VERSION) {
-      throw new Error(`The Substation engine speaks contract version ${res.headers.get(ENGINE_HEADER)}; @substation/react speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and the UI.`);
+      throw new Error(`The Substation engine speaks contract version ${res.headers.get(ENGINE_HEADER)}; @substation-ai/react speaks ${CONTRACT_VERSION}. Use the same Substation version for the engine and the UI.`);
     }
     const data = (await res.json().catch(() => undefined)) as unknown;
     if (!res.ok) {

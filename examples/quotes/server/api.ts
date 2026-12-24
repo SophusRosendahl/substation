@@ -5,8 +5,8 @@
  * picks Sam or Lena, so the demo can show a sign-off by each.
  */
 import type { IncomingMessage } from "node:http";
-import { HttpError, appApi, type Principal } from "@substation/engine";
-import { flowInput, stepCommentInput } from "@substation/kits";
+import { HttpError, appApi, type Principal } from "@substation-ai/engine";
+import { flowInput, stepCommentInput } from "@substation-ai/kits";
 import { quotes, type PdfVersion } from "../agent/tools.js";
 import { flows } from "./db.js";
 import { catalogue, exampleRequest, people, pricing } from "./seed.js";

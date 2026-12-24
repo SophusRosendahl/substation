@@ -8,8 +8,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineInteraction, type LogEvent, type Principal } from "@substation/core";
-import { createEngine, createHandler, sqliteStorage } from "@substation/engine";
+import { defineInteraction, type LogEvent, type Principal } from "@substation-ai/core";
+import { createEngine, createHandler, sqliteStorage } from "@substation-ai/engine";
 import { SubstationBrowserClient } from "../src/client.js";
 
 const sam: Principal = { kind: "human", id: "u_sam", name: "Sam" };

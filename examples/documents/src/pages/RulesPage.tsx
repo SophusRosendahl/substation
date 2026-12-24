@@ -3,7 +3,7 @@
  * The propose_edit policy reads them on every call, and the engine checks them
  * again when someone accepts a suggestion.
  */
-import { useSubstationEvents } from "@substation/react";
+import { useSubstationEvents } from "@substation-ai/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";

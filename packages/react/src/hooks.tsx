@@ -7,7 +7,7 @@
  * that is not "type:id" fails only the hook that uses it.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { mentionsAgent, parseArtifact, type ApprovalRequest, type ArtifactRef, type LogEvent, type Proposal, type RunDetailEntry, type RunView } from "@substation/core";
+import { mentionsAgent, parseArtifact, type ApprovalRequest, type ArtifactRef, type LogEvent, type Proposal, type RunDetailEntry, type RunView } from "@substation-ai/core";
 import { SubstationBrowserClient, type ToolCallView } from "./client.js";
 import { runEffects } from "./effects.js";
 

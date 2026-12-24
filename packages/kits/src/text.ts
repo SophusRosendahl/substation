@@ -5,7 +5,7 @@
  * `document` / `related` resolvers. The app keeps the documents; it passes
  * a store.
  */
-import { defineTool, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@substation/core";
+import { defineTool, defineResolver, StaleError, type LogEvent, type PolicyContext, type PolicyDecision, type PolicyVerdict } from "@substation-ai/core";
 import { z } from "zod";
 import { plainId } from "./shared.js";
 

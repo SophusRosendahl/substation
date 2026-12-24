@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { ContextPackage, ToolResult } from "@substation/core";
+import type { ContextPackage, ToolResult } from "@substation-ai/core";
 import {
   fauxAssistantMessage,
   fauxToolCall,

@@ -1,15 +1,15 @@
-# @substation/engine
+# @substation-ai/engine
 
 > **Coding agents:** read [`AGENTS.md`](AGENTS.md) in this package before you write app code (or run `npx substation guide`). It has the one path, the steps and the rules.
 
 `AgentOS`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
 ```bash
-npm install @substation/engine @substation/react   # the server and the page: all an app needs
+npm install @substation-ai/engine @substation-ai/react   # the server and the page: all an app needs
 ```
 
 ```ts
-import { AgentOS, appApi, defineInteraction, defineTool } from "@substation/engine";
+import { AgentOS, appApi, defineInteraction, defineTool } from "@substation-ai/engine";
 
 const api = appApi({
   "GET /tickets/:id": ({ params }) => getTicket(params.id!),
@@ -43,7 +43,7 @@ It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every
 ## Testing an app end to end
 
 ```ts
-import { startApp } from "@substation/engine/testing";
+import { startApp } from "@substation-ai/engine/testing";
 
 const app = await startApp(new URL("..", import.meta.url));   // the folder with server.ts
 after(() => app.stop());

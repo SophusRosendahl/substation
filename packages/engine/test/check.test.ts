@@ -1,6 +1,6 @@
 /**
  * `substation check` on throwaway apps inside this package (so they resolve
- * @substation/*): one wired correctly, one with an interaction the OS does
+ * @substation-ai/*): one wired correctly, one with an interaction the OS does
  * not run and a tool nothing lists.
  */
 import assert from "node:assert/strict";
@@ -10,14 +10,14 @@ import { test, type TestContext } from "node:test";
 import { checkApp } from "../src/index.js";
 
 const TOOLS = `
-import { defineTool } from "@substation/core";
+import { defineTool } from "@substation-ai/core";
 import { z } from "zod";
 const tool = (name: string) => defineTool({ name, description: name, input: z.object({ id: z.string() }), target: ({ id }) => \`note:\${id}\`, policy: "auto", execute: () => null });
 export const rename = tool("rename_note");
 export const archive = tool("archive_note");
 `;
 const INTERACTIONS = `
-import { defineInteraction } from "@substation/core";
+import { defineInteraction } from "@substation-ai/core";
 import { rename } from "./tools.js";
 const on = (name: string, change: string) => defineInteraction({ name, trigger: { on: \`note.\${change}\` }, context: [], instructions: "Do it.", tools: [rename] });
 export const commented = on("note.mention", "commented");

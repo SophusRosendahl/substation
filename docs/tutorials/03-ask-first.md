@@ -6,7 +6,7 @@ Some tickets cannot be finished from what is written in them. A person would ask
 
 Asking is built in: every agent can ask the person a question, with options, and the engine keeps the question until someone answers. The app decides two things.
 
-Where the question shows. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Questions` from `@substation/react` and put it above the comments:
+Where the question shows. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Questions` from `@substation-ai/react` and put it above the comments:
 
 ```tsx
 <Questions target={`ticket:${id}`} />
@@ -18,7 +18,7 @@ And when the agent should ask. Add a line to its instructions in [`agent/interac
 "If the comment leaves open something only they can decide, ask them before you act.",
 ```
 
-If you skipped story 2, also add `import "@substation/react/styles.css";` to `src/main.tsx`.
+If you skipped story 2, also add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
 
 ## See it
 

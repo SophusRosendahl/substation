@@ -1,5 +1,5 @@
 /** What triggers the agent, what it gets, what it may do. Every export is registered. */
-import { defineInteraction } from "@substation/engine";
+import { defineInteraction } from "@substation-ai/engine";
 import { comments, docs } from "./tools.js";
 
 export const commentMention = defineInteraction({

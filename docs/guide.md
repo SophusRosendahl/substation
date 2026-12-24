@@ -2,7 +2,7 @@
 
 How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, read a [story](tutorials/README.md) instead; for the harness side, [harnesses.md](harnesses.md).
 
-An app installs two packages: `@substation/engine` for the server and `@substation/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation/kits` is optional.
+An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
 
 An app meets Substation in four places:
 
@@ -18,7 +18,7 @@ An app meets Substation in four places:
 `new AgentOS()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`demos/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
 
 ```ts
-import { AgentOS } from "@substation/engine";
+import { AgentOS } from "@substation-ai/engine";
 
 const os = new AgentOS({
   interactions: [ticketMention],           // what wakes the agent, what it reads and which tools it may call
@@ -42,7 +42,7 @@ An app's own API is a set of routes. Each route gets `os`, the AgentOS serving t
 
 ```ts
 // server/api.ts
-import { appApi, HttpError } from "@substation/engine";
+import { appApi, HttpError } from "@substation-ai/engine";
 
 export const api = appApi({
   "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
@@ -62,7 +62,7 @@ The app's OS and its server are two short files, the same in every example:
 
 ```ts
 // agent/os.ts
-import { AgentOS } from "@substation/engine";
+import { AgentOS } from "@substation-ai/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
@@ -76,7 +76,7 @@ import { os } from "./agent/os.js";
 await os.serve({ app: import.meta.dirname });
 ```
 
-`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
+`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
 `os.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new AgentOS({ identify })` who is calling (see [Beyond localhost](#beyond-localhost)).
 
@@ -108,7 +108,7 @@ React marks what wakes the agent (`useAgentic`). The server says what it reads a
 await os.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note), target: `customer:${order.customerId}` } });
 ```
 
-`meta.mentionsAgent` is what a trigger filters on (`mentionsAgent`, from `@substation/engine` on the server and `@substation/react` in the page, is one rule for both). `meta.target` routes the event to a page that watches another artifact.
+`meta.mentionsAgent` is what a trigger filters on (`mentionsAgent`, from `@substation-ai/engine` on the server and `@substation-ai/react` in the page, is one rule for both). `meta.target` routes the event to a page that watches another artifact.
 
 **3. A resolver: what the agent reads first.** `defineResolver({ name, resolve })`, next to the interaction in `agent/interactions.ts`. Fetch what the agent needs from the trigger (`parseArtifact(trigger.artifact).id`).
 
@@ -145,11 +145,11 @@ export const orderPlaced = defineInteraction({
 
 **6. A test, on a real engine.** In the app's `test/` folder, like `examples/tickets/test/tickets.test.ts`: `createEngine` on `sqliteStorage(":memory:")`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and `engine.close()` in `after()`.
 
-**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`tests/<example>.test.ts`) to guard it. That test starts the app with `startApp` from `@substation/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
+**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`tests/<example>.test.ts`) to guard it. That test starts the app with `startApp` from `@substation-ai/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
 
 **8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one the OS does not run.
 
-If `@substation/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
+If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
 
 ## Policies and approvals
 
@@ -186,10 +186,10 @@ export const setNoteTitle = defineTool({
 
 ## Showing the agent in the page
 
-`@substation/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-substation-proposal`, set by `<Proposals>`) or to the element you marked `data-substation-artifact="thread:…"`. The connector never needs your router or editor:
+`@substation-ai/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-substation-proposal`, set by `<Proposals>`) or to the element you marked `data-substation-artifact="thread:…"`. The connector never needs your router or editor:
 
 ```tsx
-import "@substation/react/styles.css";
+import "@substation-ai/react/styles.css";
 
 <SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
 ```
@@ -221,11 +221,11 @@ const { effects } = useRunEffects(runId);
 // approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
 ```
 
-Without React, use `SubstationBrowserClient` from `@substation/react/client`, or the routes above.
+Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the routes above.
 
 ## Kits: ready-made agent modules
 
-`@substation/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
+`@substation-ai/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
 
 | Kit | Tools | Resolvers | Also |
 | --- | --- | --- | --- |
@@ -268,7 +268,7 @@ The engine runs inside your app's process; harnesses reach it over HTTP.
 
 ```ts
 // agent/engine.ts
-import { createEngine, sqliteStorage } from "@substation/engine";
+import { createEngine, sqliteStorage } from "@substation-ai/engine";
 import * as defined from "./interactions.js";
 
 export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage("substation.db") });
@@ -277,7 +277,7 @@ export const engine = createEngine({ interactions: Object.values(defined), stora
 ```ts
 // server.ts
 import { createServer } from "node:http";
-import { createHandler } from "@substation/engine";
+import { createHandler } from "@substation-ai/engine";
 import { engine } from "./agent/engine.js";
 
 const substation = createHandler(engine); // answers under /substation, calls next() for anything else

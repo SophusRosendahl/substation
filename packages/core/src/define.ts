@@ -1,6 +1,6 @@
 /**
  * The three things a developer writes, one helper each (or takes from a kit
- * in @substation/kits, built with the same helpers):
+ * in @substation-ai/kits, built with the same helpers):
  *   agent/tools.ts       -> defineTool
  *   agent/resolvers.ts     -> defineResolver
  *   agent/interactions.ts  -> defineInteraction

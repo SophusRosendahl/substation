@@ -1,5 +1,5 @@
 /** The app's own API (server/api.ts). Errors carry the server's message, which states the fix. */
-import type { EditRule, Person, TextDoc, ThreadComment } from "@substation/kits";
+import type { EditRule, Person, TextDoc, ThreadComment } from "@substation-ai/kits";
 
 export type { Person, ThreadComment as Comment };
 export type Rule = EditRule & { id: string; note: string; section: string | null };

@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { newId, type CommentStore, type DocumentStore, type EditRule, type TextDoc, type ThreadComment } from "@substation/kits";
+import { newId, type CommentStore, type DocumentStore, type EditRule, type TextDoc, type ThreadComment } from "@substation-ai/kits";
 import { seed, seedRules } from "./seed.js";
 
 /** An approval rule your users set on the Rules page; one per document or section. */

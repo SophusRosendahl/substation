@@ -1,4 +1,4 @@
-import { EditProposals, TextDocument, useSubstationEvents, useTextSuggestions, type TextSelection } from "@substation/react";
+import { EditProposals, TextDocument, useSubstationEvents, useTextSuggestions, type TextSelection } from "@substation-ai/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";

@@ -5,7 +5,7 @@
  * is applied. A selection becomes a quote in one block: edits and comments
  * target exact quotes, not positions.
  */
-import type { ArtifactRef } from "@substation/core";
+import type { ArtifactRef } from "@substation-ai/core";
 import type { ReactNode } from "react";
 import { Proposals } from "./components.js";
 import { useProposals } from "./hooks.js";
@@ -32,7 +32,7 @@ export interface TextSuggestion {
 /** What the reader selected: a quote, or why the selection cannot be one. */
 export type TextSelection = { at: TextQuote; problem?: undefined } | { at: null; problem?: string };
 
-/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @substation/kits takes). */
+/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @substation-ai/kits takes). */
 export function editsOf(input: unknown): { find: string; replace: string; rationale?: string }[] {
   const edits = (input as { edits?: unknown } | null)?.edits;
   return Array.isArray(edits) ? edits.filter((e) => typeof e?.find === "string" && typeof e?.replace === "string") : [];

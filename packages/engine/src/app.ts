@@ -13,7 +13,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { z } from "zod";
-import { formatZodError, type EventInput, type LogEvent } from "@substation/core";
+import { formatZodError, type EventInput, type LogEvent } from "@substation-ai/core";
 import { readJson } from "./http.js";
 
 /** Where an API records people's changes: the AgentOS serving it (or an engine). */

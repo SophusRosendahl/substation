@@ -1,6 +1,6 @@
 # Building an app on Substation
 
-For coding agents (and people) working in an app that uses Substation. It ships inside `@substation/engine`: read it there, or print it with `npx substation guide`.
+For coding agents (and people) working in an app that uses Substation. It ships inside `@substation-ai/engine`: read it there, or print it with `npx substation guide`.
 
 Substation connects an app's own items (tickets, documents, shifts) to an agent harness. A person changes something in the app; that can wake the agent; the agent works on the app's items through tools you define, each checked against a policy; everything lands in one log. Substation is not an agent loop and never calls a model.
 
@@ -43,7 +43,7 @@ const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comm
 agent.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
 ```
 
-An app installs two packages. Everything for the server comes from `@substation/engine` (`AgentOS`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation/react`. The worker and the default harness come with the engine.
+An app installs two packages. Everything for the server comes from `@substation-ai/engine` (`AgentOS`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react`. The worker and the default harness come with the engine.
 
 ## Adding something the agent can do
 
@@ -52,7 +52,7 @@ An app installs two packages. Everything for the server comes from `@substation/
 3. A resolver for what the agent reads first. Give it the item in full, and its neighbours as a list it can open with a read tool.
 4. A tool for each thing it may do, with a `policy`. Use `propose` for anything that changes what a person wrote, unless told otherwise.
 5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
-6. A test on a real engine: `createEngine({ interactions, storage: sqliteStorage(":memory:") })`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`. To test the whole app over HTTP, `startApp` from `@substation/engine/testing`.
+6. A test on a real engine: `createEngine({ interactions, storage: sqliteStorage(":memory:") })`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`. To test the whole app over HTTP, `startApp` from `@substation-ai/engine/testing`.
 7. `npx substation check`. It lists every interaction with its tools and policies, and fails on what is wired wrong, each error with its fix.
 
 ## Rules

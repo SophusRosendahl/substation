@@ -29,7 +29,7 @@ body { @apply bg-background text-foreground antialiased; }
 .badge-propose { @apply bg-amber-100 text-amber-800; }
 .badge-deny { @apply bg-red-100 text-red-800; }
 
-/* @substation/react components (agent status, questions, suggestions, steps) in this app's theme. */
+/* @substation-ai/react components (agent status, questions, suggestions, steps) in this app's theme. */
 [data-substation] {
   --substation-border: var(--color-border);
   --substation-muted: var(--color-muted-foreground);

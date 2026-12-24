@@ -5,7 +5,7 @@
  * SUBSTATION_HARNESS (default pi), and SUBSTATION_MODEL or the first API key in this app's .env
  * (else the mocked model).
  */
-import { AgentOS } from "@substation/engine";
+import { AgentOS } from "@substation-ai/engine";
 import { api } from "../server/api.js";
 import { dataDir } from "../server/db.js";
 import * as interactions from "./interactions.js";

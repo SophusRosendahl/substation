@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { ENGINE_HEADER, type ContextPackage } from "@substation/core";
+import { ENGINE_HEADER, type ContextPackage } from "@substation-ai/core";
 import { createClient, workLoop } from "../src/index.js";
 import { human, startEngine } from "./setup.js";
 

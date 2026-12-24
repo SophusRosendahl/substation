@@ -3,7 +3,7 @@
  * it. While the agent works on `about`, fields it has not set yet shimmer and
  * the one it set last is marked; a field it set to null reads "Missing".
  */
-import type { ArtifactRef } from "@substation/core";
+import type { ArtifactRef } from "@substation-ai/core";
 import { useRun, useRunStatus } from "./hooks.js";
 
 /** A field as the app stores it: `set` is false until the agent has filled it (a null `value` it set means "not in the request"). */

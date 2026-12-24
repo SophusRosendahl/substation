@@ -55,7 +55,7 @@ All under the mount path (default `/substation`). Bodies are JSON objects sent w
 
 `by` is a `Principal`: `{ kind: "human", id: "u_1", name?: "Sam" }`.
 
-Every response carries `x-substation: <contract version>` (`CONTRACT_VERSION` in `@substation/core`). The TypeScript, Python and React clients refuse an engine of another version, with the fix.
+Every response carries `x-substation: <contract version>` (`CONTRACT_VERSION` in `@substation-ai/core`). The TypeScript, Python and React clients refuse an engine of another version, with the fix.
 
 ## Writing an adapter
 
@@ -69,11 +69,11 @@ A harness runs the agent loop; the adapter connects it to the engine. It must:
 6. **Approvals**: if the harness has a native "ask the user" tool, name it at claim (`createClient({ harness, ask: "AskUserQuestion" })`) and map it to `client.requestApproval(runId, { question, options })`. It returns `{ answer }`, or `{ timedOut: true }` after `timeoutMs` (default 10 minutes); then finish `needs_input`, and a later answer starts a continuation run. Make sure Substation tools never trigger the harness's own approval prompt. A harness without such a tool (Pi) leaves `ask` out, gets the built-in `request_approval` tool and finishes `needs_input` after it.
 7. **Isolate the harness.** A harness may bring its own context: config files, memory, a description of the directory it runs in. Turn that off, so the model sees the engine's prompt and nothing from the machine it runs on (`runWithClaudeAgent` gives Claude Code a throwaway home and only the key it is given; `run_with_hermes` gives Hermes a throwaway home and an empty working directory).
 
-The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/substation_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/substation_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `substation_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@substation/client/worker` (`packages/client/src/worker/index.ts`, the `substation-worker` command), which AgentOS and the demos start, runs the harness named in `SUBSTATION_HARNESS` (Python harnesses through uv, as `python -m substation_client.worker`) with a real model when a key is set, and the scripted stand-in (`@substation/client/mock`, scenarios in `src/worker/script.ts`) otherwise. On Pi it is `workLoop` around `runWithPi`:
+The adapters: Pi, `packages/client/src/pi.ts`; the Claude Agent SDK, `packages/client/src/claude-agent.ts`; Hermes (Python), `packages/client-py/src/substation_client/hermes.py`; the NVIDIA NeMo Agent Toolkit (Python), `packages/client-py/src/substation_client/nat.py`, which builds a toolkit workflow per run (its `tool_calling_agent`, with `finish` as a `return_direct` tool); both on the Python client `substation_client` (`Client`, `work_loop`, standard library only). The reference is the Pi adapter. `runWithPi(pkg, client, { model, maxTurns, signal })` converts the tools, forwards calls to tools the package doesn't have to the engine (so the model sees which tools exist), stops the agent after `finish` or `run_ended`, gives up after `maxTurns` (default 25) and ends the run itself when the model did not: `needs_input` after a question, `failed` with the reason after an error, `done` with the model's last text otherwise. If the engine can't be reached to end the run, it returns that end instead, and `workLoop` keeps retrying it. The ready worker `@substation-ai/client/worker` (`packages/client/src/worker/index.ts`, the `substation-worker` command), which AgentOS and the demos start, runs the harness named in `SUBSTATION_HARNESS` (Python harnesses through uv, as `python -m substation_client.worker`) with a real model when a key is set, and the scripted stand-in (`@substation-ai/client/mock`, scenarios in `src/worker/script.ts`) otherwise. On Pi it is `workLoop` around `runWithPi`:
 
 ```ts
-import { createClient, workLoop } from "@substation/client";
-import { runWithPi } from "@substation/client/pi";
+import { createClient, workLoop } from "@substation-ai/client";
+import { runWithPi } from "@substation-ai/client/pi";
 
 const client = createClient({ harness: "pi" }); // engine URL from SUBSTATION_URL
 const stop = new AbortController();
@@ -86,7 +86,7 @@ await workLoop(client, (pkg, { signal }) => runWithPi(pkg, client, { model, sign
 A harness without a model, e.g. a scripted worker, is just a handler:
 
 ```ts
-import { createClient, workLoop } from "@substation/client";
+import { createClient, workLoop } from "@substation-ai/client";
 
 const client = createClient({ url: "http://localhost:3000/substation", harness: "titler", interactions: ["note.mention"] });
 await workLoop(client, async (pkg) => {

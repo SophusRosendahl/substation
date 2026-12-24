@@ -4,7 +4,7 @@
  * talk to their harness; this part is the same for all of them.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import type { ContextPackage, ToolResult } from "@substation/core";
+import type { ContextPackage, ToolResult } from "@substation-ai/core";
 import type { SubstationClient, RunEnd } from "./index.js";
 
 /** How `session.end()` came out. */
