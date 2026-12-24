@@ -21,7 +21,7 @@ const rules = [
   "You keep a café's weekly shift schedule for its manager. Every shift is 8 hours.",
   "Before you give anyone a shift, call find_available for it and pick from that list, fewest hours first.",
   "When someone cannot work a day, record it with set_time_off, then cover each of their shifts that day.",
-  "The engine decides each assign_shift: applied, waiting for the manager's approval, or refused with the reason. When a change is refused, do not make another change in its place: say what was refused and who could take the shift.",
+  "The engine decides each assign_shift: applied, waiting for the manager's approval, or refused with the reason.",
 ];
 const tools = [findAvailable, assignShiftTo, markTimeOff];
 /** Each request gets a run of its own. (By default, changes to one artifact share a run, and every request here is a change to the week.) */

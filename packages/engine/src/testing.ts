@@ -49,15 +49,16 @@ const freePort = () =>
   });
 
 /** Starts the app in `dir` (the folder with its `server.ts`) and waits until it answers. */
-export async function startApp(dir: string | URL, options: { port?: number; mockDelayMs?: number } = {}): Promise<StartedApp> {
+export async function startApp(dir: string | URL, options: { port?: number; mockDelayMs?: number; model?: "mock" | "app"; quiet?: boolean } = {}): Promise<StartedApp> {
   const cwd = typeof dir === "string" ? path.resolve(dir) : fileURLToPath(dir);
   const port = options.port ?? (Number(process.env.PORT) || (await freePort()));
   const base = `http://localhost:${port}`;
   const dataDir = mkdtempSync(path.join(os.tmpdir(), "substation-test-"));
   const dev = spawn(process.execPath, ["--import", "tsx", "--no-warnings", "server.ts"], {
     cwd,
-    env: { SUBSTATION_MODEL: "mock", ...process.env, SUBSTATION_MOCK_DELAY_MS: String(options.mockDelayMs ?? 200), SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
-    stdio: ["ignore", "inherit", "inherit"],
+    // "app": the model the app would use itself (SUBSTATION_MODEL, else the first key in its .env, else the mock).
+    env: { ...(options.model === "app" ? {} : { SUBSTATION_MODEL: "mock" }), ...process.env, SUBSTATION_MOCK_DELAY_MS: String(options.mockDelayMs ?? 200), SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
+    stdio: ["ignore", options.quiet ? "ignore" : "inherit", options.quiet ? "ignore" : "inherit"],
     detached: true, // its own process group, with the worker it starts
   });
   let exited: string | undefined;
@@ -146,3 +147,6 @@ export async function startApp(dir: string | URL, options: { port?: number; mock
   }
   return app;
 }
+
+// Playing an app's intent file (agent/intent.yaml), as `substation eval` does.
+export { runEval, type EvalReport, type EvalRow } from "./eval.js";

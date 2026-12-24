@@ -34,9 +34,13 @@ await os.serve({ app: import.meta.dirname }); // pages, your API, the engine und
 
 ```bash
 npx substation check        # in an app's folder: is its agent wired correctly?
+npx substation intent       # write or refresh agent/intent.yaml: input types and their tools, for you to add cases
+npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model)
 ```
 
 It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction the OS does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
+
+`agent/intent.yaml` holds what the agent should do, by example: for each input type, cases of a specific input and the right output. The agent's instructions are written from the cases, and `substation eval` plays them. Pass it as `new AgentOS({ intent: new URL("./intent.yaml", import.meta.url) })`.
 
 `npx substation guide` prints [`AGENTS.md`](AGENTS.md): how to build an app on Substation, written for a coding agent. Point your app's own `AGENTS.md` or `CLAUDE.md` at it.
 

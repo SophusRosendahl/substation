@@ -10,7 +10,7 @@
  * wakes the agent, what it reads and which tools it may call.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { createWriteStream, mkdirSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -19,6 +19,7 @@ import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
+import { loadIntent, withIntent } from "./intent.js";
 import { sqliteStorage } from "./storage.js";
 
 /** The harnesses AgentOS runs the agent on. */
@@ -51,6 +52,11 @@ export interface AgentOSOptions {
   data?: string;
   /** What the agent does: each interaction says what wakes it, what it reads and which tools it may call. */
   interactions?: InteractionDefinition[];
+  /**
+   * The app's intent file (agent/intent.yaml): its cases are added to the instructions of the interactions they are for,
+   * and `substation eval` plays them. E.g. `new URL("./intent.yaml", import.meta.url)`. A file that does not exist is ignored.
+   */
+  intent?: string | URL;
   /**
    * Who is calling the engine: the person behind a browser request (from your session cookie) and the agent's worker
    * (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
@@ -108,7 +114,8 @@ export class AgentOS {
     // The API's routes record into this OS (ctx.os), whichever engine it runs on.
     this.#api?.attach(this);
     this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
-    this.#interactions = [...(options.interactions ?? [])];
+    const intent = options.intent && existsSync(options.intent) ? loadIntent(options.intent) : undefined;
+    this.#interactions = intent ? withIntent([...(options.interactions ?? [])], intent) : [...(options.interactions ?? [])];
     this.#identify = options.identify;
   }
 

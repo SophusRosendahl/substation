@@ -18,6 +18,18 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 
 `npm run dev` starts a worker with the app. Without a key the mocked model plays the agent: it knows each example's scripted requests and says so for anything else. For a real model, copy the example's `.env.example` to `.env` and set one key. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
 
+## `substation intent` and `substation eval`
+
+| Command | What it does |
+| --- | --- |
+| `npx substation intent [app]` | Writes or refreshes `agent/intent.yaml`: every input type the app's interactions wake on, with the tools allowed for it and their arguments. Your cases are never changed |
+| `npx substation eval [app]` | Plays every `try` row of the file's cases on the model the app uses, and reports what the agent did. Exits 1 when a row fails |
+| `npx substation eval [app] --mock` | The same on the mocked model: checks the wiring, spends nothing |
+
+The examples that have an intent file (`shifts`, `tickets`) wrap these as `npm run intent` and `npm run eval` (`npm run eval -- --mock`), next to `npm run check`. Add the same three scripts to your own app's `package.json`: `"intent": "substation intent"`, `"eval": "substation eval"`.
+
+The file and its fields: [Intent](guide.md#intent-what-the-agent-should-do-by-example) in the guide.
+
 ## `substation check`
 
 Is an app's agent wired correctly? The command ships with `@substation-ai/engine`; each example runs it as `npm run check`, and an app of your own as `npx substation check`.

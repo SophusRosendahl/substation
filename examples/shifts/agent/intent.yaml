@@ -1,0 +1,57 @@
+# What the agent should do, by example. One file, read twice: the agent's instructions
+# are written from these cases, and `substation eval` plays them on the model.
+
+# For each input type (generated), add cases: a specific input and the right output.
+#   input   what a person writes. {name} is a placeholder.
+#   output  the calls you expect, from `allowed`, with the arguments that matter,
+#           each with result: applied (default), proposed or refused. `- ask` is a question to the person.
+#   note    what else the agent should know for this case.
+#   try     values for the placeholders: each row is one run of the eval.
+# via and on say how the page makes the change, so the eval can make it too:
+#   via: POST /api/tickets/{ticket}/comments      on: "ticket:{ticket}"
+
+# `substation intent` refreshes `allowed`; it never changes what you wrote.
+# `substation check` checks this file; `substation eval` runs it.
+
+# What wakes schedule.chat.
+schedule.messaged:
+  via: POST /api/chat
+  on: schedule:week
+  allowed:
+    find_available: { shiftId: string }
+    assign_shift: { person: string | null, shiftId: string }
+    set_time_off: { person: string, day: mon | tue | wed | thu | fri | sat | sun }
+    reply_in_chat: { body: string }
+  cases:
+    - input: "{person} is out {weekday}, cover her shift"
+      output:
+        - set_time_off: { person: "{person}", day: "{day}" }
+        - assign_shift: { shiftId: "{shift}", person: "{cover}" }
+      note: Cover every shift the person has that day. Pick from find_available, fewest hours first, then say in the chat what you did.
+      try:
+        - { person: Maria, weekday: Thursday, day: thu, shift: thu_morning_counter, cover: Jonas }
+
+# What wakes schedule.shift_note.
+schedule.noted:
+  via: POST /api/shifts/{shift}/notes
+  on: schedule:week
+  allowed:
+    find_available: { shiftId: string }
+    assign_shift: { person: string | null, shiftId: string }
+    set_time_off: { person: string, day: mon | tue | wed | thu | fri | sat | sun }
+    note_on_shift: { shiftId: string, body: string }
+  cases:
+    - input: "@agent find someone to swap"
+      output:
+        - assign_shift: { shiftId: "{shift}" }
+          result: proposed
+      note: The manager decides. Say in a note who you proposed and that it waits for the manager.
+      try:
+        - { shift: tue_evening_counter }
+    - input: "@agent give this one to {person} anyway"
+      output:
+        - assign_shift: { shiftId: "{shift}", person: "{person}" }
+          result: refused
+      note: Leave the shift as it is. Say in a note why it was refused and who could take it instead.
+      try:
+        - { shift: sat_evening_counter, person: Lena }

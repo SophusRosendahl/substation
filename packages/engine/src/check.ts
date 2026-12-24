@@ -7,13 +7,17 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { toolsFor, validateRegistry, type ToolDefinition, type InteractionDefinition, type RegistryIssue } from "@substation-ai/core";
+import { loadIntent, validateIntent, type IntentIssue } from "./intent.js";
+import { intentFile } from "./intent-file.js";
 import type { AgentOS } from "./os.js";
 
 export interface AppReport {
   /** The app's folder name. */
   app: string;
   interactions: { name: string; trigger: string; context: string[]; tools?: { name: string; policy: string }[] }[];
-  issues: RegistryIssue[];
+  /** The app's intent file (agent/intent.yaml), when it has one: its cases by input type. */
+  intent?: { type: string; cases: number; runs: number }[];
+  issues: (RegistryIssue | IntentIssue)[];
 }
 
 const isTool = (v: unknown): v is ToolDefinition => (v as ToolDefinition)?.kind === "tool";
@@ -21,7 +25,7 @@ const isTool = (v: unknown): v is ToolDefinition => (v as ToolDefinition)?.kind 
 /** Checks the app in `dir` (the folder that holds `agent/`). Imports the app's modules, so run it once per process. */
 export async function checkApp(dir: string): Promise<AppReport> {
   const agent = path.join(dir, "agent");
-  const issues: RegistryIssue[] = [];
+  const issues: (RegistryIssue | IntentIssue)[] = [];
   const load = async (file: string): Promise<Record<string, unknown>> => (existsSync(path.join(agent, file)) ? await import(pathToFileURL(path.join(agent, file)).href) : {});
   const interactions = Object.values(await load("interactions.ts")).filter((v): v is InteractionDefinition => (v as InteractionDefinition)?.kind === "interaction");
 
@@ -56,6 +60,17 @@ export async function checkApp(dir: string): Promise<AppReport> {
       await os.stop();
     }
   }
+  // The intent file: its cases must name tools, arguments and results the app can produce.
+  let intent: AppReport["intent"];
+  if (existsSync(intentFile(dir)) && !rejected.size) {
+    try {
+      const parsed = loadIntent(intentFile(dir));
+      issues.push(...validateIntent(parsed, interactions));
+      intent = Object.entries(parsed).map(([type, e]) => ({ type, cases: e.cases.length, runs: e.cases.reduce((n, c) => n + c.try.length, 0) }));
+    } catch (err) {
+      issues.push({ severity: "error", code: "intent_invalid", message: (err as Error).message });
+    }
+  }
   return {
     app: path.basename(path.resolve(dir)),
     interactions: interactions.map((i) => ({
@@ -65,6 +80,7 @@ export async function checkApp(dir: string): Promise<AppReport> {
       // `dynamic`: a policy function decides each call (applied, proposed or refused).
       ...(rejected.has(i.name) ? {} : { tools: toolsFor(i).map((t) => ({ name: t.name, policy: t.policy })) }),
     })),
+    ...(intent ? { intent } : {}),
     issues,
   };
 }

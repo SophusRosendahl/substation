@@ -151,6 +151,45 @@ export const orderPlaced = defineInteraction({
 
 If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
 
+## Intent: what the agent should do, by example
+
+The engine writes the generic parts of the agent's prompt: the tools, what each tool's policy may do, how to ask a question. What it cannot know is what your app wants. You say that once, in `agent/intent.yaml`, as cases: for each kind of input the app records, a specific input and the right output.
+
+```bash
+npx substation intent   # writes agent/intent.yaml: every input type, with the tools allowed for it and their arguments
+```
+
+```yaml
+schedule.noted:                                   # an input type (generated)
+  via: POST /api/shifts/{shift}/notes             # how the page makes this change
+  on: schedule:week                               # the artifact it is recorded on
+  allowed:                                        # generated: what may go in output
+    assign_shift: { person: string | null, shiftId: string }
+    note_on_shift: { shiftId: string, body: string }
+  cases:
+    - input: "@agent give this one to {person} anyway"
+      output:
+        - assign_shift: { shiftId: "{shift}", person: "{person}" }
+          result: refused
+      note: Leave the shift as it is. Say in a note why it was refused and who could take it instead.
+      try:
+        - { shift: sat_evening_counter, person: Lena }
+```
+
+- **`output`** lists the calls you expect, in order, with the arguments that matter (others are not checked; `{any}` accepts any value). `result` is `applied` (the default), `proposed` or `refused`. `- ask` is a question to the person.
+- **`{placeholders}`** stand for the same value in the input and the output.
+- **`try`** gives values for the placeholders. Each row is one run of the eval.
+- `substation intent` refreshes `allowed` when your tools change. It never changes `via`, `on` or your cases.
+
+Pass the file to the OS, in `agent/os.ts`: `new AgentOS({ interactions, api, intent: new URL("./intent.yaml", import.meta.url) })`. The file is then read twice:
+
+- **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
+- **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via`, and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
+
+`substation check` checks the file too: a case that names a tool or an argument the input type does not have, a result the tool's policy can never give, or a placeholder without a value is an error, each with its fix.
+
+The policy stays in code. The file says what should happen; the policy is what makes it so, whatever the model does.
+
 ## Policies and approvals
 
 There are two kinds, and they never mix ([design](design.md#approvals)).

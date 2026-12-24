@@ -8,4 +8,4 @@ import { AgentOS } from "@substation-ai/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
-export const os = new AgentOS({ interactions: Object.values(interactions), api });
+export const os = new AgentOS({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });

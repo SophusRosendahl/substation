@@ -10,9 +10,9 @@ An app meets Substation in four places. There is no other entry point: no plugin
 
 | Where | File | What |
 | --- | --- | --- |
-| Server | `agent/os.ts`, `server.ts` | `export const os = new AgentOS({ interactions: Object.values(interactions), api })`, then `await os.serve({ app: import.meta.dirname })` |
+| Server | `agent/os.ts`, `server.ts` | `export const os = new AgentOS({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) })`, then `await os.serve({ app: import.meta.dirname })` |
 | API | `server/api.ts` | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls |
-| Agent | `agent/tools.ts`, `agent/interactions.ts` | `defineTool` (what it may do), `defineResolver` (what it reads), `defineInteraction` (what wakes it) |
+| Agent | `agent/tools.ts`, `agent/interactions.ts`, `agent/intent.yaml` | `defineTool` (what it may do), `defineResolver` (what it reads), `defineInteraction` (what wakes it), and cases of input and right output (what it should do) |
 | Page | `src/` | `useAgentic(ref, saves)` records people's changes; `useProposals`, `<Proposals>`, `<Questions>` show the agent's |
 
 ```ts
@@ -53,7 +53,9 @@ An app installs two packages. Everything for the server comes from `@substation-
 4. A tool for each thing it may do, with a `policy`. Use `propose` for anything that changes what a person wrote, unless told otherwise.
 5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
 6. A test on a real engine: `createEngine({ interactions, storage: sqliteStorage(":memory:") })`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`. To test the whole app over HTTP, `startApp` from `@substation-ai/engine/testing`.
-7. `npx substation check`. It lists every interaction with its tools and policies, and fails on what is wired wrong, each error with its fix.
+7. Say what should happen, by example. `npx substation intent` writes `agent/intent.yaml` with every input type and its tools; add cases under each: an `input` a person writes, the `output` calls you expect (with `result: applied | proposed | refused`), a `note`, and `try` rows with values for the `{placeholders}`. The agent's instructions are written from the cases. Keep `instructions` in the interaction to who the agent is and the rules that hold for every input.
+8. Add `"check": "substation check"`, `"intent": "substation intent"` and `"eval": "substation eval"` to the app's `package.json` scripts, so they run as `npm run …`. `npx substation eval --mock`, then `npx substation eval` with a model key: it plays the cases and reports what the agent did.
+9. `npx substation check`. It lists every interaction with its tools and policies, and fails on what is wired wrong, each error with its fix.
 
 ## Rules
 

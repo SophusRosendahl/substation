@@ -1,0 +1,32 @@
+# What the agent should do, by example. One file, read twice: the agent's instructions
+# are written from these cases, and `substation eval` plays them on the model.
+
+# For each input type (generated), add cases: a specific input and the right output.
+#   input   what a person writes. {name} is a placeholder.
+#   output  the calls you expect, from `allowed`, with the arguments that matter,
+#           each with result: applied (default), proposed or refused. `- ask` is a question to the person.
+#   note    what else the agent should know for this case.
+#   try     values for the placeholders: each row is one run of the eval.
+# via and on say how the page makes the change, so the eval can make it too:
+#   via: POST /api/tickets/{ticket}/comments      on: "ticket:{ticket}"
+
+# `substation intent` refreshes `allowed`; it never changes what you wrote.
+# `substation check` checks this file; `substation eval` runs it.
+
+
+# What wakes ticket.mention.
+ticket.commented:
+  via: POST /api/tickets/{ticket}/comments
+  on: "ticket:{ticket}"
+  allowed:
+    update_ticket: { status: todo | in_progress | in_review | done (optional), assignee: string (optional), ticketId: string }
+    comment_on_ticket: { ticketId: string, body: string }
+  cases:
+    - input: "@agent take this one"
+      output:
+        - update_ticket: { ticketId: "{ticket}", status: in_progress, assignee: Agent }
+        - comment_on_ticket: { ticketId: "{ticket}" }
+        - update_ticket: { ticketId: "{ticket}", status: in_review, assignee: "{person}" }
+      note: "{person} is whoever tagged you. Say in the comment what you did or found, and what you could not do."
+      try:
+        - { ticket: t_1, person: Sam }

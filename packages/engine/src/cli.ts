@@ -3,6 +3,8 @@
  *
  *   substation check            the app in this folder
  *   substation check apps/*     several apps
+ *   substation intent           write or refresh agent/intent.yaml: the input types and their tools, for you to add cases
+ *   substation eval [--mock]    play the cases of agent/intent.yaml on the model and report what the agent did
  *   substation guide            how to build an app on Substation, for a coding agent (AGENTS.md in this package)
  *
  * Prints JSON on stdout and a one-line summary on stderr; exits 1 on errors.
@@ -14,13 +16,33 @@ import path from "node:path";
 import { checkApp } from "./check.js";
 
 const [command, ...args] = process.argv.slice(2);
+const USAGE = "Use: substation check [app folder ...], substation intent [app folder], substation eval [app folder] [--mock], or substation guide.";
 if (command === "guide") {
   // How to build an app on Substation, for a coding agent: the file this package ships.
   process.stdout.write(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8"));
   process.exit(0);
 }
+if (command === "intent") {
+  // Loading the app's interactions may open its data: use a throwaway folder.
+  const tmp = (process.env.SUBSTATION_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "substation-intent-")));
+  const { writeIntent } = await import("./intent-file.js");
+  const done = await writeIntent(args[0] ?? ".");
+  rmSync(tmp, { recursive: true, force: true });
+  console.log(JSON.stringify(done, null, 2));
+  console.error(`intent: ${done.created ? "created" : "refreshed"} ${done.file}: ${done.inputs.map((i) => `${i.type} (${i.tools} tools, ${i.cases} cases)`).join(", ") || "no input types: export an interaction first"}`);
+  process.exit(0);
+}
+if (command === "eval") {
+  const { runEval } = await import("./eval.js");
+  const dir = args.find((a) => !a.startsWith("--")) ?? ".";
+  const report = await runEval(dir, { model: args.includes("--mock") ? "mock" : "app", log: (line) => console.error(line) });
+  console.log(JSON.stringify(report, null, 2));
+  const passed = report.rows.filter((r) => r.passed).length;
+  console.error(`eval: ${passed} of ${report.rows.length} passed${report.skipped.length ? `, ${report.skipped.length} skipped (${report.skipped.join("; ")})` : ""}`);
+  process.exit(passed === report.rows.length ? 0 : 1);
+}
 if (command !== "check") {
-  console.error(`Unknown command${command ? ` "${command}"` : ""}. Use: substation check [app folder ...], or substation guide.`);
+  console.error(`Unknown command${command ? ` "${command}"` : ""}. ${USAGE}`);
   process.exit(2);
 }
 
