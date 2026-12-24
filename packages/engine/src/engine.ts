@@ -101,7 +101,7 @@ export interface Engine {
   approvals(target: ArtifactRef): Promise<ApprovalRequest[]>;
   /** Record a human's answer. A run that already ended `needs_input` gets a continuation run. */
   answer(approvalId: string, answer: ApprovalAnswer): Promise<ApprovalRequest>;
-  /** Queues a new run of the same interaction for the same trigger event (used by `npm run replay`). */
+  /** Queues a new run of the same interaction for the same trigger event. */
   replay(runId: string): Promise<Run>;
   /**
    * Live events for the given artifacts (matching `artifact` or `meta.target`).

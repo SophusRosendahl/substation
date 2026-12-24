@@ -22,7 +22,7 @@ jobs:
       - run: npm run build -w shifts
       - run: npm run build -w tickets
       - run: npm run build -w documents
-      # Dev server with the mocked model: every e2e scenario over HTTP, on Pi.
+      # The end-to-end tests (tests/): every example started with the mocked model and played over HTTP, on Pi.
       - run: npm run e2e
       # The notebook (demos/build-an-agentic-app.ipynb), top to bottom in Deno's Jupyter kernel, on Pi.
       - uses: denoland/setup-deno@v2

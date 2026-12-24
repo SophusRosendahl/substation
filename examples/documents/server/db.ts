@@ -2,7 +2,7 @@
  * The app's own data: documents, comments and approval rules, each a JSON
  * record in SQLite (node:sqlite), seeded on first boot. The agent's modules
  * in agent/tools.ts read and write it through these stores. Set
- * SUBSTATION_DATA_DIR to change where the files live (replay and CI use a temp copy).
+ * SUBSTATION_DATA_DIR to change where the files live (tests use a temp copy).
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";

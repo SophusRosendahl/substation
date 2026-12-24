@@ -1,10 +1,10 @@
 /**
- * Mocked model for the no-key demo, tests, CI and replay, on Pi: serves the
+ * Mocked model for the no-key demo and the tests, on Pi: serves the
  * scenarios in `script.ts` through Pi's faux provider. For harnesses that call
  * a model over HTTP, `mock-server.ts` serves the same scenarios.
  *
  * SUBSTATION_MOCK_DELAY_MS (default 600) pauses before each step, so the UI's
- * progress line is visible; e2e and replay set it to 0.
+ * progress line is visible; the end-to-end tests shorten it.
  */
 import { fauxAssistantMessage, fauxToolCall, registerFauxProvider, type FauxResponseFactory, type Model } from "@mariozechner/pi-ai";
 import { scriptedStep, type ToolOutcome } from "./script.js";

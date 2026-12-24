@@ -35,6 +35,19 @@ npx substation check        # in an app's folder: is its agent wired correctly?
 
 It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction the OS does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
 
+## Testing an app end to end
+
+```ts
+import { startApp } from "@substation/engine/testing";
+
+const app = await startApp(new URL("..", import.meta.url));   // the folder with server.ts
+after(() => app.stop());
+await app.post("/api/tickets/t_1/comments", { body: "@agent take this one" });
+await app.until("the ticket in review", async () => (await app.json("/api/tickets/t_1")).status === "in_review");
+```
+
+It starts the app as `npm run dev` does, on the mocked model, a free port and a throwaway data folder. `app.runs(target)`, `app.detail(runId)` and `app.events(target)` read what the agent did. The repo's own end-to-end tests (`tests/`) are written with it.
+
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).

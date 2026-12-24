@@ -51,7 +51,7 @@ The engine compiles the prompt, and every harness uses it as it is: `pkg.prompt.
 
 - A harness may put its own fixed text before `system` when it cannot drop it. It must not change or reorder `system`, or add instructions about the work.
 - Text written by people reaches the prompt only inside context sections or as block quotes, never as a heading.
-- The compiled prompt is the first entry of the run's detail, which makes replay and comparing harnesses possible.
+- The compiled prompt is the first entry of the run's detail, which makes comparing harnesses possible.
 - Each context section is cut at its resolver's `maxChars` (12 000 characters by default), with a note that says so. The context is a starting point; reading more is a read-only tool, never a bigger context.
 
 ## Tools

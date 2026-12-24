@@ -153,7 +153,7 @@ export const orderPlaced = defineInteraction({
 
 **6. A test, on a real engine.** In the app's `test/` folder, like `examples/tickets/test/tickets.test.ts`: `createEngine` on `sqliteStorage(":memory:")`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and `engine.close()` in `after()`.
 
-**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in `e2e/run.ts` to guard it. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
+**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`tests/<example>.test.ts`) to guard it. That test starts the app with `startApp` from `@substation/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
 
 **8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one the OS does not run.
 

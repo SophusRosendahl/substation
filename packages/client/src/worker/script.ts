@@ -21,7 +21,7 @@
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
- * without an API key, add a scenario here (and an e2e case to guard it).
+ * without an API key, add a scenario here (and a case in tests/ to guard it).
  */
 
 export interface ToolCall {

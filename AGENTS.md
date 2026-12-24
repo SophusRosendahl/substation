@@ -30,7 +30,7 @@ There is no other entry point: no Vite plugin to add, no server to write, no fil
 - `examples/`: complete apps, all with the same layout ([README](examples/README.md)). `shifts` (`npm run dev`): the lead demo, a week's shift schedule with a chat, notes that tag the agent, and one policy that applies, proposes or refuses. `tickets` (`npm run dev:tickets`): the shortest app. `documents` (`npm run dev:documents`): the agent's edits as tracked changes, under rules the users set, on the kits. `quotes` (`npm run dev:quotes`): work in steps that people sign off.
 - `demos/`: notebook walkthroughs (Deno's Jupyter kernel).
 - `docs/`: [`guide.md`](docs/guide.md) for building an app, [`harnesses.md`](docs/harnesses.md) for the run lifecycle, the HTTP routes and writing an adapter, [`rules.md`](docs/rules.md), [`commands.md`](docs/commands.md), [`design.md`](docs/design.md), and the stories in [`tutorials/`](docs/tutorials/README.md).
-- `e2e/`: drives each demo over HTTP with the mocked model. `evals/agent-dx`: tasks for measuring coding agents; not a spec for your work.
+- `tests/`: one end-to-end test per example: the app started as `npm run dev` starts it, driven over HTTP on the mocked model (`npm run e2e`). Unit tests live in each package's and each example's `test/`.
 
 ## Rules
 
@@ -62,7 +62,7 @@ Each step in full: ["Adding an interaction" in the guide](docs/guide.md#adding-a
 4. An action for each thing it may do, with a `policy`.
 5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
 6. A test in the app's `test/` folder, on a real engine (`examples/tickets/test/tickets.test.ts`).
-7. A scenario for the mocked model (`packages/client/src/worker/script.ts`) and an e2e case (`e2e/run.ts`).
+7. A scenario for the mocked model (`packages/client/src/worker/script.ts`) and a case in the example's end-to-end test (`tests/<example>.test.ts`).
 8. `npm run check`.
 
 ## Commands
@@ -71,7 +71,7 @@ Options and environment variables: [`docs/commands.md`](docs/commands.md).
 
 - `npm install`: also builds `packages/*`.
 - `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation/engine`, so an app outside this repo has it too.
-- `npm test`: unit tests. `npm run e2e`: the demos end to end, mocked model, no network.
+- `npm test`: unit tests. `npm run e2e`: the examples end to end (`tests/`), mocked model, no network.
 - `npm run dev`: the shifts demo on http://localhost:5173, with the mocked model unless the app's `.env` has a key.
 - `npm run build`: after changing `packages/*`, so the examples pick it up.
 

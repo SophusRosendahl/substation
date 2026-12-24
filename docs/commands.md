@@ -11,7 +11,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 | `npm run dev:tickets`, `dev:documents`, `dev:quotes` | The other examples, the same way |
 | `npm run check` | Typecheck, then `substation check` on every app under `examples/` |
 | `npm test` | Unit tests of the packages and the examples |
-| `npm run e2e` | Every example end to end over HTTP, on the mocked model, with no network |
+| `npm run e2e` | The tests in `tests/`: every example end to end over HTTP, on the mocked model, with no network |
 | `npm run build` | Rebuilds `packages/*`. Run it (or `check`) after changing a package, so the examples pick it up |
 
 ## The model and the harness
@@ -29,18 +29,17 @@ Is an app's agent wired correctly? The command ships with `@substation/engine`; 
 
 ## End to end, and the other harnesses
 
-`npm run e2e` starts its own server on its own data and a free port, so it runs next to `npm run dev`. It plays shifts (cover a day off, a swap that waits for approval, a refusal), tickets (take a ticket; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, edit directly, a follow-up while the agent works) and quotes (intake, offer, PDF).
+`npm run e2e` runs the four tests in `tests/`, one per example. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play shifts (cover a day off, a swap that waits for approval, a refusal), tickets (take a ticket; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, edit directly, a follow-up while the agent works) and quotes (intake, offer, PDF).
 
-- One app: `E2E_APP=shifts node --import tsx e2e/run.ts` (`tickets`, `quotes`; the default is `documents`).
+- One example: `node --import tsx --test tests/shifts.test.ts`.
 - Another harness: `SUBSTATION_HARNESS=claude-agent npm run e2e`, or `hermes`, or `nat`. CI runs all four.
+- The tests use `startApp` from `@substation/engine/testing`, which an app of your own can use the same way.
 
 ## Less often
 
 | Command | What it does |
 | --- | --- |
 | `npm run demo` | The notebook in JupyterLab. Needs Deno (`deno jupyter --install`) and uv |
-| `npm run replay <runId>` | Re-runs a run of the documents demo against the mocked model, on a copy of the data |
-| `npm run eval` | The agent-DX eval ([`evals/agent-dx`](../evals/agent-dx/README.md)). Needs the `claude` CLI |
 | `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` | The Python client and the Hermes adapter against a fake model; `--extra nat` for the NeMo Agent Toolkit adapter |
 | `npm run build -w tickets && npm start -w tickets` | Production: the build, the API, the engine and the worker on one server, on localhost only. Before `HOST` lets anyone else reach it, give `new AgentOS({ identify })` who is calling |
 
@@ -55,7 +54,7 @@ Is an app's agent wired correctly? The command ships with `@substation/engine`; 
 | `SUBSTATION_URL` | Where a worker finds the engine, including the mount path: `http://localhost:3000/substation`. `os.serve()` sets it for the worker it starts |
 | `SUBSTATION_TOKEN` | Sent by a worker as `Authorization: Bearer …`, for an OS with `identify` |
 | `SUBSTATION_PYTHON_PROJECT` | The uv project the Python harnesses run from (default: `packages/client-py`) |
-| `SUBSTATION_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; e2e and replay use 0) |
+| `SUBSTATION_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; the end-to-end tests use 200) |
 | `SUBSTATION_DATA_DIR` | Where an app keeps its SQLite files. The default is `data/` in the app's folder |
 | `PORT` | The port for `npm run dev` and `npm start` (default 5173) |
 | `HOST` | The address `os.serve()` listens on (default `localhost`: this machine only). Substation warns when it is another address and the OS has no `identify` |
