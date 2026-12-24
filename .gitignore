@@ -14,3 +14,7 @@ demos/my-tickets
 .tools
 deno.lock
 .ipynb_checkpoints
+
+# Copies a file-sync service (iCloud Drive, Dropbox) makes on a conflict: "tools 2.ts"
+* [0-9].*
+* [0-9]
