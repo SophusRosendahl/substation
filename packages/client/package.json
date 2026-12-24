@@ -29,29 +29,21 @@
   },
   "dependencies": {
     "@substation/core": "0.0.0",
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "@mariozechner/pi-agent-core": "0.73.1",
+    "@mariozechner/pi-ai": "0.73.1"
   },
   "peerDependencies": {
-    "@mariozechner/pi-agent-core": ">=0.73.0",
-    "@mariozechner/pi-ai": ">=0.73.0",
     "@anthropic-ai/claude-agent-sdk": ">=0.3.347"
   },
   "peerDependenciesMeta": {
-    "@mariozechner/pi-agent-core": {
-      "optional": true
-    },
-    "@mariozechner/pi-ai": {
-      "optional": true
-    },
     "@anthropic-ai/claude-agent-sdk": {
       "optional": true
     }
   },
   "devDependencies": {
     "@substation/engine": "0.0.0",
-    "@anthropic-ai/claude-agent-sdk": "^0.3.347",
-    "@mariozechner/pi-agent-core": "0.73.1",
-    "@mariozechner/pi-ai": "0.73.1"
+    "@anthropic-ai/claude-agent-sdk": "^0.3.347"
   },
   "bin": {
     "substation-worker": "bin/substation-worker.js"

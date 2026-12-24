@@ -24,7 +24,7 @@ Never the harness, never the UI. Use `propose` for anything that changes what a 
 
 ## 6. Errors state the fix
 
-Errors thrown in `check` or `execute` reach the agent as tool errors, so write them for the agent. Validate your API's request bodies with zod, and word the failures with `formatZodError` from `@substation/core`.
+Errors thrown in `check` or `execute` reach the agent as tool errors, so write them for the agent. Validate your API's request bodies with zod, and word the failures with `formatZodError` from `@substation/engine`.
 
 ## 7. No Vercel dependencies
 

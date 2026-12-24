@@ -1,6 +1,5 @@
 /** Comment threads anchored to quotes, with the agent's work (from @substation/react) under each comment that tags it. */
-import { mentionsAgent, type ArtifactRef } from "@substation/core";
-import { MentionText, MentionTextarea, Questions, type TextQuote, type TextSelection } from "@substation/react";
+import { MentionText, MentionTextarea, Questions, mentionsAgent, type ArtifactRef, type TextQuote, type TextSelection } from "@substation/react";
 import { nameOf } from "@substation/kits";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

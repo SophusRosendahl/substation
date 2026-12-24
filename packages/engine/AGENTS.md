@@ -43,7 +43,7 @@ const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comm
 agent.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
 ```
 
-`defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact` and `mentionsAgent` come from `@substation/core`; `AgentOS` and `appApi` from `@substation/engine`; the hooks and components from `@substation/react`.
+An app installs two packages. Everything for the server comes from `@substation/engine` (`AgentOS`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation/react`. The worker and the default harness come with the engine.
 
 ## Adding something the agent can do
 

@@ -2,6 +2,8 @@
 
 How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, read a [story](tutorials/README.md) instead; for the harness side, [harnesses.md](harnesses.md).
 
+An app installs two packages: `@substation/engine` for the server and `@substation/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation/kits` is optional.
+
 An app meets Substation in four places:
 
 | Where | What you write | With |
@@ -116,7 +118,7 @@ The quickest start is in the page: connect the item with `useAgentic`, run the a
 await os.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note), target: `customer:${order.customerId}` } });
 ```
 
-`meta.mentionsAgent` is what a trigger filters on (`mentionsAgent` from `@substation/core` is the rule the UI uses too). `meta.target` routes the event to a page that watches another artifact.
+`meta.mentionsAgent` is what a trigger filters on (`mentionsAgent`, from `@substation/engine` on the server and `@substation/react` in the page, is one rule for both). `meta.target` routes the event to a page that watches another artifact.
 
 **3. A resolver: what the agent reads first.** `defineResolver({ name, resolve })`, next to the interaction in `agent/interactions.ts`. Fetch what the agent needs from the trigger (`parseArtifact(trigger.artifact).id`).
 
@@ -218,7 +220,7 @@ Components cover the agent's side of a page. The app still renders its own conte
 <MentionText text={c.body} about={`comment:${c.id}`} />  {/* posted text; with about, the agent's status when it tags the agent */}
 ```
 
-`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)` from `@substation/core`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
+`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
 
 They are unstyled apart from `styles.css`: restyle them through their `data-substation` attributes and the `--substation-*` CSS variables, or use the hooks and render everything yourself:
 

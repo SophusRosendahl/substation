@@ -28,3 +28,5 @@ export { AgentStatus, Proposals, Questions, RunEffects, RunSteps, summarizeInput
 export { AgentFields, type AgentField } from "./fields.js";
 export { MentionText, MentionTextarea, submitOnModEnter } from "./mention.js";
 export { EditProposals, editsOf, TextChange, TextDocument, useTextSuggestions, type TextBlock, type TextQuote, type TextSelection, type TextSuggestion } from "./text.js";
+// From @substation/core, for a page: the @agent rule the server uses, and artifact refs.
+export { mentionsAgent, parseArtifact, type ArtifactRef } from "@substation/core";

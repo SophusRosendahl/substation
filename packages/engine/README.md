@@ -4,8 +4,12 @@
 
 `AgentOS`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
+```bash
+npm install @substation/engine @substation/react   # the server and the page: all an app needs
+```
+
 ```ts
-import { AgentOS, appApi } from "@substation/engine";
+import { AgentOS, appApi, defineInteraction, defineTool } from "@substation/engine";
 
 const api = appApi({
   "GET /tickets/:id": ({ params }) => getTicket(params.id!),

@@ -3,13 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@substation/client": "0.0.0",
-    "@substation/core": "0.0.0",
     "@substation/engine": "0.0.0",
     "@substation/kits": "0.0.0",
     "@substation/react": "0.0.0",
-    "@mariozechner/pi-agent-core": "^0.73.1",
-    "@mariozechner/pi-ai": "^0.73.1",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
