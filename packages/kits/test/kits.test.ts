@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { defineInteraction, type LogEvent, type Principal, type ToolResult } from "@substation/core";
 import { createEngine, sqliteStorage } from "@substation/engine";
-import { commentThreads, taskTracker, textDocuments, type Activity, type EditRule, type Task, type TextDoc, type ThreadComment } from "../dist/index.js";
+import { commentThreads, textDocuments, type EditRule, type TextDoc, type ThreadComment } from "../dist/index.js";
 
 const user: Principal = { kind: "human", id: "u_sam", name: "Sam" };
 const docs: TextDoc[] = [
@@ -21,8 +21,6 @@ const docs: TextDoc[] = [
 ];
 const comments: ThreadComment[] = [];
 const rules: EditRule[] = [];
-const tasks: Task[] = [{ id: "t_check", title: "Check the MSA", body: "", status: "todo", assignee: "u_sam", docId: "contract", createdBy: "u_alex" }];
-const activity: Activity[] = [];
 
 const documents = {
   get: (id: string) => docs.find((d) => d.id === id),
@@ -34,23 +32,11 @@ const documents = {
 };
 const threads = commentThreads({ get: (id) => comments.find((c) => c.id === id), thread: (t) => comments.filter((c) => c.threadId === t), add: (c) => void comments.push(c) }, { documents });
 const text = textDocuments(documents, { docOf: threads.docOf, rules: (docId) => rules.filter((r) => r.docId === docId), fallback: threads.editMode });
-const board = taskTracker(
-  {
-    get: (id) => tasks.find((t) => t.id === id),
-    list: () => tasks,
-    save: (t) => void tasks.splice(tasks.findIndex((x) => x.id === t.id) >>> 0, 1, t),
-    activity: (id) => activity.filter((a) => a.taskId === id),
-    activityItem: (id) => activity.find((a) => a.id === id),
-    addActivity: (a) => void activity.push(a),
-  },
-  { people: [{ id: "u_sam", name: "Sam" }, { id: "u_alex", name: "Alex" }] },
-);
 const engine = createEngine({
   storage: sqliteStorage(":memory:"),
   claimWaitMs: 50,
   interactions: [
     defineInteraction({ name: "comment.mention", trigger: threads.trigger, context: [threads.thread, text.document, text.related], instructions: threads.instructions, tools: [text.readDocument, text.proposeEdit, threads.replyToThread] }),
-    defineInteraction({ name: "task.mention", trigger: board.trigger, context: [board.task, board.people], instructions: board.instructions, tools: [board.updateTask, board.commentOnTask, board.createTask] }),
   ],
 });
 after(() => engine.close());
@@ -149,18 +135,4 @@ test("propose_edit: problems with the quotes come back together, before any prop
   assert.match(message(result), /Edit 3 of 4: replace is the same as find/);
   assert.match(message(result), /Edits 1 and 2 quote the same text in §13 Governing Law \(s13\)/);
   assert.match(message(result), /Edit 4 of 4: .* Closest text, in §7 Limitation of Liability \(s7\)/);
-});
-
-test("tasks: the agent works on the task it was tagged on, cannot close it, and hands out follow-ups", async () => {
-  await board.comment(engine, "t_check", "@agent take this one", user);
-  const { pkg, call } = await claim();
-  assert.equal((pkg.context.task as { requestedBy: string }).requestedBy, user.id);
-  assert.equal((await call("update_task", { taskId: "t_check", status: "in_progress", assignee: "agent" })).status, "executed");
-  assert.equal((await call("update_task", { taskId: "t_check", status: "done" })).status, "denied");
-  assert.match(message(await call("comment_on_task", { taskId: "t_other", body: "x" })), /only change the task you were tagged on/);
-  assert.equal((await call("create_task", { parentId: "t_check", title: "Call the customer", body: "", assignee: "u_alex" })).status, "executed");
-  assert.match(message(await call("create_task", { parentId: "t_check", title: "x", body: "", assignee: "u_nobody" })), /No person "u_nobody"/);
-  assert.deepEqual(activity.filter((a) => a.kind === "change").map((a) => a.body), ["moved this to In progress and assigned it to Agent"]);
-  assert.equal(tasks.find((t) => t.parentId === "t_check")?.assignee, "u_alex");
-  assert.equal((await board.update(engine, "t_check", { status: "done" }, user)).status, "done");
 });

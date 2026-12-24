@@ -157,7 +157,7 @@ export const orderPlaced = defineInteraction({
 
 **8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one the OS does not run.
 
-If `@substation/kits` covers the item (text documents, comment threads, tasks, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
+If `@substation/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
 
 ## Policies and approvals
 
@@ -239,7 +239,6 @@ Without React, use `SubstationBrowserClient` from `@substation/react/client`, or
 | --- | --- | --- | --- |
 | `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
 | `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf`, `editMode` |
-| `taskTracker(store, { people })` | `update_task` (never `done`), `comment_on_task`, `create_task` (only on the task the agent was tagged on) | `task`, `people` | `trigger`, `instructions`, `create` / `update` / `comment` (people's changes: stored, recorded) |
 | `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step tools, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
 
 ```ts

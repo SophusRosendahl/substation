@@ -24,7 +24,6 @@ The exact options and part names are in each file's header and in [`examples/doc
 
 - `textDocuments` (`src/text.ts`): `read_document`, `propose_edit` (quote checks; approval rules as policy), resolvers `document`, `related`.
 - `commentThreads` (`src/threads.ts`): @agent trigger, `thread` resolver, `reply_to_thread`, instructions, `post` (a person's comment).
-- `taskTracker` (`src/tasks.ts`): trigger, `task` and `people` resolvers, `update_task`, `comment_on_task`, `create_task`, instructions, `create` / `update` / `comment` (people's changes).
 - `workflowSteps` (`src/steps.ts`): work in steps that people sign off (`signOff`) before the next starts. `trigger(name)` and `instructions(name)` per step, `step` resolver, `set_field`, `submit_step`, `own` / `saveData` / `flowOf` (as `within`) for the app's own step tools, `start` / `comment` / `approve` (people's changes). A sign-off is a person's change, not a proposal.
 
 Tests on a real engine: `test/kits.test.ts`.

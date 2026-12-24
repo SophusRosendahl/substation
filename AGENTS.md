@@ -24,7 +24,7 @@ There is no other entry point: no Vite plugin to add, no server to write, no fil
 - `packages/core`: the contract and the three define helpers. [README](packages/core/README.md)
 - `packages/engine`: `AgentOS`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
 - `packages/react`: `useAgentic`, hooks and components for the agent's work. [README](packages/react/README.md)
-- `packages/kits`: ready-made agent modules (text documents, comment threads, tasks, workflow steps). Use one before writing your own. [README](packages/kits/README.md)
+- `packages/kits`: ready-made agent modules (text documents, comment threads, work in steps). Use one before writing your own. [README](packages/kits/README.md)
 - `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
 - `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
 - `examples/`: complete apps, all with the same layout ([README](examples/README.md)). `shifts` (`npm run dev`): the lead demo, a week's shift schedule with a chat, notes that tag the agent, and one policy that applies, proposes or refuses. `tickets` (`npm run dev:tickets`): the shortest app. `documents` (`npm run dev:documents`): the agent's edits as tracked changes, under rules the users set, on the kits. `quotes` (`npm run dev:quotes`): work in steps that people sign off.
