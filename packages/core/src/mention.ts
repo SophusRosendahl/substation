@@ -4,7 +4,7 @@
  * change (`meta.mentionsAgent`) and to decide where the UI shows the agent's
  * status, so both sides follow one rule.
  */
-export const MENTION = /(^|\s)@agent\b/i;
+const MENTION = /(^|\s)@agent\b/i;
 
 export function mentionsAgent(text: string): boolean {
   return MENTION.test(text);

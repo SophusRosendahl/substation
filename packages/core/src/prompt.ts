@@ -7,7 +7,7 @@ import type { CompiledPrompt, Continuation, LogEvent, Principal, PromptCut } fro
 import type { ResolverDefinition } from "./define.js";
 
 /** A context section's budget when its resolver sets none, in characters. */
-export const DEFAULT_MAX_CHARS = 12_000;
+const DEFAULT_MAX_CHARS = 12_000;
 
 /** A name for prompts: one line, so it can't start a heading or pose as instructions. */
 const oneLine = (text: string) => text.replace(/[\r\n\t]+/g, " ").trim();
@@ -33,7 +33,7 @@ export interface PromptInput {
 }
 
 /** One context section: the resolver's `render`, or pretty JSON; cut to its budget. */
-export function renderSection(resolver: ResolverDefinition, value: unknown): { text: string; cut?: number } {
+function renderSection(resolver: ResolverDefinition, value: unknown): { text: string; cut?: number } {
   let text: string;
   if (resolver.render) {
     try {
@@ -74,7 +74,7 @@ function continuationSection(c: Continuation): string {
 }
 
 /** One input as a line: when, who, what changed, and the event's meta (small scalars only). */
-export function describeInput(e: LogEvent): string {
+function describeInput(e: LogEvent): string {
   const who = oneLine(e.actor.name ?? e.actor.id);
   const meta = Object.entries(e.meta ?? {})
     .map(([k, v]) => `${k}=${oneLine(String(v))}`)

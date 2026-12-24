@@ -101,8 +101,6 @@ export interface Engine {
   approvals(target: ArtifactRef): Promise<ApprovalRequest[]>;
   /** Record a human's answer. A run that already ended `needs_input` gets a continuation run. */
   answer(approvalId: string, answer: ApprovalAnswer): Promise<ApprovalRequest>;
-  /** Queues a new run of the same interaction for the same trigger event. */
-  replay(runId: string): Promise<Run>;
   /**
    * Live events for the given artifacts (matching `artifact` or `meta.target`).
    * `onClose` is called if the engine closes first. Returns unsubscribe.
@@ -1003,25 +1001,6 @@ export function createEngine(options: EngineOptions): Engine {
     return cancelled ?? (await requireRun(runId));
   }
 
-  async function replay(runId: string): Promise<Run> {
-    assertOpen();
-    const original = await requireRun(runId);
-    interactionOf(original);
-    const run: Run = { ...original, id: id("r"), status: "queued", createdAt: new Date().toISOString() };
-    delete run.harness;
-    delete run.summary;
-    await storage.insertRun(run);
-    await emit({
-      artifact: `run:${run.id}`,
-      change: "created",
-      actor: { kind: "system", id: "replay" },
-      cause: { event: run.trigger, run: original.id },
-      meta: { target: run.about, status: "queued", interaction: run.interaction },
-    });
-    wakeClaimers();
-    return run;
-  }
-
   // --- approval requests ----------------------------------------------------
   const approvalWaiters = new Map<string, Set<() => void>>();
   const wakeApproval = (approvalId: string) => approvalWaiters.get(approvalId)?.forEach((w) => w());
@@ -1293,7 +1272,6 @@ export function createEngine(options: EngineOptions): Engine {
   return {
     storage,
     interactions,
-    replay: tracked(replay),
     requestApproval: tracked(requestApproval),
     approval: tracked(approval),
     approvals: async (target) => {
