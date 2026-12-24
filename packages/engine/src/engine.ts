@@ -1110,7 +1110,7 @@ export function createEngine(options: EngineOptions): Engine {
           }
           continue;
         }
-        await setRunStatus(run, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min). Trigger the interaction again, or replay the run.` }, SYSTEM, ["running"]);
+        await setRunStatus(run, { status: "failed", summary: `The harness stopped responding (no tool call for ${minutes} min). Trigger the interaction again.` }, SYSTEM, ["running"]);
       } else {
         await setRunStatus(run, { status: "needs_input", summary: "The harness stopped waiting for an answer. Answering the open question starts a new run." }, SYSTEM, ["awaiting_approval"]);
       }
