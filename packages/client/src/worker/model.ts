@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { getEnvApiKey, getModel, getModels, type Model } from "@mariozechner/pi-ai";
+import { getEnvApiKey, getModel, getModels, type Model } from "@earendil-works/pi-ai";
 import { mockModel } from "./mock.js";
 
 /** The app's .env: the worker runs in the app's folder. */

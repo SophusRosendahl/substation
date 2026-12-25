@@ -1,11 +1,11 @@
 /**
- * Run a context package on Pi's agent loop (@mariozechner/pi-agent-core).
+ * Run a context package on Pi's agent loop (@earendil-works/pi-agent-core).
  * Every tool call goes through the engine; the harness never applies policy.
  *
  *     await workLoop(client, (pkg, { signal }) => runWithPi(pkg, client, { model, signal }), { signal });
  */
-import { Agent, type AgentEvent, type AgentTool } from "@mariozechner/pi-agent-core";
-import type { AssistantMessage, Model } from "@mariozechner/pi-ai";
+import { Agent, type AgentEvent, type AgentTool } from "@earendil-works/pi-agent-core";
+import type { AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { ContextPackage, ToolSpec } from "@substation-ai/core";
 import type { SubstationClient, RunEnd } from "./index.js";
 import { runSession, STOPPED_SUMMARY, type RunSession } from "./session.js";

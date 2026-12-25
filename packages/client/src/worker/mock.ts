@@ -6,7 +6,7 @@
  * SUBSTATION_MOCK_DELAY_MS (default 600) pauses before each step, so the UI's
  * progress line is visible; the end-to-end tests shorten it.
  */
-import { fauxAssistantMessage, fauxToolCall, registerFauxProvider, type FauxResponseFactory, type Model } from "@mariozechner/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, registerFauxProvider, type FauxResponseFactory, type Model } from "@earendil-works/pi-ai";
 import { scriptedStep, type ToolOutcome } from "./script.js";
 
 let model: Model<any> | undefined;

@@ -8,7 +8,7 @@ import {
   type Context,
   type FauxResponseStep,
   type StreamOptions,
-} from "@mariozechner/pi-ai";
+} from "@earendil-works/pi-ai";
 import type { SubstationClient } from "../src/index.js";
 import { runWithPi } from "../src/pi.js";
 import { claimedRun, human } from "./setup.js";
