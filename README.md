@@ -9,24 +9,17 @@
 
 # Substation: your Agent OS in a Box
 
-Substation makes it easy to build an AI agent-native web app. Four things get easy:
+Substation makes it easy to build an AI agent-native web app. If you want to agentic applications where humans and agent collaborate, you may face the following challenges:
+- **Connecting front-end components interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code.
+- **You need to write and maintain evals matching the front-end.** Connecting a new front-end feature to and agent or rewriting a prompt, may change your eval cases. You need to keep track yourself
+- **You get tied to one agent harness.** Moving from one agent SDK to another means rewriting the integration.
 
-- **Connecting front-end interactions to the agent and your back end.** Wrap the saves your page already has; say which changes wake the agent and which of your functions it may call.
-- **Writing and configuring prompts.** Substation writes the generic parts. You add what your app wants, as cases of input and right output, in one file.
-- **Evals.** The same file is the test: each case is played on the model, and you see whether the agent did what you wrote.
+Substation accelerates your development of agentic applications by doing in four ways:
+
+- **Connecting front-end interactions to the agent.** Build you front-end components and interactions; declare which components to connect with an agent; say which changes wake the agent and which of your functions it may call.
+- **Set up agent functions that connect to front-end and back-end.** Easily define interactions. Auto-generate function descriptions.
+- **Evals.** From your connections and functions, auto-generate evals cases
 - **Switching harnesses and models.** Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit, and any model behind them. One setting; your app does not change.
-
-## The problems it removes
-
-If you are building an agentic operating system, where agents work across your front end and your back end on the same things your users work on, you will meet these:
-
-- **Every part of the app gets wired to the agent separately.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code.
-- **The rules live in prompts.** What the agent may change, and what needs a person's yes, is written as instructions the model can ignore.
-- **Nobody can see what the agent did.** Its changes are scattered over your tables, with no record of why, and no way for a user to stop one before it lands.
-- **You are tied to one harness.** Moving from one agent SDK to another means rewriting the integration.
-- **You cannot tell whether it behaves.** A prompt change that fixes one case breaks another, and you find out from a user.
-
-Substation is one layer in between. Each part of your app connects to it once, and so does each harness. It checks every call the agent makes against your rules (apply it, hold it for a person, or refuse it) and keeps people's changes and the agent's in one log.
 
 ## Try it
 
