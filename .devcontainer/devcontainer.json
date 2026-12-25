@@ -1,12 +1,11 @@
 {
   "name": "Substation",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
-  "features": {
-    "ghcr.io/devcontainers/features/python:1": { "installJupyterlab": true }
-  },
-  // Deno runs the notebook in demos/ (its Jupyter kernel); npm install also builds the packages.
-  "postCreateCommand": "curl -fsSL https://deno.land/install.sh | sh -s -- -y && ~/.deno/bin/deno jupyter --install && npm install",
-  "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.deno/bin" },
+  // Lets `gh codespace ssh` in.
+  "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
+  // Installs uv, Jupyter and Deno (for the notebook in demos/), then the packages.
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
   "forwardPorts": [5173, 5180],
   "portsAttributes": {
     "5173": { "label": "Example app (npm run dev)", "onAutoForward": "openPreview" },
