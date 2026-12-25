@@ -9,20 +9,20 @@
 
 # Substation: your Agent OS in a Box
 
-Substation makes it easy to build an AI agent-native web app. If you want to build agentic applications where humans and agents collaborate, you may face the following challenges:
+The world is moving applications where humans and AI agents work together and interact with the same the same artefacts and components. Comment threads, document edits, task tickets, workflow process steps. These may be referred to as agent native applications or agentic operating systems (OS). These require a lot of plumbing between front-end, back-end and AI agents - challenges may include:
 
-- **Connecting front-end components and interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code.
-- **You need to write and maintain evals matching the front-end.** Connecting a new front-end feature to an agent, or rewriting a prompt, may change your eval cases. You need to keep track yourself.
+- **Boiler-plate code to connect front-end components and interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code. That also needs to be maintained.
+- **You need to write and maintain evals matching the front-end.** Agentic systems are stochastic and you need eval cases to check if your agent behaves the way you want. Connecting a new front-end feature to an agent, or rewriting a prompt, will change your eval cases. You need to keep track yourself and maintain a growing list of eval cases.
 - **You get tied to one agent harness.** Moving from one agent SDK to another means rewriting the integration.
 
 Substation accelerates your development of agentic applications in four ways:
 
 - **Connecting front-end interactions to the agent.** Build your front-end components and interactions; declare which components to connect with an agent; say which changes wake the agent and which of your functions it may call.
 - **Set up agent functions that connect to front-end and back-end.** Easily define interactions. The descriptions the agent reads are generated from your definitions.
-- **Evals.** From your connections and functions, Substation generates the eval file: every input, and the functions allowed for it. You add the cases, and one command runs them.
+- **Automated evals.** You wire connections and describe intent, substation generates the eval file: every input, and the functions allowed for it.
 - **Switching harnesses and models.** Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit, and any model behind them. One setting; your app does not change.
 
-## Try the apps
+## See it
 
 Four toy apps showing what you can build. Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
 
