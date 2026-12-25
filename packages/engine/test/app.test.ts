@@ -154,3 +154,31 @@ test("Substation in production: says to build first when there is no web build",
   });
   await assert.rejects(system.serve({ app, port: await freePort() }), /Run npm run build first/);
 });
+
+test("Substation without a front end: serve() runs the engine and the API, and events() reads the log", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const saved = process.env.SUBSTATION_WORKER;
+  process.env.SUBSTATION_WORKER = "off";
+  const data = mkdtempSync(path.join(tmpdir(), "substation-headless-"));
+  const station = new Substation({ api, data });
+  t.after(async () => {
+    await station.stop();
+    rmSync(data, { recursive: true, force: true });
+    if (saved === undefined) delete process.env.SUBSTATION_WORKER;
+    else process.env.SUBSTATION_WORKER = saved;
+  });
+  const port = await freePort();
+  await station.serve({ port, host: "127.0.0.1" });
+  const base = `http://127.0.0.1:${port}`;
+  assert.deepEqual(await (await fetch(`${base}/api/notes/n1`)).json(), { id: "n1", title: "First" });
+  assert.equal((await fetch(`${base}/substation/runs?target=note:n1`)).status, 200);
+  const page = await fetch(base);
+  assert.equal(page.status, 404);
+  assert.match(await page.text(), /station\.serve\(\{ app \}\)/);
+
+  const actor = { kind: "human", id: "u_1", name: "Sam" } as const;
+  await station.record({ artifact: "note:n1", change: "updated", actor });
+  await station.record({ artifact: "note:n2", change: "updated", actor });
+  assert.deepEqual((await station.events()).map((e) => e.artifact), ["note:n1", "note:n2"]);
+  assert.deepEqual((await station.events("note:n2")).map((e) => e.artifact), ["note:n2"]);
+});

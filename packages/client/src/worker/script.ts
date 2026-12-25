@@ -16,6 +16,7 @@
  * - "@agent implement the first comment" on the contract: take the earliest
  *   comment in other_comments that asks for a number of days on a passage
  *   like "thirty (30) days", and propose that change.
+ * - hello (tutorials/1-hello-agent.ipynb): greet the guest who arrived with say_hello.
  * - quotes (examples/quotes), for the example email from Nordlys Design: fill
  *   the intake (no delivery address), offer desks at 18% off (so the sales
  *   manager signs off too), make the PDF; on a step's "@agent the delivery
@@ -375,6 +376,15 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
   if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
   if (tools.includes("create_file") && tools.includes("update_ticket")) return ticketWorkStep(prompt, turn, results);
+  // The first tutorial (tutorials/1-hello-agent.ipynb): greet the guest by name, with what the app knows about them.
+  if (tools.includes("say_hello")) {
+    const [guestId, name, city] = ["id", "name", "from"].map((key) => field(prompt, key));
+    const hello = [
+      [call("say_hello", { guestId, message: `Hello ${name}, welcome! I hope the trip from ${city} was easy.` })],
+      [call("finish", { outcome: "done", summary: `Said hello to ${name}.` })],
+    ];
+    return hello[Math.min(turn, hello.length - 1)]!;
+  }
   // An interaction that says "A person tagged you on this <item>.": the tickets scenarios, else an honest answer.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {

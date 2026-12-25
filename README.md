@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/substation.svg" alt="Substation: your Agent OS in a box. Substation sits in the middle and connects three things: your front end (components and interactions), your back end (your functions and data), and the agent, which is a harness with an LLM behind it." width="100%">
+  <img src="docs/assets/hero.svg" alt="Someone tags @agent in a comment in your app. A spark runs along a wire to Sparky, the Substation transformer, which checks every tool call against policy and plugs into the agent harness you use: Pi, the Claude Agent SDK, Hermes or the NeMo Agent Toolkit. The agent's edit comes back to the app as a tracked change." width="100%">
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
 </p>
 
-# Substation: your Agent OS in a Box
+# <img src="docs/assets/sparky.svg" alt="" width="40" align="top"> Substation: your Agent OS in a Box
 
 Substation makes it easy to build an AI agent-native web app. If you want to build agentic applications where humans and agents collaborate, you may face the following challenges:
 

@@ -78,6 +78,8 @@ await station.serve({ app: import.meta.dirname, hint: "what to try first" });  /
 
 `tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
+Without `app`, `station.serve()` runs the engine, your API and the agent with no front end. `await station.events()` reads the event log, or one item's part of it: `station.events("ticket:t_1")`.
+
 `station.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new Substation({ identify })` who is calling (see [Beyond localhost](#beyond-localhost)).
 
 ## Connecting an item in React
