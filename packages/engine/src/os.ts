@@ -72,6 +72,8 @@ export interface ServeOptions {
   port?: number;
   /** The address to listen on. Default: HOST, else "localhost", so only this machine reaches the server. */
   host?: string;
+  /** What to try first, printed with the address once the app and the agent are ready: `Select a clause and comment "@agent …"`. */
+  hint?: string;
 }
 
 /** How a notebook shows a value: Jupyter frontends (Deno's kernel included) call this symbol. */
@@ -167,7 +169,7 @@ export class AgentOS {
    * it shows the app. SUBSTATION_WORKER=off starts no worker, for one you run
    * elsewhere (`substation-worker` with SUBSTATION_URL).
    */
-  async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost" }: ServeOptions) {
+  async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost", hint }: ServeOptions) {
     if (this.#vite || this.#server) await this.stop();
     const root = path.resolve(app);
     warnIfOpen(host, this.#identify);
@@ -175,7 +177,7 @@ export class AgentOS {
     else await this.#serveDev(root, port, host);
     this.url = `http://localhost:${port}`;
     console.log(`[substation] Serving ${path.basename(root)} on ${this.url}`);
-    if (process.env.SUBSTATION_WORKER !== "off") this.#startWorker(root, `${this.url}/substation`);
+    if (process.env.SUBSTATION_WORKER !== "off") this.#startWorker(root, `${this.url}/substation`, hint);
     return this.view();
   }
 
@@ -262,7 +264,7 @@ export class AgentOS {
     return createEngine({ interactions: this.#interactions, storage: sqliteStorage(path.join(this.#data, "substation.db")) });
   }
 
-  #startWorker(root: string, url: string) {
+  #startWorker(root: string, url: string, hint?: string) {
     const file = resolveWorker(root);
     const [provider = ""] = this.model?.split("/") ?? [];
     const env: Record<string, string | undefined> = { ...process.env, SUBSTATION_URL: url, SUBSTATION_HARNESS: this.harness };
@@ -281,6 +283,13 @@ export class AgentOS {
     if (!("deno" in process.versions)) {
       worker.stdout?.pipe(process.stdout);
       worker.stderr?.pipe(process.stderr);
+      // The last thing a person sees after starting the app: where to go and what to try.
+      const ready = (chunk: Buffer) => {
+        if (!String(chunk).includes("waiting for runs")) return;
+        worker.stdout?.off("data", ready);
+        setImmediate(() => console.log(`\n  Ready. Open ${this.url}${hint ? `\n  Try:  ${hint}` : ""}\n`));
+      };
+      worker.stdout?.on("data", ready);
     }
     worker.on("error", (err) => console.error(`[substation] Could not start the agent's worker: ${err.message}. It needs Node 22.13+ on the PATH.`));
     worker.on("exit", (code, signal) => {

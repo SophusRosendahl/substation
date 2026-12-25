@@ -15,5 +15,5 @@ export PATH="$HOME/.jupyter/bin:$PATH"
 curl -fsSL https://deno.land/install.sh | sh -s -- -y --no-modify-path
 deno jupyter --install
 
-# The packages and the examples; npm install also builds packages/*.
-npm install
+# The packages and the examples, exactly as the lockfile has them; this also builds packages/*.
+npm ci

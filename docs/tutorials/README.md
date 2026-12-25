@@ -1,34 +1,20 @@
 # Tutorials
 
-Walkthroughs for developers: what you can build with Substation, and how little it takes. They run with no API key: a mocked model plays the agent.
-
-```bash
-git clone https://github.com/SophusRosendahl/substation.git && cd substation
-npm install
-npm run dev        # http://localhost:5173
-```
-
-## Start here
-
-[**A shift schedule you run with an agent**](shifts.md) (`npm run dev`, fifteen minutes). A manager and an agent keep a café's week together: a chat, notes on a shift, and one policy that applies, proposes or refuses each change. The agent's work is blocks moving on a grid.
-
-## The parts, one at a time
-
-Four short ones on the smallest app, a ticket tracker (`npm run dev:tickets`). Tutorial 1 reads it; tutorials 2 and 3 have you add to it, a few lines each:
+For developers who have tried [the apps](../../README.md#try-the-apps) and want to build their own. The tutorials go from an empty folder to an agent in an app you already have. They need no API key: a mocked model plays the agent.
 
 | | Tutorial | You type | What you learn |
 | --- | --- | --- | --- |
-| 1 | [Tag the agent on a ticket](01-tag-the-agent.md) | `@agent take this one` | The three places an app meets the agent: the page, the tools, the interaction |
+| 1 | [**Build an agentic app**](../../demos/build-an-agentic-app.ipynb), a notebook | `@agent take this one` | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new AgentOS()` |
 | 2 | [Let it act, within limits](02-within-limits.md) | `@agent close this` | Policies: what the agent does alone, and what waits for a person |
 | 3 | [When it needs to ask](03-ask-first.md) | `@agent take this one, and ask me who should review it` | Questions: the agent asks, and the answer continues the work |
-| 4 | [Bring it to your own app](04-your-own-app.md) | | The same four changes in an app you already have, or in a new one |
+| 4 | [Bring it to your own app](04-your-own-app.md) | | The same steps in an app you already have, or in a new one |
 
-`npm run e2e` (the tests in `tests/`) plays the shifts tutorial and the first ticket tutorial on every change to the repo, so what you read there is what the code does.
+Tutorial 1 runs in Jupyter ([how](../../demos/README.md)), or in a GitHub Codespace with nothing to install. Prefer reading to running? [Tag the agent on a ticket](01-tag-the-agent.md) walks through the same app as finished code.
 
-## More to build
+Tutorials 2 and 3 have you add a few lines to the ticket app in [`examples/tickets`](../../examples/tickets) (`npm run dev:tickets`).
 
-The same parts, in larger apps:
+## A longer read
 
-- **A document editor where the agent's edits are tracked changes.** `npm run dev:documents`: comment `@agent align this with our liability cap` on a contract clause. The agent proposes edits, and the people using the app set the rules for which ones need approval. ([`examples/documents`](../../examples/documents))
-- **Work in steps that people sign off.** `npm run dev:quotes`: the agent fills in a quote, a person approves each step, and the agent makes the PDF. ([`examples/quotes`](../../examples/quotes))
-- **The first tutorial as a notebook**, building the ticket tracker from an empty folder, cell by cell. `npm run demo` (needs Deno and uv). ([`demos/build-an-agentic-app.ipynb`](../../demos/build-an-agentic-app.ipynb))
+[A shift schedule you run with an agent](shifts.md) explains how the shifts app is built: a chat, notes on a shift, and one policy that applies, proposes or refuses each change.
+
+`npm run e2e` (the tests in `tests/`) plays every app on each change to the repo, so what you read here is what the code does.

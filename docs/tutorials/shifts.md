@@ -7,7 +7,7 @@ An agent that answers in text cannot help here. "Jonas could cover Thursday" is 
 ## See it
 
 ```bash
-npm run dev        # http://localhost:5173
+npm run dev:shifts        # http://localhost:5173
 ```
 
 **1. Tell it what happened.** In the chat on the right, write:

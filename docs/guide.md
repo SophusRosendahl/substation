@@ -73,7 +73,7 @@ export const os = new AgentOS({ interactions: Object.values(interactions), api }
 // server.ts
 import { os } from "./agent/os.js";
 
-await os.serve({ app: import.meta.dirname });
+await os.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
 ```
 
 `tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.

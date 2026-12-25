@@ -5,10 +5,12 @@
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
   // Installs uv, Jupyter and Deno (for the notebook in demos/), then the packages.
   "postCreateCommand": "bash .devcontainer/setup.sh",
+  // On opening: a short note in the terminal, then the document review app, shown in a preview tab.
+  "postAttachCommand": "bash .devcontainer/start.sh",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
   "forwardPorts": [5173, 5180],
   "portsAttributes": {
-    "5173": { "label": "Example app (npm run dev)", "onAutoForward": "openPreview" },
+    "5173": { "label": "Example app", "onAutoForward": "openPreview" },
     "5180": { "label": "The notebook's app", "onAutoForward": "notify" }
   },
   "customizations": {

@@ -2,4 +2,4 @@
 // (`npm run build && npm start`: the build in dist): its pages, its API, Substation and the agent's worker.
 import { os } from "./agent/os.js";
 
-await os.serve({ app: import.meta.dirname });
+await os.serve({ app: import.meta.dirname, hint: "open a ticket and comment: @agent take this one" });

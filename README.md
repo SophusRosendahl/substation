@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/substation.svg" alt="Substation: your Agent OS in a box. Without it, every part of your app (a chat, a comment, a shift, a ticket) is wired separately to every agent harness: sixteen connections. With it, each part and each harness connects once to Substation, which checks a policy on every call and keeps one event log." width="100%">
+  <img src="docs/assets/substation.svg" alt="Substation: your Agent OS in a box. Substation sits in the middle and connects three things: your front end (components and interactions), your back end (your functions and data), and the agent, which is a harness with an LLM behind it." width="100%">
 </p>
 
 <p align="center">
@@ -9,143 +9,52 @@
 
 # Substation: your Agent OS in a Box
 
-Substation makes it easy to build an AI agent-native web app. If you want to agentic applications where humans and agent collaborate, you may face the following challenges:
-- **Connecting front-end components interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code.
-- **You need to write and maintain evals matching the front-end.** Connecting a new front-end feature to and agent or rewriting a prompt, may change your eval cases. You need to keep track yourself
+Substation makes it easy to build an AI agent-native web app. If you want to build agentic applications where humans and agents collaborate, you may face the following challenges:
+
+- **Connecting front-end components and interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code.
+- **You need to write and maintain evals matching the front-end.** Connecting a new front-end feature to an agent, or rewriting a prompt, may change your eval cases. You need to keep track yourself.
 - **You get tied to one agent harness.** Moving from one agent SDK to another means rewriting the integration.
 
-Substation accelerates your development of agentic applications by doing in four ways:
+Substation accelerates your development of agentic applications in four ways:
 
-- **Connecting front-end interactions to the agent.** Build you front-end components and interactions; declare which components to connect with an agent; say which changes wake the agent and which of your functions it may call.
-- **Set up agent functions that connect to front-end and back-end.** Easily define interactions. Auto-generate function descriptions.
-- **Evals.** From your connections and functions, auto-generate evals cases
+- **Connecting front-end interactions to the agent.** Build your front-end components and interactions; declare which components to connect with an agent; say which changes wake the agent and which of your functions it may call.
+- **Set up agent functions that connect to front-end and back-end.** Easily define interactions. The descriptions the agent reads are generated from your definitions.
+- **Evals.** From your connections and functions, Substation generates the eval file: every input, and the functions allowed for it. You add the cases, and one command runs them.
 - **Switching harnesses and models.** Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit, and any model behind them. One setting; your app does not change.
 
-## Try it
+## Try the apps
 
-This is the developer's side: what you write, and the loop you work in. Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
+Four toy apps showing what you can build. Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
 
 ```bash
 git clone https://github.com/SophusRosendahl/substation.git && cd substation
 npm install
+npm run dev:documents
 ```
 
-Or with nothing to install: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
-
-An app meets Substation in five places. These are from [`examples/shifts`](examples/shifts), a café's weekly schedule.
-
-**A tool** is one of your app's own functions, with a policy. This one policy decides each call: applied, held for the manager, or refused:
-
-```ts
-export const assignShiftTo = defineTool({
-  name: "assign_shift",
-  description: "Give a shift to a person, or open it with person: null. …",
-  input: assignment.extend({ shiftId }),
-  target: () => "schedule:week",
-  policy: ({ shiftId, person }) => {
-    const shift = getShift(shiftId);
-    const problem = person ? whyNot(shift, person) : undefined;                    // the café's hard rules
-    if (problem) return { decision: "deny", reason: problem };
-    const held = shift.person && !getPerson(shift.person).off.includes(shift.day); // someone has it and can work it
-    return held ? { decision: "propose" } : { decision: "auto" };
-  },
-  execute: ({ shiftId, person }) => assignShift(shiftId, { person }),              // the function a person's change uses
-});
-```
-
-**An interaction** says what wakes the agent, what it reads, and what it may use:
-
-```ts
-export const scheduleChat = defineInteraction({
-  name: "schedule.chat",
-  trigger: { on: "schedule.messaged" },
-  context: [request, schedule],
-  instructions: "You keep a café's weekly shift schedule for its manager. …",
-  tools: [findAvailable, assignShiftTo, markTimeOff, replyInChat],
-});
-```
-
-**The server** is one object: your pages, your API, the engine and the agent's worker on one port.
-
-```ts
-export const os = new AgentOS({ interactions: Object.values(interactions), api }); // agent/os.ts
-await os.serve({ app: import.meta.dirname });                                       // server.ts
-```
-
-**The page** wraps the saves it already has, and draws what the agent wants to do:
-
-```tsx
-const agent = useAgentic("schedule:week", { messaged: (body: string) => api.message(body) }, { onChange: reload });
-const { proposals, approve, reject } = useProposals("schedule:week");
-```
-
-**The intent file** says what should happen, by example. `npm run intent` writes it with every input type and the tools allowed for it; you add the cases:
-
-```yaml
-schedule.noted:                                   # a note on a shift that tags @agent
-  cases:
-    - input: "@agent give this one to {person} anyway"
-      output:
-        - assign_shift: { shiftId: "{shift}", person: "{person}" }
-          result: refused
-      note: Leave the shift as it is. Say in a note why it was refused and who could take it instead.
-      try:
-        - { shift: sat_evening_counter, person: Lena }
-```
-
-The agent's instructions are written from the cases, and the eval plays each `try` row.
-
-**The loop** you work in:
-
-```bash
-npm run dev                        # the app on http://localhost:5173, your changes reloaded
-npm run check                      # is every agent wired correctly? Errors come with the fix
-npm run eval -w shifts -- --mock   # play the cases on the mocked model; drop --mock to use your key
-SUBSTATION_HARNESS=claude-agent npm run dev   # another harness (pi, claude-agent, hermes, nat), same app
-```
-
-For a real model, copy `examples/shifts/.env.example` to `.env` there and set one API key (Anthropic, OpenAI, Gemini, Fireworks, or Alibaba Cloud for Qwen). Then change something: add a case to [`examples/shifts/agent/intent.yaml`](examples/shifts/agent/intent.yaml), or a rule to the policy in [`agent/tools.ts`](examples/shifts/agent/tools.ts), and run the eval again.
-
-## See what you can build
-
-Four toy apps showing what you can build, each started from the repo root:
-
-| App | Start | What it shows |
-| --- | --- | --- |
-| [**Documents**](examples/documents) | `npm run dev:documents` | The agent's edits as tracked changes, under approval rules your users set per section. Select "two (2) times" in §7 and comment `@agent align this with our liability cap in the playbook` |
-| [**Shifts**](examples/shifts) | `npm run dev` | One policy that applies, proposes or refuses. Write `Maria is out Thursday, cover her shift` in the chat |
-| [**Tickets**](examples/tickets) | `npm run dev:tickets` | The shortest app. Comment `@agent take this one` on a ticket |
-| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Work in steps that people sign off |
+The terminal ends with the address to open and what to try there. Or with nothing to install: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
 
 ![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 
-## What you get
+| App | Start | Try this |
+| --- | --- | --- |
+| [**Documents**](examples/documents) | `npm run dev:documents` | Select "two (2) times" in §7 and comment `@agent align this with our liability cap in the playbook`. The agent's edits arrive as tracked changes |
+| [**Shifts**](examples/shifts) | `npm run dev:shifts` | Write `Maria is out Thursday, cover her shift` in the chat. One rule applies, proposes or refuses each change |
+| [**Tickets**](examples/tickets) | `npm run dev:tickets` | Open a ticket and comment `@agent take this one` |
+| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Click "Use the example email" and start the quote. The agent works in steps, and a person signs off each one |
 
-- **A policy check on every call.** The engine checks each tool call against its policy: apply it, hold it for a person, or refuse it. Not the model, not the harness, not the page.
-- **Proposals that do not block.** What needs approval waits where it belongs in your page; the agent carries on. If the data moved on meanwhile, the proposal is marked stale instead of applied.
-- **Questions.** The agent can ask before it acts. The question waits in the log, for a minute or a week, and the answer continues the work.
-- **One log.** People's changes and the agent's, in one append-only record, with every run's prompt and calls.
-- **Any harness, any model.** Four harnesses today, in TypeScript and Python, behind one HTTP contract. Swap one for another and your app does not change.
-- **Rules your users set.** A policy is a function, so it can read what people decided in your app: "edits to §12 need approval".
-- **Intent and evals in one file.** For each kind of input, cases of what a person writes and what the agent should do. The agent's instructions are written from them, and `npm run eval` plays them on your model.
+## Tutorials
 
-Substation is not an agent loop and never calls a model. It is the part in between.
+When you want to build your own, the tutorials go from an empty folder to an agent in an app you already have:
 
-## Where next
+| | Tutorial | What you learn |
+| --- | --- | --- |
+| 1 | [**Build an agentic app**](demos/build-an-agentic-app.ipynb), a notebook | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new AgentOS()` |
+| 2 | [Let it act, within limits](docs/tutorials/02-within-limits.md) | Policies: what the agent does alone, and what waits for a person |
+| 3 | [When it needs to ask](docs/tutorials/03-ask-first.md) | Questions: the agent asks, and the answer continues the work |
+| 4 | [Bring it to your own app](docs/tutorials/04-your-own-app.md) | The same steps in an app you already have |
 
-- **Learn it:** [the tutorials](docs/tutorials/README.md), short walkthroughs that go from tagging the agent to bringing it into your own app.
-- **Look it up:** [the guide](docs/guide.md), everything about building an app, start to finish.
-- **Building with a coding agent?** Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
-
-## Status
-
-A v0 preview, on npm:
-
-```bash
-npm install @substation-ai/engine @substation-ai/react
-```
-
-`@substation-ai/engine` is the server side (`AgentOS`, the define helpers, the `substation` command); `@substation-ai/react` is the page side. The HTTP contract is versioned, and will change before 1.0.
+The reference for everything is [the guide](docs/guide.md). Building with a coding agent? Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
 
 ## License
 

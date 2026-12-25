@@ -3,7 +3,7 @@
 A café's weekly shift schedule that a manager and an agent keep together. The lead Substation demo: the agent's work is blocks moving on a grid, not text.
 
 ```bash
-npm run dev        # from the repo root; http://localhost:5173
+npm run dev:shifts        # from the repo root; http://localhost:5173
 ```
 
 | Where | Write | What happens |

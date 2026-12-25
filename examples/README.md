@@ -4,9 +4,9 @@ Complete apps built on Substation. Each runs on its own with `npm run dev -w <na
 
 | App | What it shows | Run |
 | --- | --- | --- |
-| [`shifts`](shifts) | The flagship. A café's shift schedule that a manager and an agent keep together: a chat, notes that tag the agent, and one policy that applies, proposes or refuses each change | `npm run dev` |
+| [`shifts`](shifts) | A café's shift schedule that a manager and an agent keep together: a chat, notes that tag the agent, and one policy that applies, proposes or refuses each change | `npm run dev:shifts` |
 | [`tickets`](tickets) | The smallest complete app, and the one to copy when you start your own: tag the agent on a ticket and it does the work | `npm run dev:tickets` |
-| [`documents`](documents) | A document with a comment pane: the agent's edits arrive as tracked changes, under approval rules your users set. Built on the ready-made kits | `npm run dev:documents` |
+| [`documents`](documents) | The flagship. A document with a comment pane: the agent's edits arrive as tracked changes, under approval rules your users set. Built on the ready-made kits | `npm run dev:documents` |
 | [`quotes`](quotes) | Work in steps that people sign off: the agent fills in a quote, a person approves each step, the agent makes the PDF | `npm run dev:quotes` |
 
 Read them in that order. Every app has the same layout:

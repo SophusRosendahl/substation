@@ -7,8 +7,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 | Command | What it does |
 | --- | --- |
 | `npm install` | Installs, and builds `packages/*`. Fails on Node older than 22.13 |
-| `npm run dev` | The shifts demo on http://localhost:5173 |
-| `npm run dev:tickets`, `dev:documents`, `dev:quotes` | The other examples, the same way |
+| `npm run dev:documents` | The document review app on http://localhost:5173. Also `dev:shifts`, `dev:tickets`, `dev:quotes`; plain `npm run dev` is the documents app |
 | `npm run check` | Typecheck, then `substation check` on every app under `examples/` |
 | `npm test` | Unit tests of the packages and the examples |
 | `npm run e2e` | The tests in `tests/`: every example end to end over HTTP, on the mocked model, with no network |
