@@ -9,7 +9,7 @@
 
 # Substation: your Agent OS in a Box
 
-Substation makes your web app agent-native: what people do in your front end reaches an AI agent, and the agent acts in your front end and your back end. Four things get easy:
+Substation makes it easy to build an AI agent-native web app. Four things get easy:
 
 - **Connecting front-end interactions to the agent and your back end.** Wrap the saves your page already has; say which changes wake the agent and which of your functions it may call.
 - **Writing and configuring prompts.** Substation writes the generic parts. You add what your app wants, as cases of input and right output, in one file.
