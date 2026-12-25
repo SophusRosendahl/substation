@@ -1,12 +1,12 @@
 /**
  * The app's own HTTP API, so an app writes routes, not a router. Substation does
  * not mediate this traffic: it is the app's API, next to the engine's.
- * `new AgentOS({ api })` serves it.
+ * `new Substation({ api })` serves it.
  *
  *   // server/api.ts
  *   export const api = appApi({
  *     "GET /tickets/:id": ({ params }) => getTicket(params.id),
- *     "POST /quotes": async ({ req, body, os }) => quotes.start(os, await body(flowInput), userOf(req)),
+ *     "POST /quotes": async ({ req, body, station }) => quotes.start(station, await body(flowInput), userOf(req)),
  *   });
  */
 import { createReadStream, existsSync, statSync } from "node:fs";
@@ -16,7 +16,7 @@ import type { z } from "zod";
 import { formatZodError, type EventInput, type LogEvent } from "@substation-ai/core";
 import { readJson } from "./http.js";
 
-/** Where an API records people's changes: the AgentOS serving it (or an engine). */
+/** Where an API records people's changes: the Substation serving it (or an engine). */
 export interface EventLog {
   record(event: EventInput): Promise<LogEvent>;
 }
@@ -30,11 +30,11 @@ export interface RouteContext {
   /** The JSON body, checked with `schema`. Failures answer 400 with the zod issues and the fields to send. */
   body<T>(schema: z.ZodType<T>): Promise<T>;
   /**
-   * The agentic OS serving this API: `os.record(event)` records a person's
+   * The Substation serving this API: `station.record(event)` records a person's
    * change after the route saved it, and the kits' doors take it
-   * (`comments.post(os, input, user)`).
+   * (`comments.post(station, input, user)`).
    */
-  os: EventLog;
+  station: EventLog;
 }
 /** A route's handler. What it returns is sent as JSON; an error with a numeric `status` answers with that status. */
 export type Route = (ctx: RouteContext) => unknown;
@@ -54,7 +54,7 @@ export interface AppApi {
    * routes. A route that writes its own response (a file) cannot be called so.
    */
   request(method: string, path: string, body?: unknown): Promise<unknown>;
-  /** Connects the API to the event log its routes record into (`ctx.os`). AgentOS does this for the API it is given. */
+  /** Connects the API to the event log its routes record into (`ctx.station`). Substation does this for the API it is given. */
   attach(log: EventLog): void;
 }
 
@@ -82,9 +82,9 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
   });
   const listed = table.map((r) => r.label).join(", ");
   let attached: EventLog | undefined;
-  const os: EventLog = {
+  const station: EventLog = {
     record: (event) => {
-      if (!attached) throw new HttpError("This API is not served by Substation yet, so its routes cannot record changes: pass it to new AgentOS({ api }).", 500);
+      if (!attached) throw new HttpError("This API is not served by Substation yet, so its routes cannot record changes: pass it to new Substation({ api }).", 500);
       return attached.record(event);
     },
   };
@@ -126,7 +126,7 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
         if (!parsed.success) throw new HttpError(`${formatZodError(parsed.error)}. Send ${shapeOf(schema)}.`);
         return parsed.data;
       };
-      const result = await route.handle({ req, res, params, body, os });
+      const result = await route.handle({ req, res, params, body, station });
       if (!res.headersSent) send(res, 200, result);
     } catch (err) {
       if (res.headersSent) return void res.end();
@@ -151,7 +151,7 @@ export function appApi(routes: Routes, { prefix = "/api" }: { prefix?: string } 
       if (!parsed.success) throw new HttpError(`${formatZodError(parsed.error)}. Send ${shapeOf(schema)}.`);
       return parsed.data;
     };
-    return route.handle({ req, res, params, body, os });
+    return route.handle({ req, res, params, body, station });
   };
   return Object.assign(api, { prefix, routes: Object.keys(routes), request, attach: (log: EventLog) => void (attached = log) });
 }

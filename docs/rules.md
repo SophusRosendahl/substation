@@ -36,7 +36,7 @@ When a tool's input can go out of date, give it a `check` that throws an error s
 
 ## 9. The agent's own changes never wake it
 
-Events whose actor is an agent never trigger interactions, so there are no loops. Neither do the engine's own `run`, `proposal` and `approval` events. People's changes are recorded from the page with `useAgentic` (`@substation-ai/react`); server code records with `os.record()` (`os` in an API route's context).
+Events whose actor is an agent never trigger interactions, so there are no loops. Neither do the engine's own `run`, `proposal` and `approval` events. People's changes are recorded from the page with `useAgentic` (`@substation-ai/react`); server code records with `station.record()` (`station` in an API route's context).
 
 ## 10. Artifact refs and `meta`
 

@@ -114,7 +114,7 @@ export interface Engine {
   /**
    * Hands over to a newer engine on the same log: ends live streams and long
    * polls at once (browsers and workers reconnect to the new engine), lets
-   * the calls in progress finish, then closes. AgentOS uses it when `add()`
+   * the calls in progress finish, then closes. Substation uses it when `add()`
    * or `tools()` replaces the engine, so a tool call that is running is not
    * cut off and run again on its retry.
    */

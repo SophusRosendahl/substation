@@ -1,4 +1,4 @@
-/** What wakes the agent, what it reads first, and what it may do. Every export is registered (agent/os.ts). */
+/** What wakes the agent, what it reads first, and what it may do. Every export is registered (agent/station.ts). */
 import { defineInteraction, defineResolver, parseArtifact } from "@substation-ai/engine";
 import { getTicket } from "../server/tickets.js";
 import { commentOnTicket, updateTicket } from "./tools.js";

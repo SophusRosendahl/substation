@@ -14,7 +14,7 @@ Substation is the plumbing between an app's own items (documents, tickets, shift
 ## Decisions
 
 - **The engine is a library.** It runs inside the app's process. Harnesses always reach it over the HTTP contract (`packages/core/src/contract.ts`), even when they run on the same machine, so the same engine can later run on its own.
-- **One entry point.** `new AgentOS({ interactions, api })` and `os.serve()`, in an app's server and in a notebook cell alike. `createEngine` and `createHandler` are what it is built on, for a server that cannot use `os.serve()`; they are not a second way.
+- **One entry point.** `new Substation({ interactions, api })` and `station.serve()`, in an app's server and in a notebook cell alike. `createEngine` and `createHandler` are what it is built on, for a server that cannot use `station.serve()`; they are not a second way.
 - **An event is a change to an artifact.** Reads, progress lines and tool calls are not events; they go in the run's detail. The log stores references, not content: an event can start a run but never feeds it content, which the agent reads from the app. Runs, proposals and approval requests are artifacts too.
 - **The engine enforces policy.** Every tool call goes through it, whichever harness or model runs the agent.
 - **Proposals do not block the agent.** `propose` returns at once. On approval the engine validates and checks again; if the data moved on, the proposal becomes `stale` instead of being applied.

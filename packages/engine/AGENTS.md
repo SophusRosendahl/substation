@@ -10,7 +10,7 @@ An app meets Substation in four places. There is no other entry point: no plugin
 
 | Where | File | What |
 | --- | --- | --- |
-| Server | `agent/os.ts`, `server.ts` | `export const os = new AgentOS({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) })`, then `await os.serve({ app: import.meta.dirname })` |
+| Server | `agent/station.ts`, `server.ts` | `export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) })`, then `await station.serve({ app: import.meta.dirname })` |
 | API | `server/api.ts` | `appApi({ "GET /tickets/:id": ... })`: the routes the page calls |
 | Agent | `agent/tools.ts`, `agent/interactions.ts`, `agent/intent.yaml` | `defineTool` (what it may do), `defineResolver` (what it reads), `defineInteraction` (what wakes it), and cases of input and right output (what it should do) |
 | Page | `src/` | `useAgentic(ref, saves)` records people's changes; `useProposals`, `<Proposals>`, `<Questions>` show the agent's |
@@ -43,12 +43,12 @@ const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comm
 agent.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
 ```
 
-An app installs two packages. Everything for the server comes from `@substation-ai/engine` (`AgentOS`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react`. The worker and the default harness come with the engine.
+An app installs two packages. Everything for the server comes from `@substation-ai/engine` (`Substation`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react`. The worker and the default harness come with the engine.
 
 ## Adding something the agent can do
 
 1. Keep each change a person can make as one function with one zod schema, in `server/`. The route validates with it; the tool's `input` extends it. People and the agent go through the same function.
-2. Record the person's change: wrap the page's save in `useAgentic`, or call `os.record({ artifact, change, actor, meta })` in the API route (`os` is in the route's context).
+2. Record the person's change: wrap the page's save in `useAgentic`, or call `station.record({ artifact, change, actor, meta })` in the API route (`station` is in the route's context).
 3. A resolver for what the agent reads first. Give it the item in full, and its neighbours as a list it can open with a read tool.
 4. A tool for each thing it may do, with a `policy`. Use `propose` for anything that changes what a person wrote, unless told otherwise.
 5. The interaction, exported from `agent/interactions.ts`. Exporting registers it.
@@ -76,6 +76,6 @@ An app installs two packages. Everything for the server comes from `@substation-
 
 - `tsx watch server.ts` in development; `vite build`, then `NODE_ENV=production tsx server.ts`.
 - With no API key a mocked model plays the agent; it knows only scripted requests. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default).
-- The server listens on localhost. Before anyone else can reach it, pass `identify` to `new AgentOS()` to say who is calling.
+- The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling.
 
 The full guide, complete example apps and the design decisions are in the repository: https://github.com/SophusRosendahl/substation

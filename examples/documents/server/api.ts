@@ -29,28 +29,28 @@ export const api = appApi({
   "GET /docs/:id": ({ params }) => docOr404(params.id!),
   "GET /docs/:id/comments": ({ params }) => threads.ofDoc(params.id!),
   // Puts a document back to its seed text: for replaying the demo (and the e2e scenarios) on the same data.
-  "POST /docs/:id/reset": async ({ params, os }) => {
+  "POST /docs/:id/reset": async ({ params, station }) => {
     const id = params.id!;
     const seeded = seed.find((d) => d.id === id) ?? fail(`No seeded document ${id}. List documents with GET /api/docs.`, 404);
     documents.saveBlocks(id, seeded.blocks);
-    await os.record({ artifact: `doc:${id}`, change: "updated", actor: user });
+    await station.record({ artifact: `doc:${id}`, change: "updated", actor: user });
     return documents.get(id);
   },
-  "POST /comments": async ({ body, os }) => comments.post(os, await body(commentInput), user),
+  "POST /comments": async ({ body, station }) => comments.post(station, await body(commentInput), user),
   "GET /rules": () => rules.all().map((r) => ({ ...r, section: r.blockId ? sectionName(documents.get(r.docId)?.blocks.find((b) => b.id === r.blockId), r.blockId) : null })),
-  "POST /rules": async ({ body, os }) => {
+  "POST /rules": async ({ body, station }) => {
     const input = await body(ruleInput);
     const doc = documents.get(input.docId) ?? fail(`No document "${input.docId}". Valid ids: ${documents.list().map((d) => d.id).join(", ")}.`);
     if (input.blockId && !doc.blocks.some((b) => b.id === input.blockId)) fail(`No section ${input.blockId} in ${doc.title}. Use a block id from GET /api/docs/${doc.id}, or omit blockId for the whole document.`);
     const { rule, replaced } = setRule(input);
-    await os.record({ artifact: `rule:${rule.id}`, change: replaced ? "updated" : "created", actor: user, meta: { target: `doc:${doc.id}` } });
+    await station.record({ artifact: `rule:${rule.id}`, change: replaced ? "updated" : "created", actor: user, meta: { target: `doc:${doc.id}` } });
     return rule;
   },
-  "DELETE /rules/:id": async ({ params, os }) => {
+  "DELETE /rules/:id": async ({ params, station }) => {
     const id = params.id!;
     const rule = rules.get(id) ?? fail(`No rule ${id}. List rules with GET /api/rules.`, 404);
     rules.remove(id);
-    await os.record({ artifact: `rule:${id}`, change: "deleted", actor: user, meta: { target: `doc:${rule.docId}` } });
+    await station.record({ artifact: `rule:${id}`, change: "deleted", actor: user, meta: { target: `doc:${rule.docId}` } });
     return { ok: true };
   },
 });

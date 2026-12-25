@@ -33,9 +33,9 @@ The file and its fields: [Intent](guide.md#intent-what-the-agent-should-do-by-ex
 
 Is an app's agent wired correctly? The command ships with `@substation-ai/engine`; each example runs it as `npm run check`, and an app of your own as `npx substation check`.
 
-- It loads the app's `agent/os.ts`, `agent/interactions.ts` and `agent/tools.ts`.
+- It loads the app's `agent/station.ts`, `agent/interactions.ts` and `agent/tools.ts`.
 - It prints JSON on stdout (every interaction with its trigger, context and tools with their policies), a one-line summary on stderr, and exits 1 on an error.
-- Errors: `not_registered` (an exported interaction the OS does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_tool` (a tool no interaction lists), `no_interactions`.
+- Errors: `not_registered` (an exported interaction Substation does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_tool` (a tool no interaction lists), `no_interactions`.
 - A new app under `examples/` also needs adding to the `tsc` list in the root `check` script.
 
 ## End to end, and the other harnesses
@@ -52,7 +52,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 | --- | --- |
 | `npm run demo` | The notebook in JupyterLab. Needs Deno (`deno jupyter --install`) and uv |
 | `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` | The Python client and the Hermes adapter against a fake model; `--extra nat` for the NeMo Agent Toolkit adapter |
-| `npm run build -w tickets && npm start -w tickets` | Production: the build, the API, the engine and the worker on one server, on localhost only. Before `HOST` lets anyone else reach it, give `new AgentOS({ identify })` who is calling |
+| `npm run build -w tickets && npm start -w tickets` | Production: the build, the API, the engine and the worker on one server, on localhost only. Before `HOST` lets anyone else reach it, give `new Substation({ identify })` who is calling |
 
 ## Environment variables
 
@@ -61,11 +61,11 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 | `SUBSTATION_HARNESS` | `pi` (default), `claude-agent`, `hermes` or `nat`. The Claude Agent SDK takes models that speak the Anthropic Messages API (`anthropic/<id>`, `alibaba/<id>`). Hermes and the NeMo Agent Toolkit are Python, need uv, and take OpenAI-compatible models (`openai/<id>`, `alibaba/<id>`). All take `mock` |
 | `SUBSTATION_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6`. The default is the first API key set in the app's `.env`, else the mock |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY` | One model key, in the app's `.env`. `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick Alibaba's region; the default is Singapore |
-| `SUBSTATION_WORKER` | `off`: `os.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere with `substation-worker` |
-| `SUBSTATION_URL` | Where a worker finds the engine, including the mount path: `http://localhost:3000/substation`. `os.serve()` sets it for the worker it starts |
-| `SUBSTATION_TOKEN` | Sent by a worker as `Authorization: Bearer …`, for an OS with `identify` |
+| `SUBSTATION_WORKER` | `off`: `station.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere with `substation-worker` |
+| `SUBSTATION_URL` | Where a worker finds the engine, including the mount path: `http://localhost:3000/substation`. `station.serve()` sets it for the worker it starts |
+| `SUBSTATION_TOKEN` | Sent by a worker as `Authorization: Bearer …`, for a Substation with `identify` |
 | `SUBSTATION_PYTHON_PROJECT` | The uv project the Python harnesses run from (default: `packages/client-py`) |
 | `SUBSTATION_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; the end-to-end tests use 200) |
 | `SUBSTATION_DATA_DIR` | Where an app keeps its SQLite files. The default is `data/` in the app's folder |
 | `PORT` | The port for `npm run dev` and `npm start` (default 5173) |
-| `HOST` | The address `os.serve()` listens on (default `localhost`: this machine only). Substation warns when it is another address and the OS has no `identify` |
+| `HOST` | The address `station.serve()` listens on (default `localhost`: this machine only). Substation warns when it is another address and Substation has no `identify` |

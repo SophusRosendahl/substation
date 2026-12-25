@@ -5,7 +5,7 @@ export {
   type PolicyVerdict, type Principal, type Proposal, type ResolverContext, type ResolverDefinition, type Run, type ToolContext,
   type ToolDefinition, type ToolResult, type TriggerDefinition,
 } from "@substation-ai/core";
-export { AgentOS, HARNESSES, type AgentOSOptions, type Harness, type ServeOptions } from "./os.js";
+export { Substation, HARNESSES, type SubstationOptions, type Harness, type ServeOptions } from "./substation.js";
 export { createEngine, EngineError, artifactType, type Engine, type EngineOptions, type EventListener } from "./engine.js";
 export { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 export { sqliteStorage, type Storage } from "./storage.js";

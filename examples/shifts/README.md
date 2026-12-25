@@ -32,7 +32,7 @@ With no API key the mocked model plays the agent and knows these three requests.
 | `server/api.ts` | The routes the page calls |
 | `agent/tools.ts` | `find_available`, `assign_shift` (with the policy), `set_time_off`, `reply_in_chat`, `note_on_shift` |
 | `agent/interactions.ts` | What the agent reads (`request`, `schedule`) and its two ways in: `schedule.chat` and `schedule.shift_note` |
-| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/App.tsx` | One `useAgentic` for the page's three saves, `useProposals` for the dashed shifts, `RunSteps` for the agent's calls |
 | `src/Week.tsx` | The grid |
 | `test/shifts.test.ts` | The three decisions on a real engine |

@@ -11,7 +11,7 @@ import { after, test } from "node:test";
 
 // The app keeps its data in SQLite files: give the test its own folder, before the app loads.
 const data = (process.env.SUBSTATION_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "substation-documents-")));
-const { os: agentOs } = await import("../agent/os.js");
+const { station: agentOs } = await import("../agent/station.js");
 const { comments } = await import("../agent/tools.js");
 const { documents } = await import("../server/db.js");
 const engine = agentOs.engine;

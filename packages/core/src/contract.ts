@@ -20,7 +20,7 @@
 
 /**
  * A reference to any artifact, as `type:id`. App artifacts (`doc:12`,
- * `comment:88`, `task:7`) and the OS's own artifacts (`run:r_1`,
+ * `comment:88`, `task:7`) and the engine's own artifacts (`run:r_1`,
  * `proposal:p_1`, `schedule:s_1`) use the same form. Surface-specific
  * artifacts carry their origin, e.g. `slack:thread:C123.456`.
  */
@@ -158,7 +158,7 @@ export interface PolicyContext {
 }
 
 // ---------------------------------------------------------------------------
-// Runs and proposals (the OS's own artifacts)
+// Runs and proposals (the engine's own artifacts)
 // ---------------------------------------------------------------------------
 
 export type RunStatus =

@@ -1,6 +1,6 @@
 /**
  * The harness worker: claims runs from the engine at SUBSTATION_URL and runs each
- * on a harness. AgentOS starts it (`new AgentOS({ harness, model, apiKey })`);
+ * on a harness. Substation starts it (`new Substation({ harness, model, apiKey })`);
  * in production run the `substation-worker` command with SUBSTATION_URL set.
  *
  * SUBSTATION_HARNESS picks the harness: "pi" (default; Pi's agent loop),

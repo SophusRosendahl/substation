@@ -16,7 +16,7 @@ Read them in that order. Every app has the same layout:
 | `server/` | The app's data and the routes the page calls |
 | `agent/tools.ts` | What the agent may do, each tool with a policy |
 | `agent/interactions.ts` | What wakes the agent, what it reads, what it is told |
-| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/` | The page |
 | `test/` | The agent's side on a real engine |
 

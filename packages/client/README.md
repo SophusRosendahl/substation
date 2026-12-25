@@ -1,8 +1,8 @@
 # @substation-ai/client
 
-What a harness uses to work for a Substation engine: claim a run, call tools through the engine, end the run. Also the ready worker that `AgentOS` starts, with adapters for Pi and the Claude Agent SDK, and the mocked model.
+What a harness uses to work for a Substation engine: claim a run, call tools through the engine, end the run. Also the ready worker that `Substation` starts, with adapters for Pi and the Claude Agent SDK, and the mocked model.
 
-An app does not import this package: `new AgentOS({ harness })` starts the worker. Use it to run a worker yourself, or to write an adapter for another harness.
+An app does not import this package: `new Substation({ harness })` starts the worker. Use it to run a worker yourself, or to write an adapter for another harness.
 
 ```bash
 SUBSTATION_URL=http://localhost:5173/substation SUBSTATION_HARNESS=pi npx substation-worker
