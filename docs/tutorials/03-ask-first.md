@@ -6,33 +6,33 @@ Some tickets cannot be finished from what is written in them. A person would ask
 
 Asking is built in: every agent can ask the person a question, with options, and the engine keeps the question until someone answers. The app decides two things.
 
-Where the question shows. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Questions` from `@substation-ai/react` and put it above the comments:
+Where the question shows. In [`src/TicketPanel.tsx`](../../examples/tickets/src/TicketPanel.tsx), import `Questions` from `@substation-ai/react` and put it above the comments:
 
 ```tsx
 <Questions target={`ticket:${id}`} />
 ```
 
-And when the agent should ask. Add a line to its instructions in [`agent/interactions.ts`](../../examples/tickets/agent/interactions.ts):
+And when the agent should ask. Add a line to `work` in [`agent/interactions.ts`](../../examples/tickets/agent/interactions.ts):
 
 ```ts
-"If the comment leaves open something only they can decide, ask them before you act.",
+"If the ticket leaves open something only the person can decide, ask them before you start.",
 ```
 
 If you skipped tutorial 2, also add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
 
 ## See it
 
-Open **Update the onboarding email** and comment:
+Open **Draft the welcome email** and comment:
 
 ```
-@agent take this one, and ask me who should review it
+@agent take this, and ask me which tone first
 ```
 
-The agent takes the ticket, then a question appears above the comments: **Who should review this when I'm done?** with **Sam** and **Alex** as buttons. Press **Alex**. The agent finishes the work and the ticket lands *in review* with Alex.
+The agent takes the ticket. Then a question appears above the comments: **Which tone should I write it in?**, with **Friendly** and **Formal** as buttons. Press **Formal**. The agent writes the draft in that tone, and the ticket moves to Done.
 
 ## How it works
 
-What happens between the question and the answer depends on the harness, and you do not need to care. Some harnesses wait inside the run. Others end the run, and the answer starts a new one that continues where the first stopped. A question can wait for a minute or a week: it is in the log, not in a process's memory.
+What happens between the question and the answer depends on the harness, and you do not need to care. Some harnesses wait inside the run. Others end the run, and the answer starts a new one that continues where the first stopped. A question can wait for a minute or a week: the log keeps it, not a process's memory.
 
 ## A question is not an approval
 
@@ -48,7 +48,7 @@ Use a policy for what must never happen without a person. Use instructions for w
 
 ## Your turn
 
-- **With a real model** (a key in `examples/tickets/.env`), leave something open: `@agent hand this to whoever owns billing`. The agent asks who that is.
-- **Change when it asks.** Edit the instruction line, for example: "Always ask before assigning a ticket to someone other than the person who tagged you."
+- **With a real model**, leave something open: create a ticket for the agent that says "Write the announcement for our launch". The agent asks what is launching.
+- **Change when it asks.** Edit the instruction line, for example: "Always ask before deleting a file you did not create."
 
 Next: [Bring it to your own app](04-your-own-app.md).

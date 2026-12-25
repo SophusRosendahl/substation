@@ -171,7 +171,7 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
 
   const readDocument = defineTool({
     name: "read_document",
-    description: "Read a document's full text, with a stable id per block. Use it to open related documents such as the playbook.",
+    description: "Read a document's full text, with a stable id per block. Use it to open related documents.",
     input: z.object({ docId: plainId("playbook").describe('document.id or an id from the related list, e.g. "playbook".') }),
     target: ({ docId }) => `doc:${docId}`,
     policy: "auto",

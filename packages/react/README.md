@@ -33,4 +33,4 @@ agent.run;                               // the agent's latest run on this item;
 | `SubstationBrowserClient`: the browser client, without React (`@substation-ai/react/client`) | `src/client.ts` |
 | The default look; set its CSS variables to your theme | `styles.css` |
 
-Use the components for a ready UI, or the hooks to draw your own. In use: [`examples/tickets/src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx).
+Use the components for a ready UI, or the hooks to draw your own. In use: [`examples/tickets/src/TicketPanel.tsx`](../../examples/tickets/src/TicketPanel.tsx).

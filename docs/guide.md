@@ -98,7 +98,7 @@ The engine sets the signed-in person as the actor when Substation has `identify`
 
 ## Adding an interaction
 
-React marks what wakes the agent (`useAgentic`). The server says what it reads and what it can do, in an interaction. `examples/tickets` is the shortest complete example of every step below; its `agent/interactions.ts` is one interaction in 25 lines.
+The app records what people do (in an API route with `station.record`, or in React with `useAgentic`). The server says what wakes the agent, what it reads and what it can do, in an interaction. `examples/tickets` is the shortest complete example of every step below; its `agent/interactions.ts` is two interactions in under 50 lines.
 
 **1. The data and its changes.** Keep each change a person can make as one function with one zod schema, in `server/` (`changeTicket` and `ticketChange` in `examples/tickets/server/tickets.ts`). The route validates with the schema; the agent's tool will extend it. People and the agent then go through the same door.
 

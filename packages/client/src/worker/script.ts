@@ -149,6 +149,111 @@ function implementStep(prompt: string, threadId: string, results: ToolOutcome[])
   ];
 }
 
+/** The tickets board's agent (examples/tickets): it does the ticket, writes its work into a Markdown file, comments and moves the ticket to done. */
+const TONES = ["Friendly", "Formal"];
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "notes";
+/** The work for a ticket, from its title and description, and the file it read (if any). */
+function draft(title: string, description: string, read: { name: string; content: string } | undefined, tone: string | undefined): string {
+  const footer = "\n\n_Drafted by the scripted agent. With a real model, the agent writes the real thing._\n";
+  const toneLine = tone ? `_Tone: ${tone.toLowerCase()}._\n\n` : "";
+  if (read) {
+    // Themes: the words the quotes share most, each with its first quote.
+    const quotes = read.content.split("\n").filter((l) => l.trim().startsWith("-")).map((l) => l.replace(/^\s*-\s*/, ""));
+    const words = new Map<string, string[]>();
+    // Count the words of what people said, not of who said it ("(Finance, Nordlys)").
+    for (const q of quotes) for (const w of new Set(q.replace(/\([^)]*\)\s*$/, "").toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [])) words.set(w, [...(words.get(w) ?? []), q]);
+    const common = new Set(["that", "this", "with", "when", "have", "great", "after", "every", "please", "fine", "thing", "most", "make", "come"]);
+    const themes = [...words.entries()].filter(([w, qs]) => qs.length > 1 && !common.has(w)).sort((a, b) => b[1].length - a[1].length);
+    const used = new Set<string>();
+    const top = themes.filter(([, qs]) => !used.has(qs[0]!) && (used.add(qs[0]!), true)).slice(0, 3);
+    return `# ${title}\n\nFrom ${read.name}, ${quotes.length} quotes.\n\n${toneLine}${top.map(([w, qs], i) => `${i + 1}. **${w[0]!.toUpperCase()}${w.slice(1)}** (${qs.length} mentions): ${qs[0]}`).join("\n")}${footer}`;
+  }
+  // "What shipped: a, b, and c." becomes a list.
+  const list = /:\s*([^.]+)\./.exec(description)?.[1]?.split(/,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean);
+  const body = list?.length ? list.map((item) => `- ${item[0]!.toUpperCase()}${item.slice(1)}`).join("\n") : description;
+  return `# ${title}\n\n${toneLine}${body}${footer}`;
+}
+
+function ticketWorkStep(prompt: string, turn: number, results: ToolOutcome[]): ToolCall[] {
+  const context = prompt.slice(Math.max(0, prompt.indexOf("## Context")));
+  const ticketId = field(prompt, "id")!;
+  const title = field(prompt, "title") ?? "";
+  const description = field(prompt, "description") ?? "";
+  const owner = field(prompt, "owner");
+  const files = [...context.matchAll(/"name":\s*"([^"]+\.md)"/g)].map((m) => m[1]!);
+  const assigned = /A person assigned this ticket to you\./.test(prompt);
+  // What a comment asked: the newest one that tags the agent.
+  const asked = assigned ? "" : ([...prompt.matchAll(/"body":\s*"((?:[^"\\]|\\.)*@agent(?:[^"\\]|\\.)*)"/g)].at(-1)?.[1] ?? "");
+  const step = (steps: ToolCall[][], from = 0) => steps[Math.min(Math.max(0, turn - from), steps.length - 1)]!;
+
+  // "@agent delete feedback.md": delete the file and say so.
+  const doomed = /\bdelete\s+([\w.-]+\.md)\b/i.exec(asked)?.[1];
+  if (doomed) {
+    const result = results.find((r) => r.name === "delete_file");
+    const said = !result ? "" : result.isError || result.status === "denied" ? `I could not delete ${doomed}: ${result.text}` : /proposal/i.test(result.text) ? `Deleting ${doomed} is yours to approve: accept it on the ticket.` : `Deleted ${doomed}.`;
+    return step([
+      [call("delete_file", { name: doomed })],
+      [call("comment_on_ticket", { ticketId, body: said })],
+      [call("finish", { outcome: "done", summary: said })],
+    ]);
+  }
+  // "@agent close this": move it to done. On a ticket that is not the agent's, the engine refuses, and the agent says why.
+  if (/\bclose\b/i.test(asked)) {
+    const result = results.find((r) => r.name === "update_ticket");
+    const refused = result && (result.isError || result.status === "denied" || /^Denied/.test(result.text));
+    const said = !result ? "" : refused ? `I can't close it: ${result.text.replace(/^Denied:\s*/, "")}` : "Closed.";
+    return step([
+      [call("update_ticket", { ticketId, status: "done" })],
+      [call("comment_on_ticket", { ticketId, body: said })],
+      [call("finish", { outcome: refused ? "failed" : "done", summary: refused ? "Could not close the ticket: it is not mine." : "Closed the ticket." })],
+    ]);
+  }
+  // A tag that does not hand the agent the ticket: say what it can do.
+  const handsOver = assigned || /\b(take|do|write|handle|draft|summari[sz]e|finish)\b/i.test(asked);
+  if (!handsOver) {
+    const body = `I'm the scripted agent, so I only do whole tickets: assign this one to Agent, or write "@agent take this". For anything else, ${REAL_MODEL}.`;
+    return step([[call("comment_on_ticket", { ticketId, body })], [call("finish", { outcome: "done", summary: "Explained what the scripted agent can do." })]]);
+  }
+
+  // "…and ask me which tone": ask first, then write in that tone.
+  let tone: string | undefined;
+  let offset = 0;
+  if (/\bask\b/i.test(asked)) {
+    const continuation = prompt.split("## Continuation")[1];
+    const askedAt = results.findIndex((r) => r.name === "request_approval" && !r.isError && TONES.some((t) => r.text.includes(t)));
+    // The answer follows the word "answered"; the options before it are not the answer.
+    const from = (text: string) => text.slice(Math.max(0, text.search(/answered/i)));
+    const answer = askedAt >= 0 ? from(results[askedAt]!.text) : continuation === undefined ? undefined : from(continuation);
+    if (answer === undefined) {
+      return step([
+        [call("request_approval", { question: "Which tone should I write it in?", options: TONES })],
+        [call("finish", { outcome: "needs_input", summary: "Asked which tone to write it in." })],
+      ]);
+    }
+    tone = TONES.find((t) => answer.includes(t)) ?? TONES[0];
+    // In the same run the question took a turn; a continuation run starts at 0.
+    offset = askedAt >= 0 ? 1 : 0;
+  }
+
+  // The files the ticket names: an existing one is read, a new one is where the work goes.
+  const named = [...`${title} ${description}`.matchAll(/\b[\w-]+\.md\b/g)].map((m) => m[0]);
+  const source = named.find((n) => files.includes(n));
+  const target = named.find((n) => !files.includes(n)) ?? (files.includes(`${slug(title)}.md`) ? `${slug(title)}-2.md` : `${slug(title)}.md`);
+  const readResult = results.find((r) => r.name === "read_file" && !r.isError);
+  // A tool's string result may come back JSON-encoded.
+  const text = readResult && (/^"/.test(readResult.text.trim()) ? (JSON.parse(readResult.text) as string) : readResult.text);
+  const read = source && text ? { name: source, content: text } : undefined;
+  const take = owner !== "Agent" ? [call("update_ticket", { ticketId, owner: "Agent" })] : [];
+  const steps: ToolCall[][] = [
+    [call("report_progress", { message: source ? `Reading ${source}…` : "Writing…" }), ...take, ...(source ? [call("read_file", { name: source })] : [])],
+    [call("create_file", { name: target, content: draft(title, description, read, tone) })],
+    [call("comment_on_ticket", { ticketId, body: `Done: it's in ${target}.` })],
+    [call("update_ticket", { ticketId, status: "done" })],
+    [call("finish", { outcome: "done", summary: `Wrote ${target} and moved the ticket to done.` })],
+  ];
+  return step(steps, offset);
+}
+
 /**
  * The shifts demo's script. In the chat: "Maria is out Thursday, cover her shift" (time off, then cover: applied at
  * once). In a shift's note: "@agent find someone to swap" (taking a shift from someone who can work it: a proposal)
@@ -231,6 +336,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   }
   // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
   if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
+  if (tools.includes("create_file") && tools.includes("update_ticket")) return ticketWorkStep(prompt, turn, results);
   // An interaction that says "A person tagged you on this <item>.": the tickets scenarios, else an honest answer.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {

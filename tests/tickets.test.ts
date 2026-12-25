@@ -1,29 +1,68 @@
-/** The tickets example, end to end: a comment that tags @agent makes the agent take the ticket, comment and hand it back. */
+/**
+ * The tickets board, end to end: give a ticket to the agent and it does the work in a Markdown file, comments and
+ * moves the ticket to done; a comment without @agent starts nothing; the agent asks first when told to; only people
+ * delete tickets.
+ */
 import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
 import { startApp, type RunSummary } from "@substation-ai/engine/testing";
 
 const app = await startApp(new URL("../examples/tickets", import.meta.url));
 after(() => app.stop());
-const { json, post, until } = app;
+const { json, post, del, until } = app;
+type Ticket = { id: string; status: string; owner: string; comments: { id: string; author: string; body: string }[] };
+const patch = (path: string, body: unknown) => json(path, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const doneTicket = (id: string) => until(`${id} done`, async () => {
+  const t = (await json(`/api/tickets/${id}`)) as Ticket;
+  return t.status === "done" ? t : undefined;
+});
 
-test("tickets: @agent on a ticket takes it, comments and hands it back", async () => {
-  type Ticket = { id: string; status: string; assignee: string; comments: { id: string; author: string; body: string }[] };
+test("tickets: the agent does the tickets it is given, asks when told to, and never deletes one", async () => {
   await until("the dev server", () => json("/api/tickets"));
-  // What the page does: save the comment through the app's API, then record it in the event log (useAgentic).
-  const comment = (await post("/api/tickets/t_1/comments", { body: "@agent take this one" })) as { id: string };
-  await post("/substation/events", { artifact: "ticket:t_1", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: comment.id, meta: { mentionsAgent: true } });
-  const ticket = await until("the ticket handed back in review", async () => {
-    const t = (await json("/api/tickets/t_1")) as Ticket;
-    return t.status === "in_review" ? t : undefined;
-  });
-  if (ticket.assignee !== "Sam" || !ticket.comments.some((c) => c.author === "Agent")) fail(`expected the ticket back with Sam and a comment by the agent, got: ${JSON.stringify(ticket)}`);
-  const run = await until("the run done", async () => ((await json("/substation/runs?target=ticket:t_1")) as RunSummary[]).find((r) => r.status === "done"));
-  const calls = (await app.detail(run.id)).filter((d) => d.kind === "tool_call").map((d) => `${d.tool}:${d.result?.status}`);
-  if (calls.filter((c) => c === "update_ticket:executed").length !== 2) fail(`expected the agent to take the ticket and hand it back, got: ${calls.join(", ")}`);
-  // A comment that does not tag the agent starts nothing.
-  const plain = (await post("/api/tickets/t_2/comments", { body: "Any news?" })) as { id: string };
-  await post("/substation/events", { artifact: "ticket:t_2", change: "commented", actor: { kind: "human", id: "u_sam", name: "Sam" }, ref: plain.id });
+
+  // A comment without @agent starts nothing.
+  await post("/api/tickets/t_2/comments", { body: "Any news?" });
+  await new Promise((r) => setTimeout(r, 400));
   if (((await json("/substation/runs?target=ticket:t_2")) as RunSummary[]).length) fail("a comment without @agent must not start a run");
-  console.log("  tickets passed (@agent on a ticket -> in progress -> comment -> in review, back to Sam)");
+
+  // Assign a ticket to the agent: it reads feedback.md, writes summary.md, comments and moves the ticket to done.
+  await patch("/api/tickets/t_1", { owner: "Agent" });
+  const t1 = await doneTicket("t_1");
+  if (!t1.comments.some((c) => c.author === "Agent" && c.body.includes("summary.md"))) fail(`expected the agent's comment naming summary.md, got: ${JSON.stringify(t1.comments)}`);
+  const summary = (await json("/api/files/summary.md")) as { content: string };
+  if (!/Search|Safari|Export/i.test(summary.content)) fail(`summary.md should hold the themes, got: ${summary.content}`);
+  const run = await until("the run done", async () => ((await json("/substation/runs?target=ticket:t_1")) as RunSummary[]).find((r) => r.status === "done"));
+  const calls = (await app.detail(run.id)).filter((d) => d.kind === "tool_call").map((d) => d.tool);
+  if (!calls.includes("read_file") || !calls.includes("create_file")) fail(`expected the agent to read and write files, got: ${calls.join(", ")}`);
+  console.log("  assigned scenario passed (owner Agent -> read feedback.md -> summary.md -> comment -> done)");
+
+  // A new ticket for the agent works the same way.
+  const created = (await post("/api/tickets", { title: "Write the changelog", description: "What shipped: dark mode, and a faster editor.", owner: "Agent" })) as Ticket;
+  await doneTicket(created.id);
+  await json("/api/files/write-the-changelog.md");
+  console.log("  created scenario passed (a new ticket owned by the agent -> its file -> done)");
+
+  // "@agent take this, and ask me which tone": a question first, then the work in that tone.
+  await post("/api/tickets/t_3/comments", { body: "@agent take this, and ask me which tone first" });
+  const question = await until("the agent's question", async () => {
+    const list = (await json("/substation/approvals?target=ticket:t_3")) as { id: string; status: string; options?: string[] }[];
+    return list.find((a) => a.status === "pending");
+  });
+  await post(`/substation/approvals/${question.id}/answer`, { choice: "Formal", by: { kind: "human", id: "ci" } });
+  const t3 = await doneTicket("t_3");
+  if (t3.owner !== "Agent") fail(`the agent should have taken the ticket, got owner ${t3.owner}`);
+  const welcome = (await json("/api/files/draft-the-welcome-email.md")) as { content: string };
+  if (!welcome.content.includes("formal")) fail(`the draft should be in the formal tone, got: ${welcome.content}`);
+  console.log("  ask-first scenario passed (question -> Formal -> the draft in that tone -> done)");
+
+  // The agent cannot move a ticket that is not its own: the engine refuses it, and the agent says why.
+  await post("/api/tickets/t_2/comments", { body: "@agent close this" });
+  const refusal = await until("the agent's answer", async () => ((await json("/api/tickets/t_2")) as Ticket).comments.find((c) => c.author === "Agent"));
+  if (!refusal.body.includes("Alex") || ((await json("/api/tickets/t_2")) as Ticket).status !== "active") fail(`closing Alex's ticket should be refused, got: ${refusal.body}`);
+  console.log("  policy scenario passed (closing someone else's ticket is refused)");
+
+  // People can delete tickets; the agent has no tool for it.
+  await del("/api/tickets/t_2");
+  if (((await json("/api/tickets")) as Ticket[]).some((t) => t.id === "t_2")) fail("deleting a ticket should remove it");
+  console.log("  delete scenario passed (people delete tickets)");
 });
