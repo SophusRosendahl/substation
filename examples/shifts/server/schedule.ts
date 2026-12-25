@@ -35,7 +35,6 @@ export interface Shift {
   role: Role;
   /** Who works it; null while it is open. */
   person: string | null;
-  notes: Message[];
 }
 
 const people: Person[] = [
@@ -58,7 +57,7 @@ const week: Record<string, string | null> = {
 const shifts = new Map<string, Shift>(
   Object.entries(week).map(([key, person]) => {
     const [day, slot, role] = key.split(" ") as [Day, Shift["slot"], Role];
-    return [`${day}_${slot}_${role}`, { id: `${day}_${slot}_${role}`, day, slot, role, person, notes: [] }];
+    return [`${day}_${slot}_${role}`, { id: `${day}_${slot}_${role}`, day, slot, role, person }];
   }),
 );
 const chat: Message[] = [];
@@ -81,7 +80,7 @@ export const getSchedule = () => ({
 
 /**
  * Why a person cannot take a shift, or undefined when they can. The one place
- * the café's hard rules live: the API refuses a person's change with it, and
+ * the café's hard rules live: assignShift refuses a change with it, and
  * the agent's tool denies a call with it (agent/tools.ts).
  */
 export function whyNot(shift: Shift, name: string): string | undefined {
@@ -101,7 +100,7 @@ export const available = (shift: Shift) =>
     .map((p) => ({ name: p.name, hours: hoursOf(p.name), maxHours: p.maxHours }))
     .sort((a, b) => a.hours - b.hours);
 
-/** Who works a shift: what the page's menu sends, and what the agent's assign_shift takes. `person: null` opens it. */
+/** Who works a shift: what the agent's assign_shift takes. `person: null` opens it. */
 export const assignment = z.object({ person: z.string().min(1).max(80).nullable() });
 export function assignShift(id: string, { person }: z.infer<typeof assignment>): Shift {
   const shift = getShift(id);
@@ -127,19 +126,8 @@ export function addMessage(author: string, body: string): Message {
   chat.push(message(author, body));
   return chat.at(-1)!;
 }
-/** A note on one shift. */
-export function addNote(id: string, author: string, body: string): Message {
-  const note = message(author, body);
-  getShift(id).notes.push(note);
-  return note;
-}
-/** A chat message or a shift's note, by id: what a person asked the agent. */
-export function findMessage(id: string): { text: string; shiftId?: string } | undefined {
-  const inChat = chat.find((m) => m.id === id);
-  if (inChat) return { text: inChat.body };
-  for (const shift of shifts.values()) {
-    const note = shift.notes.find((n) => n.id === id);
-    if (note) return { text: note.body, shiftId: shift.id };
-  }
-  return undefined;
-}
+/** A chat message by id: what the manager asked the agent. */
+export const findMessage = (id: string): { text: string } | undefined => {
+  const found = chat.find((m) => m.id === id);
+  return found && { text: found.body };
+};

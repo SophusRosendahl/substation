@@ -160,20 +160,20 @@ npx substation intent   # writes agent/intent.yaml: every input type, with the t
 ```
 
 ```yaml
-schedule.noted:                                   # an input type (generated)
-  via: POST /api/shifts/{shift}/notes             # how the page makes this change
+schedule.messaged:                                # an input type (generated)
+  via: POST /api/chat                             # how the page makes this change
   on: schedule:week                               # the artifact it is recorded on
   allowed:                                        # generated: what may go in output
     assign_shift: { person: string | null, shiftId: string }
-    note_on_shift: { shiftId: string, body: string }
+    reply_in_chat: { body: string }
   cases:
-    - input: "@agent give this one to {person} anyway"
+    - input: "Give {when} to {person}"
       output:
         - assign_shift: { shiftId: "{shift}", person: "{person}" }
           result: refused
-      note: Leave the shift as it is. Say in a note why it was refused and who could take it instead.
+      note: Leave the shift as it is. Say why it was refused and who could take it instead, in one or two sentences.
       try:
-        - { shift: sat_evening_counter, person: Lena }
+        - { when: Saturday evening, shift: sat_evening_counter, person: Lena }
 ```
 
 - **`output`** lists the calls you expect, in order, with the arguments that matter (others are not checked; `{any}` accepts any value). `result` is `applied` (the default), `proposed` or `refused`. `- ask` is a question to the person.

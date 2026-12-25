@@ -1,13 +1,13 @@
 /**
  * The agent's side of the shifts demo, on a real engine: the three decisions
  * the engine makes about assign_shift (applied, proposed, refused), each by
- * the café's own rules.
+ * the café's own rules. Every request comes from the chat.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createEngine, sqliteStorage } from "@substation-ai/engine";
 import * as interactions from "../agent/interactions.js";
-import { addMessage, addNote, getSchedule, getShift } from "../server/schedule.js";
+import { addMessage, getSchedule, getShift } from "../server/schedule.js";
 
 const engine = createEngine({ interactions: Object.values(interactions), storage: sqliteStorage(":memory:") });
 after(() => engine.close());
@@ -43,15 +43,12 @@ test("the chat: time off, then cover; a shift someone holds waits for the manage
   await call("finish", { outcome: "done", summary: "Covered Thursday." });
 });
 
-test("a note on a shift that tags the agent: the swap waits as a proposal, and is applied when the manager accepts", async () => {
-  // A note without @agent starts nothing.
-  const plain = addNote("tue_evening_counter", "Sam", "Jonas asked about this one");
-  await engine.record({ artifact: "schedule:week", change: "noted", actor: sam, ref: plain.id });
-  const note = addNote("tue_evening_counter", "Sam", "@agent find someone to swap");
-  await engine.record({ artifact: "schedule:week", change: "noted", actor: sam, ref: note.id, meta: { mentionsAgent: true } });
+test("a swap: taking a shift from someone who can work it waits as a proposal, and is applied when the manager accepts", async () => {
+  const message = addMessage("Sam", "Find someone to swap Jonas's Tuesday evening");
+  await engine.record({ artifact: "schedule:week", change: "messaged", actor: sam, ref: message.id });
   const pkg = await engine.claim({ harness: "test" });
   assert.ok(pkg);
-  assert.deepEqual(pkg.context.request, { text: "@agent find someone to swap", shiftId: "tue_evening_counter" });
+  assert.deepEqual(pkg.context.request, { text: "Find someone to swap Jonas's Tuesday evening" });
   const proposed = await engine.callTool(pkg.run.id, "assign_shift", { input: { shiftId: "tue_evening_counter", person: "Aisha" }, idempotencyKey: "s1" });
   assert.equal(proposed.status, "proposed");
   assert.equal(getShift("tue_evening_counter").person, "Jonas");
@@ -59,6 +56,6 @@ test("a note on a shift that tags the agent: the swap waits as a proposal, and i
   await engine.approve(proposal!.id, sam);
   assert.equal(getShift("tue_evening_counter").person, "Aisha");
   assert.equal(getSchedule().people.find((p) => p.name === "Aisha")?.hours, 32);
-  // One run per note: the note without @agent started none.
+  // One run per message.
   assert.equal((await engine.runs("schedule:week")).length, 2);
 });

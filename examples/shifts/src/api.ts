@@ -11,7 +11,6 @@ export interface Shift {
   slot: string;
   role: string;
   person: string | null;
-  notes: Message[];
 }
 export interface Person {
   name: string;
@@ -36,8 +35,6 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 
 export const api = {
   schedule: () => call<Schedule>("/schedule"),
-  assign: (shiftId: string, person: string | null) => call<Shift>(`/shifts/${shiftId}`, "PATCH", { person }),
-  note: (shiftId: string, body: string) => call<Message>(`/shifts/${shiftId}/notes`, "POST", { body }),
   message: (body: string) => call<Message>("/chat", "POST", { body }),
 };
 

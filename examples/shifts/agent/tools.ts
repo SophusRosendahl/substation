@@ -5,7 +5,7 @@
  */
 import { defineTool } from "@substation-ai/engine";
 import { z } from "zod";
-import { addMessage, addNote, assignment, assignShift, available, getPerson, getShift, setTimeOff, timeOff, whyNot } from "../server/schedule.js";
+import { addMessage, assignment, assignShift, available, getPerson, getShift, setTimeOff, timeOff, whyNot } from "../server/schedule.js";
 
 const WEEK = "schedule:week";
 const shiftId = z.string().describe("A shift's id from the schedule, e.g. thu_morning_counter.");
@@ -54,20 +54,10 @@ export const markTimeOff = defineTool({
 
 export const replyInChat = defineTool({
   name: "reply_in_chat",
-  description: "Answer the manager in the chat: what you changed, what waits for their approval, and what you could not do.",
+  description: "Answer the manager in the chat, in one or two short sentences: what you changed, what waits for their approval, or what you could not do and who could instead.",
   input: z.object({ body: z.string().min(1).max(4000) }),
   target: () => WEEK,
   label: () => "Replied in the chat",
   policy: "auto",
   execute: ({ body }) => addMessage("Agent", body),
-});
-
-export const noteOnShift = defineTool({
-  name: "note_on_shift",
-  description: "Add a note to a shift: what you changed, what waits for approval, or why you could not do what was asked.",
-  input: z.object({ shiftId, body: z.string().min(1).max(4000) }),
-  target: () => WEEK,
-  label: ({ shiftId }) => `Noted on ${title(shiftId)}`,
-  policy: "auto",
-  execute: ({ shiftId, body }) => addNote(shiftId, "Agent", body),
 });
