@@ -83,8 +83,13 @@ class WorkLoopTest(unittest.TestCase):
         self.addCleanup(engine.close)
         stop = _t.Event()
 
+        beats = lambda: [path for _, path, _ in engine.requests].count("/substation/runs/r1/heartbeat")
+
         def handler(_pkg, _stop):
-            time.sleep(0.5)
+            # Work until three heartbeats have gone out, not for a fixed time: each one is an HTTP call, slow on CI.
+            deadline = time.monotonic() + 5
+            while beats() < 3 and time.monotonic() < deadline:
+                time.sleep(0.02)
             stop.set()
             return RunEnd("done", "Thought for a while.")
 
