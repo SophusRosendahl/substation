@@ -8,7 +8,7 @@ npm run dev:tickets        # from the repo root; http://localhost:5173
 
 ## What it shows
 
-One place where a person hands work to the agent (a comment), and two things the agent may do (change the ticket, comment on it). Nothing else: no approvals, no questions. [Story 2](../../docs/tutorials/02-within-limits.md) and [story 3](../../docs/tutorials/03-ask-first.md) add those, a few lines each.
+One place where a person hands work to the agent (a comment), and two things the agent may do (change the ticket, comment on it). Nothing else: no approvals, no questions. [Tutorial 2](../../docs/tutorials/02-within-limits.md) and [tutorial 3](../../docs/tutorials/03-ask-first.md) add those, a few lines each.
 
 ## What to type
 

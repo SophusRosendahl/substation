@@ -18,7 +18,7 @@ And when the agent should ask. Add a line to its instructions in [`agent/interac
 "If the comment leaves open something only they can decide, ask them before you act.",
 ```
 
-If you skipped story 2, also add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
+If you skipped tutorial 2, also add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
 
 ## See it
 
@@ -36,9 +36,9 @@ What happens between the question and the answer depends on the harness, and you
 
 ## A question is not an approval
 
-Stories 2 and 3 look alike on the page, and they are different things:
+Tutorials 2 and 3 look alike on the page, and they are different things:
 
-| | Story 2: a proposal | Story 3: a question |
+| | Tutorial 2: a proposal | Tutorial 3: a question |
 | --- | --- | --- |
 | Who decides it happens | The engine, from the tool's policy | The agent, when it is unsure |
 | What the person answers | Accept or reject one exact change | Pick an option, or write an answer |

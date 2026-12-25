@@ -1,0 +1,21 @@
+{
+  "name": "Substation",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "installJupyterlab": true }
+  },
+  // Deno runs the notebook in demos/ (its Jupyter kernel); npm install also builds the packages.
+  "postCreateCommand": "curl -fsSL https://deno.land/install.sh | sh -s -- -y && ~/.deno/bin/deno jupyter --install && npm install",
+  "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.deno/bin" },
+  "forwardPorts": [5173, 5180],
+  "portsAttributes": {
+    "5173": { "label": "Example app (npm run dev)", "onAutoForward": "openPreview" },
+    "5180": { "label": "The notebook's app", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],
+      "settings": { "deno.enable": false }
+    }
+  }
+}

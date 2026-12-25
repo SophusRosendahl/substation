@@ -1,6 +1,6 @@
 # Guide
 
-How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, read a [story](tutorials/README.md) instead; for the harness side, [harnesses.md](harnesses.md).
+How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, read a [tutorial](tutorials/README.md) instead; for the harness side, [harnesses.md](harnesses.md).
 
 An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
 

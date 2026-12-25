@@ -2,7 +2,7 @@
 
 Sam manages a café. The week's schedule is a grid: people down the side, days across, a block for every shift. Sam's Monday goes into keeping it true: someone calls in sick, someone wants to swap, and every fix has to respect who can do what and how many hours they already have.
 
-An agent that answers in text cannot help here. "Jonas could cover Thursday" is advice; Sam still has to go and move the block. This story gives the agent the grid itself.
+An agent that answers in text cannot help here. "Jonas could cover Thursday" is advice; Sam still has to go and move the block. This tutorial gives the agent the grid itself.
 
 ## See it
 
@@ -88,7 +88,7 @@ policy: ({ shiftId, person }) => {
 },
 ```
 
-| Decision | What happens | In the story |
+| Decision | What happens | In the tutorial |
 | --- | --- | --- |
 | `auto` | The change is made at once | Covering Maria, who is off |
 | `propose` | The change waits; it runs only when a person accepts | Taking Jonas's shift |

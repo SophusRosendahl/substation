@@ -6,6 +6,10 @@ Notebooks that walk through one idea, cell by cell. Read them on GitHub with the
 | --- | --- |
 | [`build-an-agentic-app.ipynb`](build-an-agentic-app.ipynb) | A ticket tracker from an empty folder: a plain React app, then `new AgentOS()`, `useAgentic`, the first `@agent`, and tools with policies |
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
+
+In a Codespace everything is installed: open the notebook, pick the **Deno** kernel and run the cells. On your own machine:
+
 ```bash
 npm run demo        # opens the notebook in JupyterLab
 ```

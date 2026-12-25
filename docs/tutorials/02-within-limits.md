@@ -2,7 +2,7 @@
 
 The agent now picks up tickets. Sam's next worry is the obvious one: what stops it from closing a ticket nobody has looked at? Sam wants the agent to move work along on its own, and to leave the last step to a person.
 
-In this story you add that rule yourself. It is one line on the server and one on the page.
+In this tutorial you add that rule yourself. It is one line on the server and one on the page.
 
 ## Before
 

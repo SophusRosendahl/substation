@@ -37,6 +37,8 @@ git clone https://github.com/SophusRosendahl/substation.git && cd substation
 npm install
 ```
 
+Or with nothing to install: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
+
 An app meets Substation in five places. These are from [`examples/shifts`](examples/shifts), a café's weekly schedule.
 
 **A tool** is one of your app's own functions, with a policy. This one policy decides each call: applied, held for the manager, or refused:
@@ -140,7 +142,7 @@ Substation is not an agent loop and never calls a model. It is the part in betwe
 
 ## Where next
 
-- **Learn it:** [the stories](docs/tutorials/README.md), short tutorials that go from tagging the agent to bringing it into your own app.
+- **Learn it:** [the tutorials](docs/tutorials/README.md), short walkthroughs that go from tagging the agent to bringing it into your own app.
 - **Look it up:** [the guide](docs/guide.md), everything about building an app, start to finish.
 - **Building with a coding agent?** Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
 
