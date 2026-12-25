@@ -108,11 +108,7 @@ For a real model, copy `examples/shifts/.env.example` to `.env` there and set on
 
 ## See what you can build
 
-![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
-
-A lawyer selected a clause and wrote one comment. The agent read the playbook and its edits wait in the contract as tracked changes, because this document's rules say edits need approval.
-
-Four complete apps, each started from the repo root:
+Four toy apps showing what you can build, each started from the repo root:
 
 | App | Start | What it shows |
 | --- | --- | --- |
@@ -120,6 +116,8 @@ Four complete apps, each started from the repo root:
 | [**Shifts**](examples/shifts) | `npm run dev` | One policy that applies, proposes or refuses. Write `Maria is out Thursday, cover her shift` in the chat |
 | [**Tickets**](examples/tickets) | `npm run dev:tickets` | The shortest app. Comment `@agent take this one` on a ticket |
 | [**Quotes**](examples/quotes) | `npm run dev:quotes` | Work in steps that people sign off |
+
+![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 
 ## What you get
 
