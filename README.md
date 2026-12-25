@@ -22,7 +22,7 @@ Substation accelerates your development of agentic applications in four ways:
 - **Automated evals.** You wire the connections and describe the intent; Substation generates the eval file: every input, and the functions allowed for it.
 - **Switching harnesses and models.** Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit, and any model behind them. One setting; your app does not change.
 
-## See it
+## Try example apps
 
 Four toy apps showing what you can build. Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
 

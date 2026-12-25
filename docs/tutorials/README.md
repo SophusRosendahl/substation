@@ -1,6 +1,6 @@
 # Tutorials
 
-For developers who have tried [the apps](../../README.md#try-the-apps) and want to build their own. The tutorials go from an empty folder to an agent in an app you already have. They need no API key: a mocked model plays the agent.
+For developers who have tried [the apps](../../README.md#try-example-apps) and want to build their own. The tutorials go from an empty folder to an agent in an app you already have. They need no API key: a mocked model plays the agent.
 
 | | Tutorial | You type | What you learn |
 | --- | --- | --- | --- |
