@@ -1,6 +1,5 @@
-/** Seed data: a contract whose §7 and §12 disagree on the liability cap, and the playbook that settles it. */
+/** Seed data: one contract, whose §7 and §12 disagree on the liability cap. */
 import type { Person, TextDoc } from "@substation-ai/kits";
-import type { Rule } from "./db.js";
 
 /** The demo's people. v0 has no auth: you are Sam. */
 export const people: Person[] = [
@@ -8,16 +7,11 @@ export const people: Person[] = [
   { id: "u_alex", name: "Alex (Finance)" },
 ];
 
-/** Default approval rules: the playbook is owned by Legal Ops; the agent may never edit it. */
-export const seedRules: Rule[] = [
-  { id: "rule_playbook", docId: "playbook", decision: "deny", note: "The playbook is owned by Legal Ops." },
-];
-
 export const seed: TextDoc[] = [
   {
     id: "contract",
     title: "Master Services Agreement — Northwind Ltd",
-    related: ["playbook"],
+    related: [],
     blocks: [
       { id: "s1", text: "1. Definitions. Capitalised terms have the meanings given in this Section 1. \"Services\" means the hosted software services described in the Order Form. \"Fees\" means the amounts payable by Customer under the Order Form." },
       { id: "s2", text: "2. Services. Supplier shall provide the Services in accordance with this Agreement and the service levels in Schedule 2." },
@@ -32,18 +26,6 @@ export const seed: TextDoc[] = [
       { id: "s11", text: "11. Termination. Either party may terminate this Agreement for material breach not cured within thirty (30) days of written notice." },
       { id: "s12", text: "12. Indemnification. Supplier shall defend and indemnify Customer against third-party claims alleging that the Services infringe intellectual property rights. Supplier's indemnification obligations are subject to a cap of three (3) times the fees paid in the twelve (12) months preceding the claim, notwithstanding Section 7." },
       { id: "s13", text: "13. Governing Law. This Agreement is governed by the laws of England and Wales." },
-    ],
-  },
-  {
-    id: "playbook",
-    title: "Contracting Playbook (Supplier side)",
-    related: [],
-    blocks: [
-      { id: "p1", text: "Purpose. This playbook sets our standard positions for customer contracts. Deviations need approval from Legal." },
-      { id: "p2", text: "Liability cap. Our total aggregate liability is capped at the fees paid by Customer in the twelve (12) months preceding the claim (one times annual fees). Never agree to a multiple of fees or a look-back period longer than twelve (12) months." },
-      { id: "p3", text: "Indemnities. Indemnification obligations must be subject to the same cap as the general limitation of liability, by reference to that clause. Never agree to a separate or higher indemnity cap, and never use \"notwithstanding\" language that takes indemnities outside the general cap." },
-      { id: "p4", text: "Payment terms. Standard payment terms are thirty (30) days from invoice." },
-      { id: "p5", text: "Governing law. England and Wales is preferred; Delaware is acceptable for US customers." },
     ],
   },
 ];

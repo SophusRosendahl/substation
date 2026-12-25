@@ -25,9 +25,6 @@ body { @apply bg-background text-foreground antialiased; }
 .btn-ghost svg { @apply size-4 shrink-0; }
 .card { @apply rounded-lg border border-border bg-card shadow-sm; }
 .badge { @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium; }
-.badge-auto { @apply bg-emerald-100 text-emerald-800; }
-.badge-propose { @apply bg-amber-100 text-amber-800; }
-.badge-deny { @apply bg-red-100 text-red-800; }
 
 /* @substation-ai/react components (agent status, questions, suggestions, steps) in this app's theme. */
 [data-substation] {
@@ -43,3 +40,21 @@ body { @apply bg-background text-foreground antialiased; }
 }
 [data-substation="proposal"] { @apply m-0 bg-card shadow-sm; }
 [data-substation="proposals"] { @apply m-0 flex flex-col gap-3; }
+
+/* The guide (src/components/Guide.tsx). */
+.guide-card { @apply fixed bottom-4 left-4 z-50 flex w-[360px] flex-col gap-3 p-4 shadow-xl; animation: guide-in .35s ease-out; }
+@keyframes guide-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.guide-ring { @apply pointer-events-none fixed z-30 rounded-md border-2 border-amber-500; animation: guide-pulse 1.4s ease-in-out infinite; }
+@keyframes guide-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / .45); } 50% { box-shadow: 0 0 0 8px rgb(245 158 11 / 0); } }
+.guide-demo { @apply relative h-16 overflow-hidden rounded-md border border-dashed border-amber-300 bg-amber-50/60 px-4 py-3 text-sm; }
+.guide-line { @apply whitespace-nowrap text-muted-foreground; }
+.guide-mark { background: linear-gradient(to right, rgb(253 224 71 / .8) 50%, transparent 50%); background-size: 200% 100%; background-position: 100% 0; animation: guide-sweep 4s ease-in-out infinite; }
+@keyframes guide-sweep { 0%, 10% { background-position: 100% 0; } 35%, 100% { background-position: 0 0; } }
+.guide-cursor { position: absolute; top: 14px; left: 96px; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #0f172a; transform: rotate(-30deg); animation: guide-move 4s ease-in-out infinite; }
+@keyframes guide-move { 0%, 10% { transform: translateX(0) rotate(-30deg); } 35% { transform: translateX(112px) rotate(-30deg); } 45%, 100% { transform: translateX(80px) translateY(10px) rotate(-30deg); } }
+.guide-menu { @apply absolute rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium shadow-md; top: 30px; left: 186px; opacity: 0; animation: guide-pop 4s ease-out infinite; }
+@keyframes guide-pop { 0%, 48% { opacity: 0; transform: scale(.9); } 55%, 92% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+.guide-typing { @apply inline-block overflow-hidden whitespace-nowrap border-r-2 border-foreground font-mono text-[13px]; width: 0; animation: guide-type 4s steps(34) infinite, guide-caret .8s step-end infinite; }
+.guide-typing b { @apply text-amber-700; }
+@keyframes guide-type { 0%, 5% { width: 0; } 60%, 100% { width: 34ch; } }
+@keyframes guide-caret { 50% { border-color: transparent; } }

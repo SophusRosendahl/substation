@@ -1,8 +1,7 @@
 /** The app's own API (server/api.ts). Errors carry the server's message, which states the fix. */
-import type { EditRule, Person, TextDoc, ThreadComment } from "@substation-ai/kits";
+import type { Person, TextDoc, ThreadComment } from "@substation-ai/kits";
 
 export type { Person, ThreadComment as Comment };
-export type Rule = EditRule & { id: string; note: string; section: string | null };
 
 async function call<T>(method: string, url: string, body?: object): Promise<T> {
   const res = await fetch(url, body ? { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { method }).catch((err: Error) => {
@@ -19,9 +18,5 @@ export const api = {
   doc: (id: string) => call<TextDoc>("GET", at("docs", id)),
   comments: (docId: string) => call<ThreadComment[]>("GET", at("docs", docId, "comments")),
   addComment: (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string; mode?: "suggest" | "edit" }) => call<ThreadComment>("POST", at("comments"), input),
-  rules: () => call<Rule[]>("GET", at("rules")),
-  /** One rule per document or section: saving one for a scope that has a rule replaces it. */
-  setRule: (input: { docId: string; blockId?: string; decision: Rule["decision"]; note: string }) => call<Rule>("POST", at("rules"), input),
-  deleteRule: (id: string) => call<unknown>("DELETE", at("rules", id)),
   people: () => call<Person[]>("GET", at("people")),
 };

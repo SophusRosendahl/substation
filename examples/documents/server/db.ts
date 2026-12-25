@@ -1,5 +1,5 @@
 /**
- * The app's own data: documents, comments and approval rules, each a JSON
+ * The app's own data: the document and its comments, each a JSON
  * record in SQLite (node:sqlite), seeded on first boot. The agent's modules
  * in agent/tools.ts read and write it through these stores. Set
  * SUBSTATION_DATA_DIR to change where the files live (tests use a temp copy).
@@ -7,11 +7,8 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { newId, type CommentStore, type DocumentStore, type EditRule, type TextDoc, type ThreadComment } from "@substation-ai/kits";
-import { seed, seedRules } from "./seed.js";
-
-/** An approval rule your users set on the Rules page; one per document or section. */
-export type Rule = EditRule & { id: string; note: string };
+import { type CommentStore, type DocumentStore, type TextDoc, type ThreadComment } from "@substation-ai/kits";
+import { seed } from "./seed.js";
 
 export const dataDir = path.resolve(process.env.SUBSTATION_DATA_DIR ?? "data");
 mkdirSync(dataDir, { recursive: true });
@@ -35,11 +32,9 @@ function table<T extends { id: string }>(kind: string) {
 
 const docs = table<TextDoc>("doc");
 const comments = table<ThreadComment>("comment");
-export const rules = table<Rule>("rule");
 
 if (!docs.all().length) {
   seed.forEach(docs.save);
-  seedRules.forEach(rules.save);
 }
 
 export const documents: DocumentStore = {
@@ -56,11 +51,3 @@ export const threads: CommentStore & { ofDoc(docId: string): ThreadComment[] } =
   add: comments.save,
   ofDoc: (docId) => comments.where((c) => c.docId === docId),
 };
-
-/** Sets the rule for a document or one section of it, replacing the one that scope has. */
-export function setRule(rule: Omit<Rule, "id">): { rule: Rule; replaced: boolean } {
-  const existing = rules.all().find((r) => r.docId === rule.docId && (r.blockId ?? null) === (rule.blockId ?? null));
-  const saved = { ...rule, id: existing?.id ?? newId("rule") };
-  rules.save(saved);
-  return { rule: saved, replaced: !!existing };
-}

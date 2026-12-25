@@ -2,4 +2,4 @@
 // (`npm run build && npm start`: the build in dist): its pages, its API, Substation and the agent's worker.
 import { station } from "./agent/station.js";
 
-await station.serve({ app: import.meta.dirname, hint: "select \"two (2) times\" in §7 and comment: @agent align this with our liability cap in the playbook" });
+await station.serve({ app: import.meta.dirname, hint: "follow the guide on the page, or highlight \"two (2) times\" in §7, right-click and comment: @agent cap liability at one year's fees, here and in §12" });

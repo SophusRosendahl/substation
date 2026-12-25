@@ -38,7 +38,7 @@ The terminal ends with the address to open and what to try there. Or with nothin
 
 | App | Start | Try this |
 | --- | --- | --- |
-| [**Documents**](examples/documents) | `npm run dev:documents` | Select "two (2) times" in §7 and comment `@agent align this with our liability cap in the playbook`. The agent's edits arrive as tracked changes |
+| [**Documents**](examples/documents) | `npm run dev:documents` | Highlight "two (2) times" in §7, right-click, and comment `@agent cap liability at one year's fees, here and in §12`. The agent's edits arrive as tracked changes |
 | [**Shifts**](examples/shifts) | `npm run dev:shifts` | Write `Maria is out Thursday, cover her shift` in the chat. One rule applies, proposes or refuses each change |
 | [**Tickets**](examples/tickets) | `npm run dev:tickets` | Open a ticket and comment `@agent take this one` |
 | [**Quotes**](examples/quotes) | `npm run dev:quotes` | Click "Use the example email" and start the quote. The agent works in steps, and a person signs off each one |
