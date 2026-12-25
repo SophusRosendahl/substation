@@ -6,6 +6,8 @@
  *   substation intent           write or refresh agent/intent.yaml: the input types and their tools, for you to add cases
  *   substation eval [--mock]    play the cases of agent/intent.yaml on the model and report what the agent did
  *   substation guide            how to build an app on Substation, for a coding agent (AGENTS.md in this package)
+ *   substation setup            ask who plays the agent (the scripted agent or a real model, with its key) and save it in .env;
+ *                               an app's `npm run dev` runs it first, and it asks nothing once that is chosen
  *
  * Prints JSON on stdout and a one-line summary on stderr; exits 1 on errors.
  * Uses a throwaway data folder, so it never touches an app's data.
@@ -16,10 +18,21 @@ import path from "node:path";
 import { checkApp } from "./check.js";
 
 const [command, ...args] = process.argv.slice(2);
-const USAGE = "Use: substation check [app folder ...], substation intent [app folder], substation eval [app folder] [--mock], or substation guide.";
+const USAGE = "Use: substation check [app folder ...], substation intent [app folder], substation eval [app folder] [--mock], substation setup [app folder], or substation guide.";
 if (command === "guide") {
   // How to build an app on Substation, for a coding agent: the file this package ships.
   process.stdout.write(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8"));
+  process.exit(0);
+}
+if (command === "setup") {
+  const { setup } = await import("./setup.js");
+  try {
+    const { summary } = await setup(args[0] ?? ".");
+    console.log(`\n  ${summary}\n`);
+  } catch {
+    // Ctrl+C: the app does not start.
+    process.exit(130);
+  }
   process.exit(0);
 }
 if (command === "intent") {

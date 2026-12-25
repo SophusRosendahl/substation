@@ -14,7 +14,7 @@ One place where a person hands work to the agent (a comment), and two things the
 
 Open a ticket and comment `@agent take this one`. The agent takes the ticket, comments with what it did, and hands it back to you in review. A comment without `@agent` starts nothing.
 
-With no API key a mocked model plays the agent. For real answers, copy `.env.example` to `.env` and set a key.
+With no API key a mocked model plays the agent. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
 
 ## Files
 

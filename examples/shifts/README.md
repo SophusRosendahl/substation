@@ -14,7 +14,7 @@ npm run dev:shifts        # from the repo root; http://localhost:5173
 
 Under the chat, every call the agent made is listed with what the engine decided: applied, proposal or refused.
 
-With no API key the mocked model plays the agent and knows these three requests. For anything else, copy `.env.example` to `.env` and set a key: then the same tools handle whatever you ask ("build me a fair weekend rota", "who is under their hours?").
+With no API key the mocked model plays the agent and knows these three requests. For anything else, pick a real model when `npm run dev` asks (or set a key in `.env`): then the same tools handle whatever you ask ("build me a fair weekend rota", "who is under their hours?").
 
 ## The rules, and where they live
 
