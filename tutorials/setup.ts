@@ -64,6 +64,12 @@ export async function modelOrMock(model: string): Promise<{ model: string; apiKe
   return apiKey ? { model, apiKey } : { model: "mock" };
 }
 
+/** The same choice as environment variables, for a command that runs an app: `substation eval`, for one. */
+export async function modelEnv(model: string): Promise<Record<string, string>> {
+  const chosen = await modelOrMock(model);
+  return { SUBSTATION_MODEL: chosen.model, ...(chosen.apiKey ? { [KEY_NAMES[model.split("/")[0]!]!]: chosen.apiKey } : {}) };
+}
+
 /** Hermes and the NeMo Agent Toolkit are Python and run through uv: installs it if you picked one of them. */
 export async function harnessReady(harness: string): Promise<void> {
   if (harness !== "hermes" && harness !== "nat") return;

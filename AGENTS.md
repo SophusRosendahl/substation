@@ -22,8 +22,8 @@ Substation connects an app's items (tickets, documents, comments) to an agent ha
 - `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
 - `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
 - `examples/`: complete apps, all with the same layout ([README](examples/README.md)). `shifts` (`npm run dev:shifts`): a week's shift schedule with a chat, and one policy that applies, proposes or refuses. `tickets` (`npm run dev:tickets`): the shortest app, a board where the agent owns tickets and keeps its work in Markdown files. `documents` (`npm run dev:documents`): the lead demo, the agent's edits as tracked changes, under rules the users set, on the kits. `quotes` (`npm run dev:quotes`): a food truck company's quotes, work in steps that people sign off.
-- `demos/`: notebook walkthroughs (Deno's Jupyter kernel).
-- `docs/`: [`guide.md`](docs/guide.md) for building an app, [`harnesses.md`](docs/harnesses.md) for the run lifecycle, the HTTP routes and writing an adapter, [`rules.md`](docs/rules.md), [`commands.md`](docs/commands.md), [`design.md`](docs/design.md), and the tutorials in [`tutorials/`](docs/tutorials/README.md).
+- `tutorials/`: four notebooks, in order (Deno's Jupyter kernel). [README](tutorials/README.md)
+- `docs/`: [`guide.md`](docs/guide.md) for building an app, [`harnesses.md`](docs/harnesses.md) for the run lifecycle, the HTTP routes and writing an adapter, [`rules.md`](docs/rules.md), [`commands.md`](docs/commands.md), [`design.md`](docs/design.md), and [`your-own-app.md`](docs/your-own-app.md).
 - `tests/`: one end-to-end test per example: the app started as `npm run dev` starts it, driven over HTTP on the mocked model (`npm run e2e`). Unit tests live in each package's and each example's `test/`.
 
 ## Rules

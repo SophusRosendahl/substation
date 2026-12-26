@@ -1,8 +1,8 @@
-# 4. Bring it to your own app
+# Bring it to your own app
 
-The ticket tracker is small on purpose. The same four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
+Four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
 
-> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `station.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
+> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `station.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](guide.md).
 
 ## An app you already have
 
@@ -62,7 +62,7 @@ That is the whole integration: your data and your functions stay where they are,
 
 ## A new app
 
-Copy the ticket tracker and change it:
+Copy the [ticket tracker](../examples/tickets), the smallest complete app, and change it:
 
 ```bash
 cp -r examples/tickets examples/my-app      # then set "name" in examples/my-app/package.json
@@ -78,7 +78,11 @@ npm run dev -w my-app
 | What wakes the agent, and what it is told | `agent/interactions.ts` |
 | The page | `src/` |
 
-`npm run check` tells you whether the agent's side is wired correctly, with the fix for anything that is not. To build with a coding agent, point it at [`AGENTS.md`](../../AGENTS.md).
+`npm run check` tells you whether the agent's side is wired correctly, with the fix for anything that is not. To build with a coding agent, point it at [`AGENTS.md`](../packages/engine/AGENTS.md).
+
+## Check it
+
+Write what the agent should do as cases in `agent/intent.yaml`, and play them with `npx substation eval`: [notebook 4](../tutorials/4-evals-and-swaps.ipynb) shows how.
 
 ## Before other people use it
 
@@ -86,4 +90,4 @@ npm run dev -w my-app
 - **Pick a model.** A key in the app's `.env`, or `new Substation({ model, apiKey })`.
 - **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one.
 
-More on each part: the [guide](../guide.md).
+More on each part: the [guide](guide.md).

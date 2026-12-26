@@ -57,7 +57,8 @@ export async function startApp(dir: string | URL, options: { port?: number; mock
   const dev = spawn(process.execPath, ["--import", "tsx", "--no-warnings", "server.ts"], {
     cwd,
     // "app": the model the app would use itself (SUBSTATION_MODEL, else the first key in its .env, else the mock).
-    env: { ...(options.model === "app" ? {} : { SUBSTATION_MODEL: "mock" }), ...process.env, SUBSTATION_MOCK_DELAY_MS: String(options.mockDelayMs ?? 200), SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
+    // "mock" is the mock whatever the environment says; left out, SUBSTATION_MODEL decides.
+    env: { ...(options.model === "app" ? {} : { SUBSTATION_MODEL: "mock" }), ...process.env, ...(options.model === "mock" ? { SUBSTATION_MODEL: "mock" } : {}), SUBSTATION_MOCK_DELAY_MS: String(options.mockDelayMs ?? 200), SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
     stdio: ["ignore", options.quiet ? "ignore" : "inherit", options.quiet ? "ignore" : "inherit"],
     detached: true, // its own process group, with the worker it starts
   });

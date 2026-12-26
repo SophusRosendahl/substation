@@ -10,8 +10,7 @@ data
 .venv
 __pycache__
 packages/engine/test/.app-*
-demos/my-tickets
-tutorials/my-contract
+tutorials/my-*
 .tools
 deno.lock
 .ipynb_checkpoints

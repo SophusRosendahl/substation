@@ -11,7 +11,7 @@ cat <<'MSG'
     npm run dev:tickets                     the shortest app; its code is in examples/tickets
     npm run check                           is every agent wired correctly?
     npm run eval -w shifts -- --mock        play the cases in examples/shifts/agent/intent.yaml
-    demos/build-an-agentic-app.ipynb        the notebook: open it and pick the Deno kernel
+    tutorials/1-hello-agent.ipynb           the first of four notebooks: open it and pick the Deno kernel
 
 MSG
 exec npm run dev:documents

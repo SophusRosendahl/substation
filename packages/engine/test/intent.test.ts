@@ -79,3 +79,59 @@ test("eval: the expected call with the expected result passes; a change made in 
   assert.match(judge([{ tool: "ask", args: {}, result: "applied" }], [], false, done)[0]!, /asked none/);
   assert.match(judge(expected, [], false, [])[0]!, /No run started/);
 });
+
+const QUOTES = `
+step.updated:
+  via:
+    POST /api/quotes: { request: "{input}" }
+  on: "step:{id}-party"
+  cases:
+    - input: "A truck for {guests} guests"
+      output:
+        - set_field: { field: allergies, value: null }
+      try: [{ guests: 20 }]
+    - input: "@agent make it {percent}% off"
+      given:
+        - POST /api/quotes: { request: "A truck for 20 guests" }
+        - POST /api/steps/{id}-party/approve
+      via: POST /api/steps/{id}-menu/comments
+      on: "step:{id}-menu"
+      output:
+        - set_menu: { lines: [{ sku: TRUCK, discount: "{percent}" }] }
+        - submit_step: { summary: "{any}Lena{any}" }
+      try: [{ percent: 20 }]
+`;
+const stepTool = (name: string, input: z.ZodObject) => defineTool({ name, description: name, input, target: () => "step:s_1", policy: () => "auto", execute: () => ({}) });
+const setField = stepTool("set_field", z.object({ field: z.string(), value: z.string().nullable() }));
+const setMenu = stepTool("set_menu", z.object({ lines: z.array(z.object({ sku: z.string(), discount: z.number() })) }));
+const submit = stepTool("submit_step", z.object({ summary: z.string() }));
+const party = defineInteraction({ name: "quote.party", trigger: { on: "step.updated" }, context: [], instructions: "The party.", tools: [setField, submit] });
+const menu = defineInteraction({ name: "quote.menu", trigger: { on: "step.updated" }, context: [], instructions: "The menu.", tools: [setMenu, submit] });
+
+test("a request can have its own body, and a case its own start, via and on", () => {
+  const { via, cases } = parseIntent(QUOTES)["step.updated"]!;
+  assert.deepEqual(via, { method: "POST", path: "/api/quotes", body: { request: "{input}" } });
+  assert.deepEqual(cases[1]!.given.map((g) => g.path), ["/api/quotes", "/api/steps/{id}-party/approve"]);
+  assert.deepEqual(cases[1]!.via, { method: "POST", path: "/api/steps/{id}-menu/comments", body: { body: "{input}" } });
+  // {input}, {id} and {any} are filled by the eval, so no row needs them.
+  assert.deepEqual(validateIntent(parseIntent(QUOTES), [party, menu]), []);
+  assert.throws(() => parseIntent("a.b:\n  via: /api/quotes\n  cases: []"), /"a.b": via is not a request.*POST \/api\/chat/s);
+});
+
+test("each interaction reads only the cases its own tools can answer", () => {
+  const [forParty, forMenu] = withIntent([party, menu], parseIntent(QUOTES)).map((i) => i.instructions);
+  assert.match(forParty!, /A truck for \{guests\} guests/);
+  assert.doesNotMatch(forParty!, /% off/);
+  assert.match(forMenu!, /call submit_step with summary …Lena…/);
+  assert.doesNotMatch(forMenu!, /guests/);
+});
+
+test("eval: only what a case names is compared, inside lists and texts too", () => {
+  const expected = fill(parseIntent(QUOTES)["step.updated"]!.cases[1]!.output, { percent: "20" });
+  const call = (tool: string, input: unknown) => ({ tool, input, result: "applied" as const, readOnly: false });
+  const menuCall = (discount: number) => call("set_menu", { lines: [{ sku: "TACO", discount: 0 }, { sku: "TRUCK", discount, why: "asked" }] });
+  const done = [{ status: "done" }];
+  assert.deepEqual(judge(expected, [menuCall(20), call("submit_step", { summary: "20% off.\nLena signs off too." })], false, done), []);
+  assert.match(judge(expected, [menuCall(10), call("submit_step", { summary: "Lena signs off." })], false, done)[0]!, /Expected set_menu with .*"20".*, and it was called with .*10/);
+  assert.match(judge(expected, [menuCall(20), call("submit_step", { summary: "20% off." })], false, done)[0]!, /Expected submit_step with/);
+});

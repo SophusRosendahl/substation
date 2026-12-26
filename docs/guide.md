@@ -1,6 +1,6 @@
 # Guide
 
-How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, read a [tutorial](tutorials/README.md) instead; for the harness side, [harnesses.md](harnesses.md).
+How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, run the [tutorials](../tutorials/README.md) instead; to add an agent to an app you have, start with [your own app](your-own-app.md); for the harness side, [harnesses.md](harnesses.md).
 
 An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
 
@@ -15,7 +15,7 @@ An app meets Substation in four places:
 
 ## Substation: one object for your app
 
-`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`demos/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The [first notebook](../tutorials/1-hello-agent.ipynb) creates one from scratch; in an app, the same lines go in its server.
 
 ```ts
 import { Substation } from "@substation-ai/engine";
@@ -178,15 +178,17 @@ schedule.messaged:                                # an input type (generated)
         - { when: Saturday evening, shift: sat_evening_counter, person: Lena }
 ```
 
-- **`output`** lists the calls you expect, in order, with the arguments that matter (others are not checked; `{any}` accepts any value). `result` is `applied` (the default), `proposed` or `refused`. `- ask` is a question to the person.
+- **`output`** lists the calls you expect, in order, with the arguments that matter (others are not checked, also inside lists and objects; `{any}` accepts anything, also as part of a text: `"{any}Lena{any}"`). `result` is `applied` (the default), `proposed` or `refused`. `- ask` is a question to the person.
 - **`{placeholders}`** stand for the same value in the input and the output.
 - **`try`** gives values for the placeholders. Each row is one run of the eval.
+- **`via`** sends the input as `{ body: "{input}" }`. For another body, write it after the path, as you write a call: `POST /api/quotes: { request: "{input}" }`.
+- **`given`** lists requests that come before the input, for a case that starts further along, and such a case has its own `via` and `on`. `{id}` is the `id` in the app's first answer. One the app cannot take yet (409) is made again until it can. See [`examples/quotes`](../examples/quotes/agent/intent.yaml).
 - `substation intent` refreshes `allowed` when your tools change. It never changes `via`, `on` or your cases.
 
 Pass the file to Substation, in `agent/station.ts`: `new Substation({ interactions, api, intent: new URL("./intent.yaml", import.meta.url) })`. The file is then read twice:
 
-- **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
-- **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via`, and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
+- **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written, if the interaction has the tools they call: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
+- **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via` (and records it, if your server does not), and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
 
 `substation check` checks the file too: a case that names a tool or an argument the input type does not have, a result the tool's policy can never give, or a placeholder without a value is an error, each with its fix.
 
@@ -224,6 +226,8 @@ export const setNoteTitle = defineTool({
 - A top-level `rationale: string` in the input is stored as the proposal's `rationale`.
 
 **Approval requests: the agent asks first.** "Rewrite §7 or just flag it?" The engine stores the request (`approval:<id>`), shows it at its `target` (by default the artifact the run is about) and records the answer; the harness pauses and resumes ([harnesses](harnesses.md)). A run has at most one open question at a time.
+
+Use a policy for what must never happen without a person. Use instructions for when the agent should check with someone.
 
 ## Showing the agent in the page
 

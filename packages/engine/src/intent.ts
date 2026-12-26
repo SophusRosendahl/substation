@@ -20,6 +20,11 @@
  *
  * A {placeholder} stands for the same value in the input and the output. The
  * agent sees the case as written; the eval fills it from each row of `try`.
+ *
+ * A request that needs its own body has it after the path, like a call has its
+ * arguments: `POST /api/quotes: { request: "{input}" }`. A case that starts
+ * further along says what happened first (`given`), and may have its own `via`
+ * and `on`. {input} is the input, {id} the id in the app's first answer.
  */
 import { readFileSync } from "node:fs";
 import { toolsFor, type InteractionDefinition, type RegistryIssue } from "@substation-ai/core";
@@ -37,15 +42,26 @@ export interface IntentCall {
   args: Record<string, unknown>;
   result: IntentResult;
 }
+/** A request the eval makes, as the page would. */
+export interface IntentRequest {
+  method: string;
+  path: string;
+  body: Record<string, unknown>;
+}
 export interface IntentCase {
   input: string;
+  /** What happened before the input: requests the eval makes first, in order. */
+  given: IntentRequest[];
+  /** Instead of the input type's own `via` and `on`. */
+  via?: IntentRequest;
+  on?: string;
   output: IntentCall[];
   note?: string;
   /** Values for the placeholders: each row is one run of the eval. */
   try: Record<string, string>[];
 }
 export interface IntentInput {
-  via?: string;
+  via?: IntentRequest;
   on?: string;
   cases: IntentCase[];
 }
@@ -68,6 +84,13 @@ export function fill<T>(value: T, values: Record<string, string>): T {
   return value;
 }
 
+/** Placeholders the eval fills itself, so no `try` row has them. */
+const FILLED = ["input", "id", "any"];
+
+/** The placeholders a `try` row must have a value for, to play a case. */
+export const playedWith = (c: IntentCase, via?: IntentRequest, on?: string): string[] =>
+  placeholders([c.input, c.output.map((o) => o.args), via && on ? [c.given, via, on] : []]).filter((p) => !FILLED.includes(p));
+
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Reads an intent file. Throws with the place and the fix when its shape is wrong. */
@@ -81,6 +104,18 @@ export function parseIntent(text: string, file = "agent/intent.yaml"): Intent {
     throw new Error(`${file}: ${where}. ${fix}`);
   };
   if (!isRecord(raw)) bad("the file is not a map of input types", 'Start each entry with an input type, e.g. "ticket.commented:".');
+  /** `POST /api/chat`, or with its body: `POST /api/quotes: { request: "{input}" }`. */
+  const request = (value: unknown, at: string, body: Record<string, unknown>): IntentRequest => {
+    const [line, own, ...more] = isRecord(value) ? Object.entries(value).flat() : [value, body];
+    const [, method, path] = /^([A-Z]+)\s+(\/\S*)$/.exec(String(line).trim()) ?? [];
+    if (!method || !path || more.length || !isRecord(own ?? {})) bad(`${at} is not a request`, 'Write "POST /api/chat", or with its body: "POST /api/quotes: { request: \"{input}\" }".');
+    return { method: method!, path: path!, body: (own ?? {}) as Record<string, unknown> };
+  };
+  /** The `via` and `on` of an input type or a case. `via` sends the input as `{ body }` unless it says otherwise. */
+  const play = (e: Record<string, unknown>, at: string) => ({
+    ...(isRecord(e.via) || (typeof e.via === "string" && e.via.trim()) ? { via: request(e.via, `${at}: via`, { body: "{input}" }) } : {}),
+    ...(typeof e.on === "string" && e.on.trim() ? { on: e.on.trim() } : {}),
+  });
   const intent: Intent = {};
   for (const [type, entry] of Object.entries(raw as Record<string, unknown>)) {
     if (!isRecord(entry)) bad(`"${type}" is not a map`, "Give it cases: a list of input and output.");
@@ -88,8 +123,7 @@ export function parseIntent(text: string, file = "agent/intent.yaml"): Intent {
     const cases = e.cases ?? [];
     if (!Array.isArray(cases)) bad(`"${type}.cases" is not a list`, 'Write each case as "- input: …" with its output.');
     intent[type] = {
-      ...(typeof e.via === "string" && e.via.trim() ? { via: e.via.trim() } : {}),
-      ...(typeof e.on === "string" && e.on.trim() ? { on: e.on.trim() } : {}),
+      ...play(e, `"${type}"`),
       cases: (cases as unknown[]).map((c, n) => {
         const at = `"${type}" case ${n + 1}`;
         if (!isRecord(c) || typeof c.input !== "string" || !c.input.trim()) bad(`${at} has no input`, 'Give it the text a person writes: input: "@agent take this one".');
@@ -98,8 +132,12 @@ export function parseIntent(text: string, file = "agent/intent.yaml"): Intent {
         if (!Array.isArray(output)) bad(`${at}: output is not a list`, 'Write each expected call as "- tool_name: { argument: value }" with a result.');
         const tries = k.try ?? [];
         if (!Array.isArray(tries) || tries.some((t) => !isRecord(t))) bad(`${at}: try is not a list of maps`, "Write each row as { placeholder: value }.");
+        const given = k.given ?? [];
+        if (!Array.isArray(given)) bad(`${at}: given is not a list`, 'Write each request that comes first as "- POST /api/…".');
         return {
           input: (k.input as string).trim(),
+          given: (given as unknown[]).map((g) => request(g, `${at}: given`, {})),
+          ...play(k, at),
           output: (output as unknown[]).map((o) => {
             if (o === ASK) return { tool: ASK, args: {}, result: "applied" as const };
             if (!isRecord(o)) bad(`${at}: an output line is not a call`, 'Write "- tool_name: { argument: value }", or "- ask" for a question to the person.');
@@ -146,7 +184,9 @@ export function allowedFor(type: string, interactions: readonly InteractionDefin
   return allowed;
 }
 
-const say = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+const say = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).replaceAll(ANY, "…");
+/** In an expected argument: accepts anything, also as part of a text ("{any}Lena{any}"). */
+const ANY = "{any}";
 const RESULT_TEXT: Record<IntentResult, string> = {
   applied: "",
   proposed: " It will wait for a person's approval: say that it is waiting, and for whom.",
@@ -171,10 +211,12 @@ export function renderCases(input: IntentInput | undefined): string {
   ].join("\n");
 }
 
-/** The interactions with the cases of their input type added to their instructions. */
+/** The interactions with the cases of their input type added to their instructions: those whose calls the interaction can make. */
 export function withIntent(interactions: InteractionDefinition[], intent: Intent): InteractionDefinition[] {
   return interactions.map((i) => {
-    const cases = renderCases(intent[i.trigger.on]);
+    const input = intent[i.trigger.on];
+    const tools = new Set([ASK, ...i.tools.map((t) => t.name)]);
+    const cases = renderCases(input && { ...input, cases: input.cases.filter((c) => c.output.every((o) => tools.has(o.tool))) });
     return cases ? { ...i, instructions: [i.instructions.trim(), cases].filter(Boolean).join("\n\n") } : i;
   });
 }
@@ -189,9 +231,9 @@ export function validateIntent(intent: Intent, interactions: readonly Interactio
       continue;
     }
     const allowed = allowedFor(type, interactions);
-    const playable = Boolean(entry.via && entry.on);
-    if (entry.cases.length && !playable) {
-      issues.push({ severity: "warning", code: "intent_not_playable", message: `"${type}" in agent/intent.yaml has cases but no ${entry.via ? "on" : "via"}: the agent is told about them, but \`substation eval\` cannot play them. Add via (how the page makes this change, e.g. "POST /api/tickets/{ticket}/comments") and on (the artifact, e.g. "ticket:{ticket}").` });
+    const unplayable = entry.cases.some((c) => !(c.via ?? entry.via) || !(c.on ?? entry.on));
+    if (unplayable) {
+      issues.push({ severity: "warning", code: "intent_not_playable", message: `"${type}" in agent/intent.yaml has cases but no ${entry.via ?? entry.cases.every((c) => c.via) ? "on" : "via"}: the agent is told about them, but \`substation eval\` cannot play them. Add via (how the page makes this change, e.g. "POST /api/tickets/{ticket}/comments") and on (the artifact, e.g. "ticket:{ticket}").` });
     }
     entry.cases.forEach((c, n) => {
       const at = `"${type}" case ${n + 1} ("${c.input.slice(0, 40)}")`;
@@ -209,7 +251,9 @@ export function validateIntent(intent: Intent, interactions: readonly Interactio
           issues.push({ severity: "error", code: "intent_impossible_result", tool: o.tool, message: `${at} expects ${o.tool} to be ${o.result}, but its policy is "${tool.policy}", so every call is ${tool.policy === "auto" ? "applied" : "proposed"}. Change the result, or give the tool a policy function that decides.` });
         }
       }
-      const used = placeholders([c.input, c.output.map((o) => o.args), playable ? [entry.via, entry.on] : []]);
+      const [via, on] = [c.via ?? entry.via, c.on ?? entry.on];
+      const playable = Boolean(via && on);
+      const used = playedWith(c, via, on);
       if (playable && !c.try.length && used.length) {
         issues.push({ severity: "warning", code: "intent_placeholder", message: `${at} uses ${used.map((p) => `{${p}}`).join(", ")} and has no try: \`substation eval\` skips it. Add try: [{ ${used.map((p) => `${p}: …`).join(", ")} }].` });
       }
@@ -222,15 +266,19 @@ export function validateIntent(intent: Intent, interactions: readonly Interactio
   return issues;
 }
 
-const ANY = "{any}";
-/** Whether a call's input has the expected arguments (others are not checked; {any} accepts anything). */
-function hasArguments(input: unknown, expected: Record<string, unknown>): boolean {
-  const actual = (input ?? {}) as Record<string, unknown>;
-  return Object.entries(expected).every(([k, v]) => v === ANY || JSON.stringify(actual[k]) === JSON.stringify(v) || String(actual[k]) === String(v));
+/** Whether a value is what a case expects. Only what the case names is checked: the fields of an object, the items of a list (in any order). */
+function matches(actual: unknown, expected: unknown): boolean {
+  if (typeof expected === "string" && expected.includes(ANY)) {
+    const text = typeof actual === "string" ? actual : JSON.stringify(actual ?? "");
+    return new RegExp(`^${expected.split(ANY).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^]*")}$`).test(text);
+  }
+  if (Array.isArray(expected)) return Array.isArray(actual) && expected.every((e) => actual.some((a) => matches(a, e)));
+  if (isRecord(expected)) return isRecord(actual) && Object.entries(expected).every(([k, v]) => matches(actual[k], v));
+  return String(actual) === String(expected);
 }
 
 /** A call the agent made, as the eval read it from the run. */
-export interface ObservedCall { tool: string; input: unknown; result: IntentResult | "error"; readOnly: boolean }
+export interface ObservedCall { tool: string; input: unknown; result: IntentResult | "error"; reason?: string; readOnly: boolean }
 
 /** Compares what the agent did with what the case expects. Returns what was wrong. */
 export function judge(expected: IntentCall[], calls: ObservedCall[], asked: boolean, runs: { status: string; summary?: string }[]): string[] {
@@ -244,7 +292,7 @@ export function judge(expected: IntentCall[], calls: ObservedCall[], asked: bool
       if (!asked) failures.push("Expected a question to the person, and the agent asked none.");
       continue;
     }
-    const same = (c: ObservedCall) => c.tool === e.tool && hasArguments(c.input, e.args);
+    const same = (c: ObservedCall) => c.tool === e.tool && matches(c.input, e.args);
     const at = calls.findIndex((c, n) => n >= from && same(c) && c.result === e.result);
     if (at >= 0) {
       matched.add(at);
@@ -252,10 +300,12 @@ export function judge(expected: IntentCall[], calls: ObservedCall[], asked: bool
       continue;
     }
     const other = calls.find((c) => same(c));
-    const named = calls.find((c) => c.tool === e.tool);
+    // Of the calls to this tool, the one that came closest.
+    const right = (c: ObservedCall) => Object.entries(e.args).filter(([k, v]) => matches((c.input as Record<string, unknown> | undefined)?.[k], v)).length;
+    const [named] = calls.filter((c) => c.tool === e.tool).sort((a, b) => right(b) - right(a));
     failures.push(
       other
-        ? `Expected ${e.tool} to be ${e.result}, and it was ${other.result}.`
+        ? `Expected ${e.tool} to be ${e.result}, and it was ${other.result}${other.reason ? `: ${other.reason}` : "."}`
         : named
           ? `Expected ${e.tool} with ${JSON.stringify(e.args)}, and it was called with ${JSON.stringify(named.input)}.`
           : `Expected a call of ${e.tool}, and the agent did not call it.`,

@@ -10,4 +10,4 @@ import { api } from "../server/api.js";
 import { dataDir } from "../server/db.js";
 import * as interactions from "./interactions.js";
 
-export const station = new Substation({ interactions: Object.values(interactions), api, data: dataDir });
+export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url), data: dataDir });

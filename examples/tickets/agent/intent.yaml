@@ -9,6 +9,8 @@
 #   try     values for the placeholders: each row is one run of the eval.
 # via and on say how the page makes the change, so the eval can make it too:
 #   via: POST /api/tickets/{ticket}/comments      on: "ticket:{ticket}"
+# With another body than { body: "{input}" }:     via: { POST /api/quotes: { request: "{input}" } }
+# A case can start further along: given lists the requests that come first, and the case has its own via and on.
 
 # `substation intent` refreshes `allowed`; it never changes what you wrote.
 # `substation check` checks this file; `substation eval` runs it.
