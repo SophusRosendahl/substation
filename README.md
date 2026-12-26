@@ -41,7 +41,7 @@ First it asks who plays the agent: the scripted agent, or a real model with your
 | [**Documents**](examples/documents) | `npm run dev:documents` | Highlight "two (2) times" in §7, right-click, and comment `@agent cap liability at one year's fees, here and in §12`. The agent's edits arrive as tracked changes |
 | [**Shifts**](examples/shifts) | `npm run dev:shifts` | Write `Maria is out Thursday, cover her shift` in the chat. One rule applies, proposes or refuses each change |
 | [**Tickets**](examples/tickets) | `npm run dev:tickets` | Set a ticket's owner to **Agent**. It does the work in a Markdown file and moves the ticket to Done |
-| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Click "Use the example email" and start the quote. The agent works in steps, and a person signs off each one |
+| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Mia turns 8 and wants a taco truck. Click "Use the example email" and start the quote: the agent plans the party step by step, asks for what is missing, and you sign off each step |
 
 ## Tutorials
 

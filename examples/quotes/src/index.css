@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: oklch(0.985 0 0);
-  --color-foreground: oklch(0.205 0 0);
+  --color-background: oklch(0.985 0.012 85);
+  --color-foreground: oklch(0.26 0.03 40);
   --color-card: oklch(1 0 0);
-  --color-muted: oklch(0.97 0 0);
-  --color-muted-foreground: oklch(0.556 0 0);
-  --color-border: oklch(0.922 0 0);
-  --color-primary: oklch(0.205 0 0);
+  --color-muted: oklch(0.955 0.02 85);
+  --color-muted-foreground: oklch(0.52 0.03 50);
+  --color-border: oklch(0.9 0.025 80);
+  --color-primary: oklch(0.55 0.19 30);
   --color-primary-foreground: oklch(0.985 0 0);
   --color-secondary: oklch(0.97 0 0);
   --color-secondary-foreground: oklch(0.205 0 0);
@@ -31,6 +31,16 @@ body { @apply bg-background text-foreground antialiased; }
   --substation-warning: var(--color-amber-700);
   --substation-danger: var(--color-red-700);
 }
+
+/* The page itself shows what each step set, so the list of the agent's calls stays behind "Steps". */
+[data-substation="effects"] { @apply hidden; }
+
+/* The party: two fields side by side, on plain cards. */
+[data-substation="agent-fields"] { @apply grid-cols-2; }
+[data-substation="agent-field"]:not([data-state="missing"]) { @apply border-border bg-card; }
+/* What the customer did not say stands out: somebody has to ask. */
+[data-substation="agent-field"][data-state="missing"] { @apply border-red-300 bg-red-50; }
+[data-substation="agent-field"][data-state="missing"] dd:first-of-type { @apply font-semibold text-red-700; }
 
 @utility btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground hover:bg-primary/90 disabled:opacity-50; }
 @utility btn-outline { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium whitespace-nowrap hover:bg-muted; }
