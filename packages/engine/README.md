@@ -25,7 +25,7 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 | | |
 | --- | --- |
 | `new Substation({ interactions, api, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
-| `station.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Listens on localhost unless told otherwise |
+| `station.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Without `app`: no front end, only the engine, your API and the agent. Listens on localhost unless told otherwise |
 | `station.record(event)` | Record a person's change from server code (`ctx.station` in an API route) |
 | `station.runs(ref)`, `station.run(id)`, `station.waitForAgent(ref)` | Read what the agent did |
 | `station.stop()` | Finish the calls in progress, then close |

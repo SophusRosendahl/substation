@@ -5,6 +5,7 @@
  *
  *   const station = new Substation({ interactions, api, harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey });
  *   await station.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
+ *   await station.serve();                            // the same without a front end
  *
  * What the agent does is in the interactions you give it: each says what
  * wakes the agent, what it reads and which tools it may call.
@@ -73,8 +74,11 @@ export interface SubstationOptions {
 }
 
 export interface ServeOptions {
-  /** Your app's folder: the Vite root, with its index.html and vite.config.ts (and in production its build, `dist`). */
-  app: string;
+  /**
+   * Your app's folder: the Vite root, with its index.html and vite.config.ts (and in production its build, `dist`).
+   * Leave it out when there is no front end: then only the engine, your API and the agent run.
+   */
+  app?: string;
   /** Default: PORT, else 5173. */
   port?: number;
   /** The address to listen on. Default: HOST, else "localhost", so only this machine reaches the server. */
@@ -104,6 +108,8 @@ export class Substation {
   readonly #api: AppApi | undefined;
   #vite: ViteDevServer | undefined;
   #server: Server | undefined;
+  /** Whether serve() was given an app with pages to show. */
+  #pages = false;
   #worker: ChildProcess | undefined;
 
   constructor(options: SubstationOptions = {}) {
@@ -149,6 +155,17 @@ export class Substation {
     return this.engine.runs(target);
   }
 
+  /** The event log, oldest first: every change people and the agent made, or only those on one artifact (`ticket:t_1`). */
+  async events(target?: ArtifactRef): Promise<Displayed<LogEvent[]>> {
+    const { storage } = this.engine;
+    const events = target ? await storage.eventsFor([target]) : await storage.allEvents();
+    const rows = events.map((e) => [e.seq, e.artifact, e.change, e.actor.name ?? e.actor.id, typeof e.meta?.status === "string" ? e.meta.status : ""]);
+    return displayed(events, () => ({
+      "text/markdown": `| # | Item | Change | By | Status |\n|---|---|---|---|---|\n${rows.map((row) => `| ${row.join(" | ")} |`).join("\n")}`,
+      "text/plain": rows.map((row) => row.join("  ")).join("\n"),
+    }));
+  }
+
   /** One run, with what the agent was told (`detail[0].system` and `.user`) and each tool call. */
   run(runId: string) {
     return this.engine.run(runId);
@@ -173,18 +190,21 @@ export class Substation {
    * Serves your app: its pages, its API, and the engine under /substation, on
    * one port, then starts the agent's worker. In development the pages come
    * from Vite (with your vite.config.ts); with NODE_ENV=production, from the
-   * build in `<app>/dist` (`vite build`). Returns the address; in a notebook
-   * it shows the app. SUBSTATION_WORKER=off starts no worker, for one you run
+   * build in `<app>/dist` (`vite build`). Without `app` there are no pages,
+   * only the API, the engine and the worker. Returns the address; in a
+   * notebook it shows the app. SUBSTATION_WORKER=off starts no worker, for one you run
    * elsewhere (`substation-worker` with SUBSTATION_URL).
    */
-  async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost", hint }: ServeOptions) {
+  async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost", hint }: ServeOptions = {}) {
     if (this.#vite || this.#server) await this.stop();
-    const root = path.resolve(app);
+    const root = path.resolve(app ?? ".");
     warnIfOpen(host, this.#identify);
-    if (process.env.NODE_ENV === "production") await this.#serveBuild(root, port, host);
+    this.#pages = app !== undefined;
+    if (app === undefined) await this.#serveNode(port, host);
+    else if (process.env.NODE_ENV === "production") await this.#serveNode(port, host, staticFiles(path.join(root, "dist")));
     else await this.#serveDev(root, port, host);
     this.url = `http://localhost:${port}`;
-    console.log(`[substation] Serving ${path.basename(root)} on ${this.url}`);
+    console.log(`[substation] Serving ${app === undefined ? "the engine" : path.basename(root)} on ${this.url}`);
     if (process.env.SUBSTATION_WORKER !== "off") this.#startWorker(root, `${this.url}/substation`, hint);
     return this.view();
   }
@@ -202,9 +222,9 @@ export class Substation {
     await this.#vite.listen();
   }
 
-  async #serveBuild(root: string, port: number, host: string) {
+  /** Without Vite: the engine and the API, and the web build's files when there is one. */
+  async #serveNode(port: number, host: string, assets: ReturnType<typeof staticFiles> = noPages) {
     const api = this.#api;
-    const assets = staticFiles(path.join(root, "dist"));
     // One handler per engine: stop() closes the engine, and the next use builds a new one.
     let handler: { engine: Engine; handle: NodeHandler } | undefined;
     const engineHandler = () => {
@@ -219,10 +239,14 @@ export class Substation {
     this.#server = server;
   }
 
-  /** The served app: its address, and in a notebook the app itself. */
+  /** The served app: its address, and in a notebook the app itself (without a front end, a line saying what runs). */
   view(page = "/") {
-    if (!this.url) throw new Error("Nothing is served yet: call await station.serve({ app }) first.");
+    if (!this.url) throw new Error("Nothing is served yet: call await station.serve({ app }) first, or await station.serve() without a front end.");
     const url = new URL(page, this.url).href;
+    if (!this.#pages) {
+      const line = `The agent is running (${this.harness}, ${this.model ?? "model picked by the worker"}). No front end is served.`;
+      return displayed({ url }, () => ({ "text/markdown": line, "text/plain": line }));
+    }
     return displayed(
       { url },
       () => ({
@@ -321,6 +345,11 @@ export class Substation {
     }
   }
 }
+
+/** Answers paths outside the engine and the API when there is no front end. */
+const noPages: ReturnType<typeof staticFiles> = (_req, res) => {
+  res.writeHead(404, { "content-type": "text/plain" }).end("No front end is served here. Pass its folder: station.serve({ app }).");
+};
 
 /** The worker that ships with @substation-ai/client, from the app's folder or this package's. */
 function resolveWorker(root: string): string {
