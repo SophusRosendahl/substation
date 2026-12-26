@@ -1,4 +1,4 @@
-/** One interaction per step of a quote. Every export is registered (agent/os.ts). */
+/** One interaction per step of a quote. Every export is registered (agent/station.ts). */
 import { defineInteraction, defineResolver } from "@substation-ai/engine";
 import { nameOf } from "@substation-ai/kits";
 import { makePdf, quotes, setOfferLines } from "./tools.js";

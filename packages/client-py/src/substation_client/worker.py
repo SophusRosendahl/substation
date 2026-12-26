@@ -23,7 +23,7 @@ def main() -> None:
     harness = os.environ.get("SUBSTATION_HARNESS", "")
     missing = [k for k in ("HARNESS_MODEL", "HARNESS_BASE_URL", "HARNESS_API_KEY") if not os.environ.get(k)]
     if harness not in ("hermes", "nat") or missing:
-        sys.exit("Start this worker through AgentOS (harness: \"hermes\" or \"nat\") or the substation-worker command with SUBSTATION_HARNESS set: it picks the model and sets HARNESS_MODEL, HARNESS_BASE_URL and HARNESS_API_KEY.")
+        sys.exit("Start this worker through Substation (harness: \"hermes\" or \"nat\") or the substation-worker command with SUBSTATION_HARNESS set: it picks the model and sets HARNESS_MODEL, HARNESS_BASE_URL and HARNESS_API_KEY.")
     model = dict(model=os.environ["HARNESS_MODEL"], base_url=os.environ["HARNESS_BASE_URL"], api_key=os.environ["HARNESS_API_KEY"])
 
     if harness == "hermes":

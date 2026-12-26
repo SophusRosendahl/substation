@@ -1,5 +1,5 @@
 /**
- * The app's own API (appApi), and AgentOS serving it in production with the
+ * The app's own API (appApi), and Substation serving it in production with the
  * engine and the web build, on real servers. Every test closes its server.
  */
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { z } from "zod";
-import { AgentOS, appApi, HttpError } from "../src/index.js";
+import { Substation, appApi, HttpError } from "../src/index.js";
 
 const notes = new Map([["n1", { id: "n1", title: "First" }]]);
 const api = appApi({
@@ -101,14 +101,14 @@ function production(t: TestContext) {
   });
 }
 
-test("AgentOS in production: the engine, the app's API and the web build on one server, on localhost", async (t) => {
+test("Substation in production: the engine, the app's API and the web build on one server, on localhost", async (t) => {
   const app = mkdtempSync(path.join(tmpdir(), "substation-app-"));
   mkdirSync(path.join(app, "dist", "assets"), { recursive: true });
   writeFileSync(path.join(app, "dist", "index.html"), "<!doctype html><title>app</title>");
   writeFileSync(path.join(app, "dist", "assets", "app.js"), "console.log(1)");
   production(t);
   t.mock.method(console, "log", () => {});
-  const system = new AgentOS({ api, data: path.join(app, "data") });
+  const system = new Substation({ api, data: path.join(app, "data") });
   const port = await freePort();
   t.after(async () => {
     await system.stop();
@@ -144,10 +144,10 @@ test("AgentOS in production: the engine, the app's API and the web build on one 
   assert.deepEqual(await (await fetch(`${base}/substation/runs?target=note:n1`)).json(), []);
 });
 
-test("AgentOS in production: says to build first when there is no web build", async (t) => {
+test("Substation in production: says to build first when there is no web build", async (t) => {
   production(t);
   const app = mkdtempSync(path.join(tmpdir(), "substation-app-"));
-  const system = new AgentOS({ data: path.join(app, "data") });
+  const system = new Substation({ data: path.join(app, "data") });
   t.after(async () => {
     await system.stop();
     rmSync(app, { recursive: true, force: true });

@@ -16,7 +16,7 @@ Substation connects an app's items (tickets, documents, comments) to an agent ha
 ## Map
 
 - `packages/core`: the contract and the three define helpers. [README](packages/core/README.md)
-- `packages/engine`: `AgentOS`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
+- `packages/engine`: `Substation`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
 - `packages/react`: `useAgentic`, hooks and components for the agent's work. [README](packages/react/README.md)
 - `packages/kits`: ready-made agent modules (text documents, comment threads, work in steps). Use one before writing your own. [README](packages/kits/README.md)
 - `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
@@ -38,7 +38,7 @@ Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md
 6. Errors state the fix. Errors from `check` and `execute` reach the agent, so write them for the agent. Word request-body failures with `formatZodError`.
 7. No dependencies on Vercel products.
 8. Edits target exact quotes, not positions. An input that can go out of date gets a `check`; `execute` throws `StaleError`.
-9. Events whose actor is an agent never trigger interactions. People's changes are recorded with `useAgentic` in the page, or `os.record()` on the server.
+9. Events whose actor is an agent never trigger interactions. People's changes are recorded with `useAgentic` in the page, or `station.record()` on the server.
 10. Keep `meta` to small scalars. `meta.target` routes an event to the artifact it concerns; a tool's `target` is what it changes, `within` what that belongs to. Split refs with `parseArtifact(ref)`, not `split(":")`.
 11. Two kinds of approval, never mixed: a policy's `propose` (a proposal), and the agent asking first (an approval request).
 12. Rules your users set belong in a policy function that reads app data. Never in the harness or the UI.

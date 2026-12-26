@@ -1,6 +1,6 @@
 /**
  * `substation check` on throwaway apps inside this package (so they resolve
- * @substation-ai/*): one wired correctly, one with an interaction the OS does
+ * @substation-ai/*): one wired correctly, one with an interaction Substation does
  * not run and a tool nothing lists.
  */
 import assert from "node:assert/strict";
@@ -23,10 +23,10 @@ const on = (name: string, change: string) => defineInteraction({ name, trigger: 
 export const commented = on("note.mention", "commented");
 export const created = on("note.new", "created");
 `;
-const os = (interactions: string) => `
-import { AgentOS } from "../../../src/index.js";
+const station = (interactions: string) => `
+import { Substation } from "../../../src/index.js";
 import * as all from "./interactions.js";
-export const os = new AgentOS({ interactions: ${interactions}, data: import.meta.dirname + "/../data" });
+export const station = new Substation({ interactions: ${interactions}, data: import.meta.dirname + "/../data" });
 `;
 
 function app(t: TestContext, osFile: string) {
@@ -35,12 +35,12 @@ function app(t: TestContext, osFile: string) {
   mkdirSync(path.join(dir, "agent"));
   writeFileSync(path.join(dir, "agent", "tools.ts"), TOOLS);
   writeFileSync(path.join(dir, "agent", "interactions.ts"), INTERACTIONS);
-  writeFileSync(path.join(dir, "agent", "os.ts"), osFile);
+  writeFileSync(path.join(dir, "agent", "station.ts"), osFile);
   return dir;
 }
 
 test("substation check: lists each interaction with its tools, and warns about a tool in agent/tools.ts nothing lists", async (t) => {
-  const report = await checkApp(app(t, os("Object.values(all)")));
+  const report = await checkApp(app(t, station("Object.values(all)")));
   assert.deepEqual(report.interactions.map((i) => [i.name, i.trigger, i.tools?.find((x) => x.name === "rename_note")?.policy]), [
     ["note.mention", "note.commented", "auto"],
     ["note.new", "note.created", "auto"],
@@ -49,9 +49,9 @@ test("substation check: lists each interaction with its tools, and warns about a
   assert.match(report.issues[0]!.message, /Tool "archive_note" \(archive in agent\/tools\.ts\) is not listed by any interaction\. Add archive to an interaction's tools, or delete it\./);
 });
 
-test("substation check: an exported interaction the OS does not run is an error that says how to fix it", async (t) => {
-  const report = await checkApp(app(t, os("[all.commented]")));
+test("substation check: an exported interaction the Substation does not run is an error that says how to fix it", async (t) => {
+  const report = await checkApp(app(t, station("[all.commented]")));
   const error = report.issues.find((i) => i.severity === "error");
   assert.equal(error?.code, "not_registered");
-  assert.match(error?.message ?? "", /Interaction "note\.new" is exported from agent\/interactions\.ts but agent\/os\.ts does not pass it to new AgentOS.*Add it to the OS's interactions\./);
+  assert.match(error?.message ?? "", /Interaction "note\.new" is exported from agent\/interactions\.ts but agent\/station\.ts does not pass it to new Substation.*Add it to the Substation's interactions\./);
 });

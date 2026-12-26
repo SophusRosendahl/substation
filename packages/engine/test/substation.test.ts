@@ -1,4 +1,4 @@
-/** AgentOS without a dev server: the interactions it runs, what its API records, waitForAgent, and the checks on its options. */
+/** Substation without a dev server: the interactions it runs, what its API records, waitForAgent, and the checks on its options. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -6,13 +6,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 import { defineTool, defineInteraction, defineResolver } from "@substation-ai/core";
-import { AgentOS } from "../src/os.js";
+import { Substation } from "../src/substation.js";
 import { appApi } from "../src/app.js";
 
 const sam = { kind: "human" as const, id: "u_sam", name: "Sam" };
 const ticket = { id: "t_1", title: "Login fails on Safari", status: "todo" };
 
-test("AgentOS: runs the interactions it was given, and waitForAgent returns the newest run once nothing is working", async (t) => {
+test("Substation: runs the interactions it was given, and waitForAgent returns the newest run once nothing is working", async (t) => {
   const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const comment = defineTool({ name: "comment_on_ticket", description: "Comment.", input: z.object({ body: z.string() }), target: () => "ticket:t_1", policy: "auto", execute: () => ({}) });
   const mention = defineInteraction({
@@ -22,7 +22,7 @@ test("AgentOS: runs the interactions it was given, and waitForAgent returns the 
     instructions: "Help with the ticket.",
     tools: [comment],
   });
-  const system = new AgentOS({ data, interactions: [mention] });
+  const system = new Substation({ data, interactions: [mention] });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
   assert.deepEqual(system.interactions.map((i) => i.name), ["ticket.mention"]);
 
@@ -38,37 +38,37 @@ test("AgentOS: runs the interactions it was given, and waitForAgent returns the 
   assert.equal((await system.waitForAgent("ticket:t_1")).summary, "first");
 });
 
-test("AgentOS: options are checked, with the fix in the error", () => {
-  assert.throws(() => new AgentOS({ harness: "langgraph" as never }), /Unknown harness "langgraph". Use one of: pi, claude-agent, hermes, nat/);
-  assert.throws(() => new AgentOS({ model: "claude-sonnet-4-6" }), /needs its provider: "provider\/model-id"/);
-  assert.throws(() => new AgentOS({ apiKey: "k" }), /say which model it is for/);
-  assert.throws(() => new AgentOS({ model: "acme/x", apiKey: "k" }), /does not know where acme's key goes/);
+test("Substation: options are checked, with the fix in the error", () => {
+  assert.throws(() => new Substation({ harness: "langgraph" as never }), /Unknown harness "langgraph". Use one of: pi, claude-agent, hermes, nat/);
+  assert.throws(() => new Substation({ model: "claude-sonnet-4-6" }), /needs its provider: "provider\/model-id"/);
+  assert.throws(() => new Substation({ apiKey: "k" }), /say which model it is for/);
+  assert.throws(() => new Substation({ model: "acme/x", apiKey: "k" }), /does not know where acme's key goes/);
 });
 
-test("AgentOS: shows its setup in a notebook, never the key", () => {
-  const system = new AgentOS({ model: "anthropic/claude-sonnet-4-6", apiKey: "sk-secret", data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
+test("Substation: shows its setup in a notebook, never the key", () => {
+  const system = new Substation({ model: "anthropic/claude-sonnet-4-6", apiKey: "sk-secret", data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   const shown = (system as unknown as Record<symbol, () => Record<string, string>>)[Symbol.for("Jupyter.display")]!();
   assert.match(shown["text/markdown"]!, /anthropic\/claude-sonnet-4-6/);
   assert.match(shown["text/markdown"]!, /API key \| set/);
   assert.doesNotMatch(JSON.stringify(shown), /sk-secret/);
 });
 
-test("AgentOS: the API's routes record into the OS serving it (ctx.os), and an API no OS serves says how to fix it", async (t) => {
+test("Substation: the API's routes record into the Substation serving it (ctx.station), and an API no Substation serves says how to fix it", async (t) => {
   const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
   const api = appApi({
-    "POST /tickets/:id/comments": async ({ params, body, os }) => {
+    "POST /tickets/:id/comments": async ({ params, body, station }) => {
       const { text } = await body(z.object({ text: z.string() }));
-      return os.record({ artifact: `ticket:${params.id}`, change: "commented", actor: sam, meta: { mentionsAgent: text.includes("@agent") } });
+      return station.record({ artifact: `ticket:${params.id}`, change: "commented", actor: sam, meta: { mentionsAgent: text.includes("@agent") } });
     },
   });
-  await assert.rejects(api.request("POST", "/tickets/t_1/comments", { text: "hi" }), /not served by Substation yet.*new AgentOS\(\{ api \}\)/);
-  const system = new AgentOS({ data, api });
+  await assert.rejects(api.request("POST", "/tickets/t_1/comments", { text: "hi" }), /not served by Substation yet.*new Substation\(\{ api \}\)/);
+  const system = new Substation({ data, api });
   t.after(async () => (await system.stop(), rmSync(data, { recursive: true, force: true })));
   const event = (await api.request("POST", "/tickets/t_1/comments", { text: "hi" })) as { artifact: string; seq: number };
   assert.equal(event.artifact, "ticket:t_1");
 });
 
-test("AgentOS: harness and model default to SUBSTATION_HARNESS and SUBSTATION_MODEL", (t) => {
+test("Substation: harness and model default to SUBSTATION_HARNESS and SUBSTATION_MODEL", (t) => {
   const saved = { harness: process.env.SUBSTATION_HARNESS, model: process.env.SUBSTATION_MODEL };
   t.after(() => {
     for (const [key, value] of [["SUBSTATION_HARNESS", saved.harness], ["SUBSTATION_MODEL", saved.model]] as const) {
@@ -78,12 +78,12 @@ test("AgentOS: harness and model default to SUBSTATION_HARNESS and SUBSTATION_MO
   });
   process.env.SUBSTATION_HARNESS = "hermes";
   process.env.SUBSTATION_MODEL = "mock";
-  const fromEnv = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
+  const fromEnv = new Substation({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   assert.equal(fromEnv.harness, "hermes");
   assert.equal(fromEnv.model, "mock");
   delete process.env.SUBSTATION_HARNESS;
   delete process.env.SUBSTATION_MODEL;
-  const plain = new AgentOS({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
+  const plain = new Substation({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   assert.equal(plain.harness, "pi");
   assert.equal(plain.model, undefined, "the worker picks: the first provider key in the app's .env, else the mock");
 });

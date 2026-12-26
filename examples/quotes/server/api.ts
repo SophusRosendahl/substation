@@ -28,7 +28,7 @@ export const api = appApi({
   "GET /catalogue": () => ({ products: catalogue, pricing }),
   "GET /example": () => exampleRequest,
   "GET /quotes": () => flows.list().map(({ id, title, steps }) => ({ id, title, steps: steps.map(({ name, status }) => ({ name, status })) })),
-  "POST /quotes": async ({ req, body, os }) => quotes.start(os, await body(flowInput), userOf(req)),
+  "POST /quotes": async ({ req, body, station }) => quotes.start(station, await body(flowInput), userOf(req)),
   "GET /quotes/:id": ({ params }) => {
     const flow = flowOr404(params.id!);
     return { ...flow, steps: flow.steps.map((s) => ({ ...s, pending: quotes.pending(s, flow) })) };
@@ -40,6 +40,6 @@ export const api = appApi({
     const version = versions.find((v) => v.n === Number(params.n)) ?? fail(`No PDF version ${params.n} of this quote. It has ${versions.length}.`);
     res.writeHead(200, { "content-type": "application/pdf" }).end(await quotePdf(flow, version));
   },
-  "POST /steps/:id/comments": async ({ req, params, body, os }) => quotes.comment(os, params.id!, (await body(stepCommentInput)).body, userOf(req)),
-  "POST /steps/:id/approve": ({ req, params, os }) => quotes.approve(os, params.id!, userOf(req)),
+  "POST /steps/:id/comments": async ({ req, params, body, station }) => quotes.comment(station, params.id!, (await body(stepCommentInput)).body, userOf(req)),
+  "POST /steps/:id/approve": ({ req, params, station }) => quotes.approve(station, params.id!, userOf(req)),
 });

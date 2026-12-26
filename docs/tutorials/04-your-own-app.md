@@ -2,7 +2,7 @@
 
 The ticket tracker is small on purpose. The same four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
 
-> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `os.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
+> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `station.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](../guide.md).
 
 ## An app you already have
 
@@ -52,8 +52,8 @@ export const caseMention = defineInteraction({
 
 ```ts
 // server.ts
-const os = new AgentOS({ interactions: [caseMention], api });
-await os.serve({ app: import.meta.dirname });
+const station = new Substation({ interactions: [caseMention], api });
+await station.serve({ app: import.meta.dirname });
 ```
 
 Run the app and write `@agent` in a reply. With no API key the mocked model answers and says which tools it would use: enough to see that the page, the API and the agent are connected. Add a key for real work.
@@ -82,8 +82,8 @@ npm run dev -w my-app
 
 ## Before other people use it
 
-- **Say who is calling.** `new AgentOS({ identify: (req) => userOf(req) })` makes the signed-in person the actor of every change and approval. Without it the server trusts the browser, and listens on localhost only.
-- **Pick a model.** A key in the app's `.env`, or `new AgentOS({ model, apiKey })`.
+- **Say who is calling.** `new Substation({ identify: (req) => userOf(req) })` makes the signed-in person the actor of every change and approval. Without it the server trusts the browser, and listens on localhost only.
+- **Pick a model.** A key in the app's `.env`, or `new Substation({ model, apiKey })`.
 - **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one.
 
 More on each part: the [guide](../guide.md).

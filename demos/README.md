@@ -4,7 +4,7 @@ Notebooks that walk through one idea, cell by cell. Read them on GitHub with the
 
 | Demo | What it shows |
 | --- | --- |
-| [`build-an-agentic-app.ipynb`](build-an-agentic-app.ipynb) | A ticket tracker from an empty folder: a plain React app, then `new AgentOS()`, `useAgentic`, the first `@agent`, and tools with policies |
+| [`build-an-agentic-app.ipynb`](build-an-agentic-app.ipynb) | A ticket tracker from an empty folder: a plain React app, then `new Substation()`, `useAgentic`, the first `@agent`, and tools with policies |
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
 

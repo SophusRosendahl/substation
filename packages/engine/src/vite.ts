@@ -1,7 +1,7 @@
 /**
- * How AgentOS serves an app in development: a Vite plugin that mounts the
+ * How Substation serves an app in development: a Vite plugin that mounts the
  * engine's HTTP handler (under /substation) and the app's API in Vite's dev
- * server. Internal to `os.serve()`; apps use `new AgentOS()`.
+ * server. Internal to `station.serve()`; apps use `new Substation()`.
  */
 import type { Plugin } from "vite";
 import { CONTRACT_VERSION, ENGINE_HEADER } from "@substation-ai/core";
@@ -10,7 +10,7 @@ import type { Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 
 export interface MountOptions {
-  /** The OS's current engine: `add()` and `tools()` replace it while the server runs. */
+  /** Substation's current engine: `add()` and `tools()` replace it while the server runs. */
   engine: () => Engine;
   /** The app's API, served under its prefix. */
   api?: AppApi;

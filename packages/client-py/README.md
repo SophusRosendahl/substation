@@ -2,7 +2,7 @@
 
 The Python client for Substation harnesses, on the standard library only, with adapters for Hermes Agent and the NVIDIA NeMo Agent Toolkit.
 
-An app does not call this directly: `new AgentOS({ harness: "hermes" })` (or `"nat"`) starts its worker. Needs [uv](https://docs.astral.sh/uv/).
+An app does not call this directly: `new Substation({ harness: "hermes" })` (or `"nat"`) starts its worker. Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 SUBSTATION_URL=http://localhost:5173/substation uv run --extra hermes python -m substation_client.worker

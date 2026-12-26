@@ -27,7 +27,7 @@ With no API key a mocked model plays the agent and knows this request. For real 
 | `server/api.ts` | The routes the page calls |
 | `agent/tools.ts` | The kits on this app's data: `textDocuments` (read, propose an edit) and `commentThreads` (the trigger, the reply) |
 | `agent/interactions.ts` | One interaction, `comment.mention` |
-| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/pages/DocPage.tsx` | The document with tracked changes and the comment pane |
 | `src/pages/RulesPage.tsx` | The approval rules |
 | `test/documents.test.ts` | The agent's side on a real engine |

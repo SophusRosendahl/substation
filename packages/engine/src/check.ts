@@ -1,7 +1,7 @@
 /**
  * `substation check`: is an app's agent wired correctly? Loads the app's
  * agent/interactions.ts, its tools (agent/tools.ts) and
- * agent/os.ts, and reports what is wrong, each issue with its fix.
+ * agent/station.ts, and reports what is wrong, each issue with its fix.
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { toolsFor, validateRegistry, type ToolDefinition, type InteractionDefinition, type RegistryIssue } from "@substation-ai/core";
 import { loadIntent, validateIntent, type IntentIssue } from "./intent.js";
 import { intentFile } from "./intent-file.js";
-import type { AgentOS } from "./os.js";
+import type { Substation } from "./substation.js";
 
 export interface AppReport {
   /** The app's folder name. */
@@ -47,17 +47,17 @@ export async function checkApp(dir: string): Promise<AppReport> {
   if (!interactions.length) {
     issues.push({ severity: "warning", code: "no_interactions", message: "No interactions exported from agent/interactions.ts. Export them with `export const x = defineInteraction(...)`." });
   }
-  // Only the OS runs interactions. Its engine throws on an invalid registry, so load it once the exports are valid.
+  // Only the Substation runs interactions. Its engine throws on an invalid registry, so load it once the exports are valid.
   if (!rejected.size) {
-    const os = (await load("os.ts")).os as AgentOS | undefined;
-    if (!os?.engine?.interactions) {
-      issues.push({ severity: "error", code: "not_registered", message: "agent/os.ts must export the OS: `export const os = new AgentOS({ interactions: Object.values(interactions), api })`. Without it no interaction runs." });
+    const station = (await load("station.ts")).station as Substation | undefined;
+    if (!station?.engine?.interactions) {
+      issues.push({ severity: "error", code: "not_registered", message: "agent/station.ts must export the Substation: `export const station = new Substation({ interactions: Object.values(interactions), api })`. Without it no interaction runs." });
     } else {
-      const registered = new Set(os.engine.interactions.map((i) => i.name));
+      const registered = new Set(station.engine.interactions.map((i) => i.name));
       for (const i of interactions.filter((i) => !registered.has(i.name))) {
-        issues.push({ severity: "error", code: "not_registered", interaction: i.name, message: `Interaction "${i.name}" is exported from agent/interactions.ts but agent/os.ts does not pass it to new AgentOS, so it never runs. Add it to the OS's interactions.` });
+        issues.push({ severity: "error", code: "not_registered", interaction: i.name, message: `Interaction "${i.name}" is exported from agent/interactions.ts but agent/station.ts does not pass it to new Substation, so it never runs. Add it to the Substation's interactions.` });
       }
-      await os.stop();
+      await station.stop();
     }
   }
   // The intent file: its cases must name tools, arguments and results the app can produce.

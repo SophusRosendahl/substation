@@ -2,33 +2,33 @@
 
 > **Coding agents:** read [`AGENTS.md`](AGENTS.md) in this package before you write app code (or run `npx substation guide`). It has the one path, the steps and the rules.
 
-`AgentOS`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
+`Substation`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
 ```bash
 npm install @substation-ai/engine @substation-ai/react   # the server and the page: all an app needs
 ```
 
 ```ts
-import { AgentOS, appApi, defineInteraction, defineTool } from "@substation-ai/engine";
+import { Substation, appApi, defineInteraction, defineTool } from "@substation-ai/engine";
 
 const api = appApi({
   "GET /tickets/:id": ({ params }) => getTicket(params.id!),
   "POST /tickets/:id/comments": async ({ params, body }) => addComment(params.id!, "Sam", (await body(commentInput)).body),
 });
 
-const os = new AgentOS({ interactions: [ticketMention], api });
-await os.serve({ app: import.meta.dirname }); // pages, your API, the engine under /substation, the worker: one port
+const station = new Substation({ interactions: [ticketMention], api });
+await station.serve({ app: import.meta.dirname }); // pages, your API, the engine under /substation, the worker: one port
 ```
 
-## AgentOS
+## Substation
 
 | | |
 | --- | --- |
-| `new AgentOS({ interactions, api, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
-| `os.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Listens on localhost unless told otherwise |
-| `os.record(event)` | Record a person's change from server code (`ctx.os` in an API route) |
-| `os.runs(ref)`, `os.run(id)`, `os.waitForAgent(ref)` | Read what the agent did |
-| `os.stop()` | Finish the calls in progress, then close |
+| `new Substation({ interactions, api, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
+| `station.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Listens on localhost unless told otherwise |
+| `station.record(event)` | Record a person's change from server code (`ctx.station` in an API route) |
+| `station.runs(ref)`, `station.run(id)`, `station.waitForAgent(ref)` | Read what the agent did |
+| `station.stop()` | Finish the calls in progress, then close |
 
 ## The `substation` command
 
@@ -38,9 +38,9 @@ npx substation intent       # write or refresh agent/intent.yaml: input types an
 npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model)
 ```
 
-It loads `agent/os.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction the OS does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
+It loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
 
-`agent/intent.yaml` holds what the agent should do, by example: for each input type, cases of a specific input and the right output. The agent's instructions are written from the cases, and `substation eval` plays them. Pass it as `new AgentOS({ intent: new URL("./intent.yaml", import.meta.url) })`.
+`agent/intent.yaml` holds what the agent should do, by example: for each input type, cases of a specific input and the right output. The agent's instructions are written from the cases, and `substation eval` plays them. Pass it as `new Substation({ intent: new URL("./intent.yaml", import.meta.url) })`.
 
 `npx substation guide` prints [`AGENTS.md`](AGENTS.md): how to build an app on Substation, written for a coding agent. Point your app's own `AGENTS.md` or `CLAUDE.md` at it.
 
@@ -60,6 +60,6 @@ It starts the app as `npm run dev` does, on the mocked model, a free port and a 
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).
-- `createEngine`, `createHandler`, `sqliteStorage`: what AgentOS is built on, for a server that cannot use `os.serve()`. See ["Keeping your own server" in the guide](../../docs/guide.md#keeping-your-own-server).
+- `createEngine`, `createHandler`, `sqliteStorage`: what Substation is built on, for a server that cannot use `station.serve()`. See ["Keeping your own server" in the guide](../../docs/guide.md#keeping-your-own-server).
 
-Source: `src/os.ts` (AgentOS), `src/engine.ts` (runs, policy, proposals, approval requests), `src/http.ts` (the HTTP contract harnesses speak), `src/storage.ts` (SQLite, `node:sqlite`).
+Source: `src/substation.ts` (Substation), `src/engine.ts` (runs, policy, proposals, approval requests), `src/http.ts` (the HTTP contract harnesses speak), `src/storage.ts` (SQLite, `node:sqlite`).

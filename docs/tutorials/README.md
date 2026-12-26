@@ -4,7 +4,7 @@ For developers who have tried [the apps](../../README.md#try-the-apps) and want 
 
 | | Tutorial | You type | What you learn |
 | --- | --- | --- | --- |
-| 1 | [**Build an agentic app**](../../demos/build-an-agentic-app.ipynb), a notebook | `@agent take this one` | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new AgentOS()` |
+| 1 | [**Build an agentic app**](../../demos/build-an-agentic-app.ipynb), a notebook | `@agent take this one` | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new Substation()` |
 | 2 | [Let it act, within limits](02-within-limits.md) | `@agent close this` | Policies: what the agent does alone, and what waits for a person |
 | 3 | [When it needs to ask](03-ask-first.md) | `@agent take this one, and ask me who should review it` | Questions: the agent asks, and the answer continues the work |
 | 4 | [Bring it to your own app](04-your-own-app.md) | | The same steps in an app you already have, or in a new one |

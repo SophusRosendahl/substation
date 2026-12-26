@@ -76,11 +76,11 @@ export const ticketMention = defineInteraction({
 });
 ```
 
-And the server is two lines ([`agent/os.ts`](../../examples/tickets/agent/os.ts), [`server.ts`](../../examples/tickets/server.ts)):
+And the server is two lines ([`agent/station.ts`](../../examples/tickets/agent/station.ts), [`server.ts`](../../examples/tickets/server.ts)):
 
 ```ts
-export const os = new AgentOS({ interactions: Object.values(interactions), api });
-await os.serve({ app: import.meta.dirname });
+export const station = new Substation({ interactions: Object.values(interactions), api });
+await station.serve({ app: import.meta.dirname });
 ```
 
 `serve` runs the pages, the app's API, the engine and the agent's worker on one port.

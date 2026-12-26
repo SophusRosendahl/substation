@@ -1,10 +1,10 @@
 /**
- * AgentOS: the agentic operating system of an app, as one object. It keeps
+ * Substation: the agentic operating system of an app, as one object. It keeps
  * the event log (the engine), runs the agent on the harness and model you
  * pick, and serves your app with Substation connected.
  *
- *   const os = new AgentOS({ interactions, api, harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey });
- *   await os.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
+ *   const station = new Substation({ interactions, api, harness: "pi", model: "anthropic/claude-sonnet-4-6", apiKey });
+ *   await station.serve({ app: "./my-app" });         // your React app, your API, the engine and the agent
  *
  * What the agent does is in the interactions you give it: each says what
  * wakes the agent, what it reads and which tools it may call.
@@ -22,7 +22,7 @@ import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js"
 import { loadIntent, withIntent } from "./intent.js";
 import { sqliteStorage } from "./storage.js";
 
-/** The harnesses AgentOS runs the agent on. */
+/** The harnesses Substation runs the agent on. */
 export const HARNESSES = ["pi", "claude-agent", "hermes", "nat"] as const;
 export type Harness = (typeof HARNESSES)[number];
 
@@ -35,7 +35,7 @@ const KEY_VARIABLES: Record<string, string> = {
   fireworks: "FIREWORKS_API_KEY",
 };
 
-export interface AgentOSOptions {
+export interface SubstationOptions {
   /** Which harness runs the agent: "pi", "claude-agent", "hermes" or "nat" (Hermes and the NeMo Agent Toolkit need uv). Default: SUBSTATION_HARNESS, else "pi". */
   harness?: Harness;
   /**
@@ -81,7 +81,7 @@ const DISPLAY = Symbol.for("Jupyter.display");
 type Displayed<T> = T & { [DISPLAY]: () => Record<string, string> };
 const displayed = <T extends object>(value: T, bundle: () => Record<string, string>): Displayed<T> => Object.assign(value, { [DISPLAY]: bundle });
 
-export class AgentOS {
+export class Substation {
   readonly harness: Harness;
   /** The model; undefined when the worker picks it (the first provider key in the app's .env, else the mock). */
   readonly model: string | undefined;
@@ -99,7 +99,7 @@ export class AgentOS {
   #server: Server | undefined;
   #worker: ChildProcess | undefined;
 
-  constructor(options: AgentOSOptions = {}) {
+  constructor(options: SubstationOptions = {}) {
     const harness = options.harness ?? ((process.env.SUBSTATION_HARNESS || "pi") as Harness);
     if (!HARNESSES.includes(harness)) throw new Error(`Unknown harness "${harness}". Use one of: ${HARNESSES.join(", ")}.`);
     const model = options.model ?? (process.env.SUBSTATION_MODEL || undefined);
@@ -107,13 +107,13 @@ export class AgentOS {
     if (model && model !== "mock" && !model.includes("/")) throw new Error(`model "${model}" needs its provider: "provider/model-id", e.g. "anthropic/claude-sonnet-4-6", or "mock".`);
     if (options.apiKey && (!model || model === "mock")) throw new Error(`An apiKey was given but no model: say which model it is for, e.g. model: "anthropic/claude-sonnet-4-6".`);
     if (options.apiKey && !KEY_VARIABLES[provider]) {
-      throw new Error(`AgentOS does not know where ${provider}'s key goes. Use a model from ${Object.keys(KEY_VARIABLES).join(", ")}, or leave apiKey out and set the key in the environment.`);
+      throw new Error(`Substation does not know where ${provider}'s key goes. Use a model from ${Object.keys(KEY_VARIABLES).join(", ")}, or leave apiKey out and set the key in the environment.`);
     }
     this.harness = harness;
     this.model = model;
     this.#apiKey = options.apiKey || undefined;
     this.#api = options.api;
-    // The API's routes record into this OS (ctx.os), whichever engine it runs on.
+    // The API's routes record into this Substation (ctx.station), whichever engine it runs on.
     this.#api?.attach(this);
     this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
     const intent = options.intent && existsSync(options.intent) ? loadIntent(options.intent) : undefined;
@@ -213,7 +213,7 @@ export class AgentOS {
 
   /** The served app: its address, and in a notebook the app itself. */
   view(page = "/") {
-    if (!this.url) throw new Error("Nothing is served yet: call await os.serve({ app }) first.");
+    if (!this.url) throw new Error("Nothing is served yet: call await station.serve({ app }) first.");
     const url = new URL(page, this.url).href;
     return displayed(
       { url },
@@ -242,19 +242,19 @@ export class AgentOS {
     await engine?.retire();
   }
 
-  /** How the OS shows in a notebook: its setup at a glance (never the key). */
+  /** How it shows in a notebook: its setup at a glance (never the key). */
   [DISPLAY]() {
     const names = (list: readonly { name: string }[]) => (list.length ? list.map((x) => `\`${x.name}\``).join(", ") : "none yet");
     const rows = [
       ["Harness", this.harness],
       ["Model", !this.model ? "picked by the worker: the first provider key in the app's .env, else the mock" : this.model === "mock" ? "mock (a scripted stand-in, no key needed)" : this.model],
       ["API key", this.#apiKey ? "set" : this.model === "mock" ? "not needed" : "from the environment or .env"],
-      ["Serving", this.url ?? "not yet: `await os.serve(...)`"],
+      ["Serving", this.url ?? "not yet: `await station.serve(...)`"],
       ["Interactions", names(this.interactions)],
       ["Tools", names([...new Map(this.interactions.flatMap((i) => i.tools).map((t) => [t.name, t])).values()])],
     ];
     return {
-      "text/markdown": `**AgentOS**\n\n| | |\n|---|---|\n${rows.map(([k, v]) => `| ${k} | ${v} |`).join("\n")}`,
+      "text/markdown": `**Substation**\n\n| | |\n|---|---|\n${rows.map(([k, v]) => `| ${k} | ${v} |`).join("\n")}`,
       "text/plain": rows.map(([k, v]) => `${k}: ${v}`).join("\n"),
     };
   }
@@ -323,5 +323,5 @@ function resolveWorker(root: string): string {
       // try the next location
     }
   }
-  throw new Error("AgentOS runs the agent with @substation-ai/client's worker: npm install @substation-ai/client.");
+  throw new Error("Substation runs the agent with @substation-ai/client's worker: npm install @substation-ai/client.");
 }

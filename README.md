@@ -49,7 +49,7 @@ When you want to build your own, the tutorials go from an empty folder to an age
 
 | | Tutorial | What you learn |
 | --- | --- | --- |
-| 1 | [**Build an agentic app**](demos/build-an-agentic-app.ipynb), a notebook | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new AgentOS()` |
+| 1 | [**Build an agentic app**](demos/build-an-agentic-app.ipynb), a notebook | A ticket tracker from an empty folder, cell by cell: a plain React app, then the tools, what wakes the agent, and `new Substation()` |
 | 2 | [Let it act, within limits](docs/tutorials/02-within-limits.md) | Policies: what the agent does alone, and what waits for a person |
 | 3 | [When it needs to ask](docs/tutorials/03-ask-first.md) | Questions: the agent asks, and the answer continues the work |
 | 4 | [Bring it to your own app](docs/tutorials/04-your-own-app.md) | The same steps in an app you already have |

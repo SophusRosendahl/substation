@@ -8,19 +8,19 @@ An app meets Substation in four places:
 
 | Where | What you write | With |
 | --- | --- | --- |
-| The server | One object that keeps the log, runs the agent and serves the app | `new AgentOS({ interactions, api })`, `os.serve()` |
+| The server | One object that keeps the log, runs the agent and serves the app | `new Substation({ interactions, api })`, `station.serve()` |
 | The page | Which saves the agent should hear about | `useAgentic(ref, saves)` |
 | The tools | What the agent may do, each with a policy | `defineTool` |
 | The interaction | What wakes the agent, what it reads, what it is told | `defineInteraction`, `defineResolver` |
 
-## AgentOS: one object for your app
+## Substation: one object for your app
 
-`new AgentOS()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`demos/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
+`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The notebook (`demos/build-an-agentic-app.ipynb`) builds an app on it from scratch; in an app, the same lines go in its server.
 
 ```ts
-import { AgentOS } from "@substation-ai/engine";
+import { Substation } from "@substation-ai/engine";
 
-const os = new AgentOS({
+const station = new Substation({
   interactions: [ticketMention],           // what wakes the agent, what it reads and which tools it may call
   harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
   model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
@@ -28,17 +28,17 @@ const os = new AgentOS({
   api,                                     // your appApi: served under /api
   data: "data",                            // the event log, data/substation.db
 });
-await os.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
+await station.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
 ```
 
-- **Reading runs.** `os.record(event)` records a person's change from server code. `os.runs("ticket:t_1")` lists the agent's runs, and `os.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await os.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `os`, a run and `os.view()` show themselves.
+- **Reading runs.** `station.record(event)` records a person's change from server code. `station.runs("ticket:t_1")` lists the agent's runs, and `station.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await station.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `station`, a run and `station.view()` show themselves.
 - **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
 
-AgentOS is the one way to start an app. A server that cannot use `os.serve()` mounts the engine itself: see [Keeping your own server](#keeping-your-own-server).
+Substation is the one way to start an app. A server that cannot use `station.serve()` mounts the engine itself: see [Keeping your own server](#keeping-your-own-server).
 
 ## The app's API and its server
 
-An app's own API is a set of routes. Each route gets `os`, the AgentOS serving the API, to record the person's change once it is saved:
+An app's own API is a set of routes. Each route gets `station`, the Substation serving the API, to record the person's change once it is saved:
 
 ```ts
 // server/api.ts
@@ -46,12 +46,12 @@ import { appApi, HttpError } from "@substation-ai/engine";
 
 export const api = appApi({
   "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
-  "POST /notes": async ({ body, os }) => {
+  "POST /notes": async ({ body, station }) => {
     const note = notes.create(await body(noteInput));
-    await os.record({ artifact: `note:${note.id}`, change: "created", actor: user, meta: { mentionsAgent: mentionsAgent(note.text) } });
+    await station.record({ artifact: `note:${note.id}`, change: "created", actor: user, meta: { mentionsAgent: mentionsAgent(note.text) } });
     return note;
   },
-  "POST /comments": async ({ body, os }) => comments.post(os, await body(commentInput), user), // a kit's door records it
+  "POST /comments": async ({ body, station }) => comments.post(station, await body(commentInput), user), // a kit's door records it
 });
 const fail = (message: string, status: number): never => { throw new HttpError(message, status); };
 ```
@@ -61,24 +61,24 @@ const fail = (message: string, status: number): never => { throw new HttpError(m
 The app's OS and its server are two short files, the same in every example:
 
 ```ts
-// agent/os.ts
-import { AgentOS } from "@substation-ai/engine";
+// agent/station.ts
+import { Substation } from "@substation-ai/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
-export const os = new AgentOS({ interactions: Object.values(interactions), api });
+export const station = new Substation({ interactions: Object.values(interactions), api });
 ```
 
 ```ts
 // server.ts
-import { os } from "./agent/os.js";
+import { station } from "./agent/station.js";
 
-await os.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
+await station.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
 ```
 
 `tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
-`os.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new AgentOS({ identify })` who is calling (see [Beyond localhost](#beyond-localhost)).
+`station.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new Substation({ identify })` who is calling (see [Beyond localhost](#beyond-localhost)).
 
 ## Connecting an item in React
 
@@ -94,7 +94,7 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 - `onChange` runs when anyone changes the item, the agent included, so the page can refetch it.
 - `agent.run`, `agent.active`, `agent.suggestions` (pending proposals) and `agent.questions` show the agent's activity; or use the components (`AgentStatus`, `Proposals`, `Questions`).
 
-The engine sets the signed-in person as the actor when the OS has `identify` (see [Beyond localhost](#beyond-localhost)); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `os.record()` (`ctx.os` in an API route).
+The engine sets the signed-in person as the actor when Substation has `identify` (see [Beyond localhost](#beyond-localhost)); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `station.record()` (`ctx.station` in an API route).
 
 ## Adding an interaction
 
@@ -102,10 +102,10 @@ React marks what wakes the agent (`useAgentic`). The server says what it reads a
 
 **1. The data and its changes.** Keep each change a person can make as one function with one zod schema, in `server/` (`changeTicket` and `ticketChange` in `examples/tickets/server/tickets.ts`). The route validates with the schema; the agent's tool will extend it. People and the agent then go through the same door.
 
-**2. The person's change, recorded.** In React, `useAgentic` records it after the save. From server code, record it with the route's `os`:
+**2. The person's change, recorded.** In React, `useAgentic` records it after the save. From server code, record it with the route's `station`:
 
 ```ts
-await os.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note), target: `customer:${order.customerId}` } });
+await station.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note), target: `customer:${order.customerId}` } });
 ```
 
 `meta.mentionsAgent` is what a trigger filters on (`mentionsAgent`, from `@substation-ai/engine` on the server and `@substation-ai/react` in the page, is one rule for both). `meta.target` routes the event to a page that watches another artifact.
@@ -147,7 +147,7 @@ export const orderPlaced = defineInteraction({
 
 **7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`tests/<example>.test.ts`) to guard it. That test starts the app with `startApp` from `@substation-ai/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
 
-**8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one the OS does not run.
+**8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one Substation does not run.
 
 If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
 
@@ -181,7 +181,7 @@ schedule.noted:                                   # an input type (generated)
 - **`try`** gives values for the placeholders. Each row is one run of the eval.
 - `substation intent` refreshes `allowed` when your tools change. It never changes `via`, `on` or your cases.
 
-Pass the file to the OS, in `agent/os.ts`: `new AgentOS({ interactions, api, intent: new URL("./intent.yaml", import.meta.url) })`. The file is then read twice:
+Pass the file to Substation, in `agent/station.ts`: `new Substation({ interactions, api, intent: new URL("./intent.yaml", import.meta.url) })`. The file is then read twice:
 
 - **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
 - **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via`, and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
@@ -287,7 +287,7 @@ await comments.post(engine, input, user);
 
 ## Beyond localhost
 
-Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `os.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new AgentOS({ identify })` or `createHandler`), which says who is calling:
+Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `station.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new Substation({ identify })` or `createHandler`), which says who is calling:
 
 ```ts
 createHandler(engine, {
@@ -301,7 +301,7 @@ Then a request with no caller gets 401; harness routes need an agent or system c
 
 ## Keeping your own server
 
-For a server that cannot use `os.serve()`: another framework's server, or a process that only runs the engine. Everything else in this guide works the same.
+For a server that cannot use `station.serve()`: another framework's server, or a process that only runs the engine. Everything else in this guide works the same.
 
 The engine runs inside your app's process; harnesses reach it over HTTP.
 
@@ -336,4 +336,4 @@ await engine.record({
 });
 ```
 
-and start a worker with `SUBSTATION_URL=http://localhost:3000/substation`. `os.serve()` does all of this for you; this is for an app that keeps its own server.
+and start a worker with `SUBSTATION_URL=http://localhost:3000/substation`. `station.serve()` does all of this for you; this is for an app that keeps its own server.

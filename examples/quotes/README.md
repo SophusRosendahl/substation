@@ -27,6 +27,6 @@ With no API key a mocked model plays the agent and knows this example. For real 
 | `server/api.ts`, `server/pdf.ts` | The routes the page calls; the PDF |
 | `agent/tools.ts` | The `workflowSteps` kit with this app's three steps, and its two own tools: `set_offer_lines` and `make_pdf` |
 | `agent/interactions.ts` | One interaction per step, and one for a comment on a step |
-| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/QuotePage.tsx` | The page: the steps, their fields, sign-off and comments |
 | `test/quotes.test.ts` | The agent's side on a real engine |

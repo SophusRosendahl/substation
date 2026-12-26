@@ -24,6 +24,6 @@ With no API key a mocked model plays the agent. For real answers, copy `.env.exa
 | `server/api.ts` | The routes the page calls |
 | `agent/tools.ts` | `update_ticket` and `comment_on_ticket` |
 | `agent/interactions.ts` | What the agent reads (`ticket`) and what wakes it (`ticket.mention`) |
-| `agent/os.ts`, `server.ts` | `new AgentOS({ interactions, api })` and `os.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/TicketPage.tsx` | The page: its saves in `useAgentic` |
 | `test/tickets.test.ts` | The agent's side on a real engine |
