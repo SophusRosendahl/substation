@@ -1,53 +1,45 @@
 # 2. Let it act, within limits
 
-The agent now picks up tickets. Sam's next worry is the obvious one: what stops it from closing a ticket nobody has looked at? Sam wants the agent to move work along on its own, and to leave the last step to a person.
+The agent now does tickets. Sam's next worry is the obvious one: what stops it from deleting a file somebody still needs? Sam wants the agent to write on its own, and to leave deleting to a person.
 
 In this tutorial you add that rule yourself. It is one line on the server and one on the page.
 
 ## Before
 
-With `npm run dev:tickets` running, open **Add CSV export to reports** and comment:
+With `npm run dev:tickets` running, open **Write the release notes for v2.4** and comment:
 
 ```
-@agent close this, it shipped last week
+@agent delete feedback.md
 ```
 
-The ticket closes. Nothing stood in the way.
+On **Agent's files**, `feedback.md` is gone. Nothing stood in the way.
 
 ## Add the rule
 
-Every tool has a policy, and the engine checks it on every call. In [`agent/tools.ts`](../../examples/tickets/agent/tools.ts), `update_ticket` says `policy: "auto"`. Make closing a person's call:
+Every tool has a policy, and the engine checks it on every call. In [`agent/tools.ts`](../../examples/tickets/agent/tools.ts), `delete_file` says `policy: "auto"`. Make deleting a person's call:
 
 ```ts
-export const updateTicket = defineTool({
-  name: "update_ticket",
+export const deleteFileTool = defineTool({
+  name: "delete_file",
   // …
-  policy: ({ status }) =>
-    status === "done"
-      ? { decision: "propose", reason: "Closing a ticket needs a person's approval." }
-      : { decision: "auto" },
-  execute: ({ ticketId, ...change }) => changeTicket(ticketId, change),
+  policy: { decision: "propose", reason: "Deleting a file needs a person's approval." },
+  execute: ({ name }) => (deleteFile(name), { deleted: name }),
 });
 ```
 
-Then show what is waiting. In [`src/TicketPage.tsx`](../../examples/tickets/src/TicketPage.tsx), import `Proposals` from `@substation-ai/react` and put it above the comments:
+(`policy: "propose"` works too; the object adds the reason the agent is given.) Then show what is waiting. In [`src/Files.tsx`](../../examples/tickets/src/Files.tsx), import `Proposals` from `@substation-ai/react` and put it above the file's text:
 
 ```tsx
-<Proposals
-  target={`ticket:${id}`}
-  tool="update_ticket"
-  direct={false}
-  render={(call) => <>Move to {(call.input as { status?: string }).status}</>}
-/>
+<Proposals target={`file:${file.name}`} direct={false} render={() => <>Delete {file.name}</>} />
 ```
 
 For its default look, add `import "@substation-ai/react/styles.css";` to `src/main.tsx`.
 
 ## After
 
-The server restarted when you saved, with fresh tickets. Comment the same thing on the same ticket.
+The server restarted when you saved, with fresh tickets and files. Comment the same thing on the same ticket.
 
-The ticket does not close. A card appears above the comments: **Move to done**, with **Accept** and **Reject**. The agent comments that closing is yours to approve. Press **Accept** and the ticket is done.
+The file stays. On **Agent's files**, `feedback.md` shows a card: **Delete feedback.md**, with **Accept** and **Reject**. The agent comments that deleting is yours to approve. Press **Accept** and the file is gone.
 
 ## How it works
 
@@ -61,12 +53,11 @@ A policy answers with one of three decisions:
 
 The agent is not trusted to follow this. The engine sits between the agent and `execute`, whichever harness or model runs the agent. The agent is told the outcome ("proposed, waiting for approval") and carries on, so it can tell the person what is waiting.
 
-`render` draws the change from the tool's input, so a proposal can look like whatever it changes: a line of text here, a dashed block on a schedule, a tracked change in a document.
+A policy can also be a function of the call and your data. `update_ticket` already has one: the agent moves only tickets it owns, and gives none away. Comment `@agent close this` on a ticket Sam owns, and the engine refuses the move and tells the agent why.
 
 ## Your turn
 
-- **Tighten it.** Change `"propose"` to `"deny"` and ask the agent to close a ticket again. No card appears. The reason reaches the agent, which says it may not close tickets.
-- **Loosen it.** Return `{ decision: "auto" }` when the ticket is already *in review*. A policy is a function: it can read your data.
-- **Let your users decide.** A policy can read rules that people set in your app ("closing needs approval on billing tickets"). The documents demo does this for document edits: `npm run dev:documents`, then the Approval rules page.
+- **Tighten it.** Change `"propose"` to `"deny"` and ask the agent to delete a file again. No card appears. The reason reaches the agent, which says it may not delete files.
+- **Loosen it.** Let the agent delete only the files it created: a policy is a function, so it can check who wrote the file.
 
 Next: [When it needs to ask](03-ask-first.md).

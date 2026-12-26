@@ -13,20 +13,37 @@
 # `substation intent` refreshes `allowed`; it never changes what you wrote.
 # `substation check` checks this file; `substation eval` runs it.
 
-
 # What wakes ticket.mention.
 ticket.commented:
   via: POST /api/tickets/{ticket}/comments
   on: "ticket:{ticket}"
   allowed:
-    update_ticket: { status: todo | in_progress | in_review | done (optional), assignee: string (optional), ticketId: string }
+    update_ticket: { status: active | done (optional), owner: Sam | Alex | Agent (optional), ticketId: string }
     comment_on_ticket: { ticketId: string, body: string }
+    read_file: { name: string }
+    create_file: { name: string, content: string }
+    edit_file: { name: string, find: string, replace: string }
+    delete_file: { name: string }
   cases:
     - input: "@agent take this one"
       output:
-        - update_ticket: { ticketId: "{ticket}", status: in_progress, assignee: Agent }
+        - update_ticket: { ticketId: "{ticket}", owner: Agent }
+        - create_file: {}
         - comment_on_ticket: { ticketId: "{ticket}" }
-        - update_ticket: { ticketId: "{ticket}", status: in_review, assignee: "{person}" }
-      note: "{person} is whoever tagged you. Say in the comment what you did or found, and what you could not do."
+        - update_ticket: { ticketId: "{ticket}", status: done }
+      note: "Your work goes in a Markdown file. Say in the comment, in a sentence or two, what you did and which file it is in."
       try:
-        - { ticket: t_1, person: Sam }
+        - { ticket: t_3 }
+
+# What wakes ticket.assigned.
+ticket.assigned:
+  via: ""
+  on: ""
+  allowed:
+    update_ticket: { status: active | done (optional), owner: Sam | Alex | Agent (optional), ticketId: string }
+    comment_on_ticket: { ticketId: string, body: string }
+    read_file: { name: string }
+    create_file: { name: string, content: string }
+    edit_file: { name: string, find: string, replace: string }
+    delete_file: { name: string }
+  cases: []

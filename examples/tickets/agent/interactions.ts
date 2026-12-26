@@ -1,24 +1,46 @@
 /** What wakes the agent, what it reads first, and what it may do. Every export is registered (agent/station.ts). */
 import { defineInteraction, defineResolver, parseArtifact } from "@substation-ai/engine";
 import { getTicket } from "../server/tickets.js";
-import { commentOnTicket, updateTicket } from "./tools.js";
+import { listFiles } from "../server/workspace.js";
+import { commentOnTicket, createFileTool, deleteFileTool, editFileTool, readFileTool, updateTicket } from "./tools.js";
 
-/** What the agent reads: the ticket it was tagged on, with its comments. */
+/** The ticket it was woken on, with its comments. */
 const ticket = defineResolver({
   name: "ticket",
   resolve: ({ trigger }) => getTicket(parseArtifact(trigger.artifact).id),
 });
 
-/** A comment that tags @agent on a ticket makes the agent do the ticket's work. */
+/** Its files: names and sizes. It reads one with read_file. */
+const files = defineResolver({
+  name: "files",
+  resolve: () => listFiles().map((f) => ({ name: f.name, characters: f.content.length })),
+});
+
+const work = [
+  'Do the work the ticket asks. Your work goes in Markdown files: "files" lists the ones you have; read one with read_file before you change it.',
+  "When you are done, comment on the ticket with what you did in a sentence or two (name the files), then move the ticket to done.",
+  "If you cannot do it, say why in a comment and leave the ticket active.",
+];
+const tools = [updateTicket, commentOnTicket, readFileTool, createFileTool, editFileTool, deleteFileTool];
+
+/** A person gave the agent a ticket: when they created it, or by changing its owner. */
+export const ticketAssigned = defineInteraction({
+  name: "ticket.assigned",
+  trigger: { on: "ticket.assigned", when: (e) => e.meta?.owner === "Agent" },
+  context: [ticket, files],
+  instructions: ["A person assigned this ticket to you.", ...work].join("\n"),
+  tools,
+});
+
+/** A comment that tags @agent on any ticket. */
 export const ticketMention = defineInteraction({
   name: "ticket.mention",
   trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true },
-  context: [ticket],
+  context: [ticket, files],
   instructions: [
     'A person tagged you on this ticket. Their request is the newest comment in "ticket" that tags @agent.',
-    'Take the ticket: move it to in_progress and assign it to "Agent". Do what the comment asks, as far as your tools allow.',
-    "Then comment on the ticket with what you did or found, move it to in_review and assign it back to the person who tagged you.",
-    "If you cannot do what they ask, say so in a comment and hand the ticket back the same way.",
+    'If they hand you the ticket ("take this"), take it first: owner "Agent". If it stays theirs, do what the comment asks and reply in a comment; only the owner moves a ticket.',
+    ...work,
   ].join("\n"),
-  tools: [updateTicket, commentOnTicket],
+  tools,
 });

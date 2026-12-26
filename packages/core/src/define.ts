@@ -99,6 +99,9 @@ export function defineTool<S extends z.ZodType, O>(
   if (typeof def.policy !== "function" && !["auto", "propose", "deny"].includes(def.policy as string)) {
     throw new Error(`Tool "${def.name}" has policy ${JSON.stringify(def.policy)}. Use "auto", "propose", "deny" or a function returning one of them.`);
   }
+  if (typeof def.target !== "function") {
+    throw new Error(`Tool "${def.name}" needs target: a function from its input to the artifact it reads or changes, e.g. target: ({ ticketId }) => \`ticket:\${ticketId}\`.`);
+  }
   if (def.readOnly && def.policy === "propose") {
     throw new Error(`Tool "${def.name}" is readOnly, so it cannot be proposed. Use policy "auto" (or a function returning auto or deny).`);
   }
