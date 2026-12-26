@@ -88,7 +88,8 @@ interface ChatToolCall {
 
 /** A tool result's text, and whether the harness flagged it as an error (Hermes: `{"error": "..."}`). */
 function chatResult(content: unknown): { text: string; isError: boolean } {
-  const text = textOf(content);
+  // Hermes adds a warning after the result when the same call fails again; the script reads the result alone.
+  const text = textOf(content).replace(/\n\n\[Tool loop (?:warning|hard stop): [\s\S]*\]$/, "");
   try {
     const parsed = JSON.parse(text) as { error?: unknown; user_response?: unknown };
     if (parsed && typeof parsed.error === "string") return { text: parsed.error, isError: true };
