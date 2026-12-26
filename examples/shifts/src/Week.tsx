@@ -8,7 +8,7 @@ const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
  * per day. A change the agent proposed is drawn dashed in the row of the
  * person it would go to, with Accept and Reject.
  */
-export function Week({ schedule, pending, selected, onSelect, onAccept, onReject }: { schedule: Schedule; pending: Pending[]; selected?: string; onSelect: (id: string) => void; onAccept: (id: string) => void; onReject: (id: string) => void }) {
+export function Week({ schedule, pending, onAccept, onReject }: { schedule: Schedule; pending: Pending[]; onAccept: (id: string) => void; onReject: (id: string) => void }) {
   const shiftOf = (id: string) => schedule.shifts.find((s) => s.id === id);
   const rows = [{ name: null as string | null, label: "Open", hours: "" }, ...schedule.people.map((p) => ({ name: p.name as string | null, label: p.name, hours: `${p.hours} / ${p.maxHours} h` }))];
   return (
@@ -31,9 +31,9 @@ export function Week({ schedule, pending, selected, onSelect, onAccept, onReject
             {DAYS.map((day) => (
               <td key={day} className={schedule.people.find((p) => p.name === row.name)?.off.includes(day) ? "off" : undefined}>
                 {schedule.shifts.filter((s) => s.day === day && s.person === row.name).map((s) => (
-                  <button key={s.id} className={`shift ${s.role}`} aria-pressed={s.id === selected} data-moving={pending.some((p) => p.shiftId === s.id) || undefined} onClick={() => onSelect(s.id)}>
+                  <div key={s.id} className={`shift ${s.role}`} data-moving={pending.some((p) => p.shiftId === s.id) || undefined}>
                     {label(s)}
-                  </button>
+                  </div>
                 ))}
                 {pending.filter((p) => p.person === row.name && shiftOf(p.shiftId)?.day === day).map((p) => (
                   <div key={p.id} className="shift proposed" role="group" aria-label={`Proposed: ${label(shiftOf(p.shiftId)!)} to ${row.label}`}>

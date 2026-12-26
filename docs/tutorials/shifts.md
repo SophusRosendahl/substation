@@ -16,45 +16,37 @@ npm run dev:shifts        # http://localhost:5173
 Maria is out Thursday, cover her shift
 ```
 
-Maria's Thursday turns hatched. Her morning shift moves to Jonas's row. The agent replies with what it did. Below the chat is every call it made: `set_time_off`, `find_available`, `assign_shift`, `reply_in_chat`, each marked *applied* or *read*.
+Maria's Thursday turns hatched. Her morning shift moves to Jonas's row. The agent answers in a line: "Done: Maria is off Thursday, and Jonas takes the morning shift."
 
-**2. Ask for something it may not do alone.** Click Jonas's Tuesday evening shift and add a note:
+**2. Ask for something it may not do alone.**
 
 ```
-@agent find someone to swap
+Find someone to swap Jonas's Tuesday evening
 ```
 
 Nothing moves. A dashed shift appears in Aisha's row with **Accept** and **Reject**, and Jonas's block fades. Jonas can work that shift, so taking it from him is Sam's decision. Press **Accept** and it moves.
 
-**3. Ask for something nobody may do.** Click the open Saturday evening shift and add a note:
+**3. Ask for something nobody may do.**
 
 ```
-@agent give this one to Lena anyway
+Give Saturday evening to Lena
 ```
 
-The shift stays open. The agent's note says Lena would be at 40 hours, over her 32, and names who could take it.
+The shift stays open. The agent says Lena would be at 40 hours, over her 32, and names who could take it.
 
-No API key is involved so far: a mocked model plays the agent and knows these three requests. The grid, the tools and the three decisions are real.
+No API key is involved so far: a scripted agent plays the agent and reads requests like these loosely. The grid, the tools and the three decisions are real.
 
 ## How it works
 
 ### The page says what people do
 
-The page had three saves: send a chat message, add a note to a shift, assign a shift. One hook wraps them ([`src/App.tsx`](../../examples/shifts/src/App.tsx)):
+The page has one save: send a chat message. One hook wraps it ([`src/App.tsx`](../../examples/shifts/src/App.tsx)):
 
 ```tsx
-const agent = useAgentic(
-  "schedule:week",
-  {
-    messaged: (body: string) => api.message(body),
-    noted: (shiftId: string, body: string) => api.note(shiftId, body),
-    assigned: (shiftId: string, person: string | null) => api.assign(shiftId, person),
-  },
-  { onChange: reload },
-);
+const agent = useAgentic("schedule:week", { messaged: (body: string) => api.message(body) }, { onChange: reload });
 ```
 
-Each save runs as before, then lands in the event log as a change to the week. `onChange` fires when anyone changes the week, the agent included, so the grid redraws. That is the whole input side.
+The save runs as before, then lands in the event log as a change to the week, which wakes the agent. `onChange` fires when anyone changes the week, the agent included, so the grid redraws. `agent.active` and `agent.run.progress` drive the "working…" bubble in the chat. That is the whole input side.
 
 ### The tools are the app's own functions
 
@@ -94,7 +86,7 @@ policy: ({ shiftId, person }) => {
 | `propose` | The change waits; it runs only when a person accepts | Taking Jonas's shift |
 | `deny` | The call is refused, and the agent is told why | Lena over her hours |
 
-`whyNot` is the café's rulebook, and it lives with the data. The API uses the same function when Sam assigns a shift by hand, so a person and the agent are held to the same rules.
+`whyNot` is the café's rulebook, and it lives with the data. `assignShift`, the one function that changes who works a shift, checks it too, so no path around the policy breaks the rules.
 
 ### The agent's output is drawn by the app
 
@@ -104,30 +96,9 @@ A proposal is data: which shift, to whom. The page draws it where it belongs, as
 const { proposals, approve, reject } = useProposals("schedule:week");
 ```
 
-And the list of calls under the chat is one component:
-
-```tsx
-<RunSteps runId={agent.run.id} />
-```
-
-### Two ways in, one agent
-
-The chat and the shift notes are two interactions over the same tools ([`agent/interactions.ts`](../../examples/shifts/agent/interactions.ts)). Every chat message wakes the agent; a note wakes it only when it tags `@agent`:
-
-```ts
-export const shiftNote = defineInteraction({
-  name: "schedule.shift_note",
-  trigger: { on: "schedule.noted", when: (e) => e.meta?.mentionsAgent === true, group },
-  context: [request, schedule],
-  instructions: "…",
-  tools: [findAvailable, assignShiftTo, markTimeOff, noteOnShift],
-});
-```
-
 ## Your turn
 
-- **Use a real model.** Copy `examples/shifts/.env.example` to `.env`, set `ANTHROPIC_API_KEY`, restart. Now ask what you like: "Tom wants Friday off, sort it out", "who is furthest under their hours?", "fill the open weekend shifts fairly". The policy holds whatever the model tries.
+- **Use a real model.** Restart with `npm run dev:shifts` and pick **A real model** when it asks. Now ask what you like: "Tom wants Friday off, sort it out", "who is furthest under their hours?", "fill the open weekend shifts fairly". The policy holds whatever the model tries.
 - **Change a rule.** In `whyNot`, allow two shifts on the same day. Or make the policy `propose` every change on a weekend.
-- **Break it on purpose.** Assign a shift by hand to someone at their hours: the API refuses you for the same reason the agent got.
 
 The parts in full: [`examples/shifts`](../../examples/shifts/README.md).

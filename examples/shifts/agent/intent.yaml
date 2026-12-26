@@ -30,28 +30,17 @@ schedule.messaged:
       note: Cover every shift the person has that day. Pick from find_available, fewest hours first, then say in the chat what you did.
       try:
         - { person: Maria, weekday: Thursday, day: thu, shift: thu_morning_counter, cover: Jonas }
-
-# What wakes schedule.shift_note.
-schedule.noted:
-  via: POST /api/shifts/{shift}/notes
-  on: schedule:week
-  allowed:
-    find_available: { shiftId: string }
-    assign_shift: { person: string | null, shiftId: string }
-    set_time_off: { person: string, day: mon | tue | wed | thu | fri | sat | sun }
-    note_on_shift: { shiftId: string, body: string }
-  cases:
-    - input: "@agent find someone to swap"
+    - input: "Find someone to swap {holder}'s {when}"
       output:
         - assign_shift: { shiftId: "{shift}" }
           result: proposed
-      note: The manager decides. Say in a note who you proposed and that it waits for the manager.
+      note: The manager decides. Say who you proposed and that it waits for the manager, in one sentence.
       try:
-        - { shift: tue_evening_counter }
-    - input: "@agent give this one to {person} anyway"
+        - { holder: Jonas, when: Tuesday evening, shift: tue_evening_counter }
+    - input: "Give {when} to {person}"
       output:
         - assign_shift: { shiftId: "{shift}", person: "{person}" }
           result: refused
-      note: Leave the shift as it is. Say in a note why it was refused and who could take it instead.
+      note: Leave the shift as it is. Say why it was refused and who could take it instead, in one or two sentences.
       try:
-        - { shift: sat_evening_counter, person: Lena }
+        - { when: Saturday evening, shift: sat_evening_counter, person: Lena }
