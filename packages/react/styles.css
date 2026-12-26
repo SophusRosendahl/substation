@@ -99,9 +99,10 @@
 }
 :where([data-substation="mention-mirror"]) { pointer-events: none; overflow: hidden; }
 :where([data-substation="mention-input"] textarea) {
-  border-color: var(--substation-border); background: transparent; color: transparent; caret-color: currentColor; resize: vertical;
+  /* The mirror shows the text. Only its fill is transparent, as the border, hint and caret take the text's color. */
+  border-color: var(--substation-border); background: transparent; color: inherit; -webkit-text-fill-color: transparent; resize: vertical;
 }
-:where([data-substation="mention-input"] textarea)::placeholder { color: var(--substation-muted); }
+:where([data-substation="mention-input"] textarea)::placeholder { color: var(--substation-muted); -webkit-text-fill-color: currentColor; }
 :where([data-substation="mention-input"] textarea:focus-visible) { outline: 2px solid var(--substation-accent); outline-offset: 1px; }
 
 /* Text documents and tracked changes */
