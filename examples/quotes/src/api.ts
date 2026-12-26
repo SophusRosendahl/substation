@@ -2,10 +2,11 @@
 import type { Flow, FlowStep, Person } from "@substation-ai/kits";
 
 export type { Flow, Person };
-export type Step = FlowStep & { pending: string[] };
+/** `pending`: who must still sign off. `blocked`: why nobody can yet. */
+export type Step = FlowStep & { pending: string[]; blocked?: string };
 export type Quote = Omit<Flow, "steps"> & { steps: Step[] };
-export interface OfferLine { sku: string; name: string; qty: number; price: number; discount: number; net: number; why?: string }
-export interface Offer { lines: OfferLine[]; list: number; net: number }
+export interface MenuLine { sku: string; name: string; emoji: string; qty: number; price: number; discount: number; net: number; why?: string }
+export interface MenuOffer { lines: MenuLine[]; list: number; net: number }
 export interface PdfVersion { n: number; at: string; paymentTerms: string; validDays: number; note: string; email: { to: string; subject: string; body: string } }
 
 /** Who is using the app (no auth in the demo): sent as x-user. */
@@ -23,10 +24,10 @@ async function call<T>(method: string, url: string, body?: object): Promise<T> {
 
 export const api = {
   people: () => call<Person[]>("GET", "/api/people"),
-  example: () => call<{ title: string; request: string }>("GET", "/api/example"),
+  example: () => call<{ request: string }>("GET", "/api/example"),
   quotes: () => call<{ id: string; title: string; steps: { name: string; status: Step["status"] }[] }[]>("GET", "/api/quotes"),
   quote: (id: string) => call<Quote>("GET", `/api/quotes/${encodeURIComponent(id)}`),
-  start: (input: { title: string; request: string }) => call<Flow>("POST", "/api/quotes", input),
+  start: (input: { request: string }) => call<Flow>("POST", "/api/quotes", input),
   comment: (stepId: string, body: string) => call<unknown>("POST", `/api/steps/${encodeURIComponent(stepId)}/comments`, { body }),
   approve: (stepId: string) => call<unknown>("POST", `/api/steps/${encodeURIComponent(stepId)}/approve`, {}),
   pdfUrl: (id: string, n: number) => `/api/quotes/${encodeURIComponent(id)}/pdf/${n}`,

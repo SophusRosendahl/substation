@@ -42,7 +42,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 
 ## End to end, and the other harnesses
 
-`npm run e2e` runs the four tests in `tests/`, one per example. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play shifts (cover a day off, a swap that waits for approval, a refusal), tickets (take a ticket; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, edit directly, a follow-up while the agent works) and quotes (intake, offer, PDF).
+`npm run e2e` runs the four tests in `tests/`, one per example. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play shifts (cover a day off, a swap that waits for approval, a refusal), tickets (take a ticket; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, edit directly, a follow-up while the agent works) and quotes (a birthday from email to PDF, with a menu item refused for an allergy; a request that says almost nothing).
 
 - One example: `node --import tsx --test tests/shifts.test.ts`.
 - Another harness: `SUBSTATION_HARNESS=claude-agent npm run e2e`, or `hermes`, or `nat`. CI runs all four.

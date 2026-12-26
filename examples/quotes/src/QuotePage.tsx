@@ -2,47 +2,48 @@
 import { AgentFields, AgentStatus, MentionText, MentionTextarea, mentionsAgent, useRunStatus, useSubstationEvents } from "@substation-ai/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Offer, type PdfVersion, type Quote, type Step } from "./api";
+import { api, type MenuOffer, type PdfVersion, type Quote, type Step } from "./api";
 
-const TITLES: Record<string, string> = { intake: "Intake", offer: "Products and prices", pdf: "Quote PDF" };
+const STEPS: Record<string, [emoji: string, title: string]> = { party: ["🎈", "The party"], menu: ["🌮", "Truck and menu"], quote: ["💌", "The quote"] };
 const FIELDS: [string, string][] = [
-  ["company", "Company"], ["contact", "Contact"], ["email", "Email"], ["phone", "Phone"],
-  ["deliveryAddress", "Delivery address"], ["neededBy", "Needed by"], ["items", "Requested items"],
+  ["occasion", "Occasion"], ["customer", "Who is asking"], ["email", "Email"], ["date", "Date"],
+  ["guests", "Guests"], ["place", "Place"], ["food", "Food wishes"], ["allergies", "Allergies"],
 ];
+/** 2027-06-12 as "Saturday 12 June 2027". */
+const day = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : (iso ?? null));
 const eur = (n: number) => `€${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
 
 function StepTab({ quote, step, selected, onSelect }: { quote: Quote; step: Step; selected: boolean; onSelect: () => void }) {
   const { active } = useRunStatus(`step:${quote.id}-${step.name}`);
   const status = active ? "Agent working…" : { waiting: "Waiting", agent: "With the agent", review: "Ready for review", approved: "Approved" }[step.status];
   return (
-    <button onClick={onSelect} className={`flex-1 rounded-md border px-3 py-2 text-left text-sm ${selected ? "border-foreground bg-card" : "border-border"}`} data-testid={`step-${step.name}`}>
-      <div className="font-medium">{quote.steps.indexOf(step) + 1}. {TITLES[step.name]}</div>
+    <button onClick={onSelect} className={`flex-1 rounded-lg border px-3 py-2 text-left text-sm ${selected ? "border-primary bg-card shadow-sm" : "border-border"}`} data-testid={`step-${step.name}`}>
+      <div className="font-medium">{STEPS[step.name]?.join(" ")}</div>
       <div className={`text-xs ${active ? "text-blue-700" : step.status === "approved" ? "text-emerald-700" : step.status === "review" ? "text-amber-700" : "text-muted-foreground"}`}>{status}</div>
     </button>
   );
 }
 
-function OfferTable({ offer }: { offer: Offer | undefined }) {
-  if (!offer) return <p className="text-sm text-muted-foreground">The agent puts the offer together from the catalogue once the intake is approved.</p>;
+function MenuTable({ offer }: { offer: MenuOffer | undefined }) {
+  if (!offer) return <p className="text-sm text-muted-foreground">The agent picks a truck and a menu once the party is approved.</p>;
   return (
-    <table className="w-full text-sm" data-substation-artifact="offer">
+    <table className="w-full rounded-lg border border-border bg-card text-sm" data-testid="menu">
       <thead className="text-left text-xs text-muted-foreground">
-        <tr><th className="py-1">Product</th><th className="text-right">Qty</th><th className="text-right">List</th><th className="text-right">Discount</th><th className="text-right">Net</th></tr>
+        <tr><th className="p-3">On the truck</th><th className="text-right">Qty</th><th className="text-right">Each</th><th className="text-right">Discount</th><th className="p-3 text-right">Total</th></tr>
       </thead>
       <tbody>
         {offer.lines.map((l) => (
           <tr key={l.sku} className="border-t border-border">
-            <td className="py-2">{l.name}<div className="text-xs text-muted-foreground">{l.sku}{l.why ? ` · ${l.why}` : ""}</div></td>
+            <td className="p-3"><span className="mr-2 text-lg">{l.emoji}</span>{l.name}{l.why && <div className="pl-8 text-xs text-muted-foreground">{l.why}</div>}</td>
             <td className="text-right">{l.qty}</td>
             <td className="text-right">{eur(l.price)}</td>
             <td className="text-right">{l.discount ? <span className={l.discount > 15 ? "rounded bg-amber-100 px-1 text-amber-800" : ""}>{l.discount}%</span> : "–"}</td>
-            <td className="text-right">{eur(l.net)}</td>
+            <td className="p-3 text-right">{eur(l.net)}</td>
           </tr>
         ))}
       </tbody>
-      <tfoot className="border-t-2 border-foreground font-medium">
-        <tr><td className="py-2">Total excl. VAT</td><td /><td className="text-right text-xs text-muted-foreground line-through">{eur(offer.list)}</td><td /><td className="text-right">{eur(offer.net)}</td></tr>
+      <tfoot className="border-t-2 border-primary font-semibold">
+        <tr><td className="p-3">Total, VAT included</td><td /><td /><td className="text-right text-xs font-normal text-muted-foreground line-through">{offer.list > offer.net && eur(offer.list)}</td><td className="p-3 text-right">{eur(offer.net)}</td></tr>
       </tfoot>
     </table>
   );
@@ -51,7 +52,7 @@ function OfferTable({ offer }: { offer: Offer | undefined }) {
 function Pdf({ quote, versions }: { quote: Quote; versions: PdfVersion[] }) {
   const [picked, setPicked] = useState<number>();
   const v = versions.find((x) => x.n === picked) ?? versions.at(-1);
-  if (!v) return <p className="text-sm text-muted-foreground">The agent makes the quote PDF once the offer is approved.</p>;
+  if (!v) return <p className="text-sm text-muted-foreground">The agent makes the quote PDF once the menu is approved.</p>;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-sm">
@@ -60,7 +61,7 @@ function Pdf({ quote, versions }: { quote: Quote; versions: PdfVersion[] }) {
         ))}
         <a className="btn-outline ml-auto" href={api.pdfUrl(quote.id, v.n)} download={`quote-${quote.id}-v${v.n}.pdf`}>Download PDF</a>
       </div>
-      <iframe title="Quote PDF" src={api.pdfUrl(quote.id, v.n)} className="h-[560px] w-full rounded-md border border-border" />
+      <iframe title="Quote PDF" src={`${api.pdfUrl(quote.id, v.n)}#toolbar=0&navpanes=0`} className="h-[560px] w-full rounded-md border border-border" />
       <div className="rounded-md border border-border bg-card p-3 text-sm">
         <div className="text-xs text-muted-foreground">Email to {v.email.to || "the customer"} · drafted by the agent</div>
         <div className="font-medium">{v.email.subject}</div>
@@ -89,8 +90,9 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
           <>
             {[...step.signOffs, ...step.pending].map((id) => <div key={id}>{step.signOffs.includes(id) ? "✓" : "○"} {name(id)}</div>)}
             {step.pending.includes(user) && (
-              <button className="btn" onClick={() => approve.mutate()} disabled={approve.isPending}>{last ? "Approve quote" : "Approve and start the next step"}</button>
+              <button className="btn" onClick={() => approve.mutate()} disabled={approve.isPending || !!step.blocked}>{step.pending.length > 1 ? "Approve" : last ? "Approve the quote" : "Approve and start the next step"}</button>
             )}
+            {step.blocked && <p className="rounded-md bg-red-50 p-2 text-red-700" data-testid="blocked">{step.blocked}</p>}
             {approve.error && <p className="text-red-700" role="alert">{approve.error.message}</p>}
           </>
         ) : (
@@ -125,22 +127,22 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
   const q = quote.data;
   const current = q.steps.find((s) => s.status !== "approved") ?? q.steps.at(-1)!;
   const step = q.steps.find((s) => s.name === picked) ?? current;
-  const intake = q.steps[0]!;
+  const party = q.steps[0]!;
   return (
     <div className="grid min-h-0 grid-cols-[1fr_360px]">
       <main className="flex flex-col gap-4 overflow-y-auto p-6">
         <h1 className="text-lg font-semibold">{q.title}</h1>
         <nav className="flex gap-2">{q.steps.map((s) => <StepTab key={s.name} quote={q} step={s} selected={s === step} onSelect={() => setPicked(s.name)} />)}</nav>
-        {step.name === "intake" && (
+        {step.name === "party" && (
           <>
-            <AgentFields about={`step:${id}-intake`} fields={FIELDS.map(([name, label]) => ({ name, label, set: name in intake.fields, value: intake.fields[name]?.value ?? null, ...(intake.fields[name]?.source ? { source: intake.fields[name]!.source! } : {}) }))} />
-            <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">The customer's request</summary>
+            <AgentFields about={`step:${id}-party`} fields={FIELDS.map(([name, label]) => ({ name, label, set: name in party.fields, value: name === "date" ? day(party.fields.date?.value) : (party.fields[name]?.value ?? null), ...(party.fields[name]?.source ? { source: party.fields[name]!.source! } : {}) }))} />
+            <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">What the customer wrote</summary>
               <pre className="mt-2 whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{q.request}</pre>
             </details>
           </>
         )}
-        {step.name === "offer" && <OfferTable offer={step.data as Offer | undefined} />}
-        {step.name === "pdf" && <Pdf quote={q} versions={(step.data as { versions?: PdfVersion[] } | undefined)?.versions ?? []} />}
+        {step.name === "menu" && <MenuTable offer={step.data as MenuOffer | undefined} />}
+        {step.name === "quote" && <Pdf quote={q} versions={(step.data as { versions?: PdfVersion[] } | undefined)?.versions ?? []} />}
       </main>
       <Review quote={q} step={step} user={user} />
     </div>

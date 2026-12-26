@@ -1,47 +1,56 @@
 /** One interaction per step of a quote. Every export is registered (agent/station.ts). */
 import { defineInteraction, defineResolver } from "@substation-ai/engine";
 import { nameOf } from "@substation-ai/kits";
-import { makePdf, quotes, setOfferLines } from "./tools.js";
-import { catalogue, people, pricing } from "../server/seed.js";
+import { makePdf, quotes, setMenu } from "./tools.js";
+import { menu as items, people, pricing } from "../server/seed.js";
 
-/** The rules every step works under: currency, VAT, discounts and who signs them off, the default terms. */
+const today = defineResolver({ name: "calendar", resolve: () => ({ today: new Date().toISOString().slice(0, 10), weekday: new Date().toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }) }) });
+
+/** The rules every quote works under: currency, VAT, discounts and who signs them off, the default terms. */
 const terms = defineResolver({
   name: "terms",
   resolve: () => ({
-    prices: `${pricing.currency}, excluding ${pricing.vat}% VAT. Totals are net of discounts.`,
-    discounts: `Up to 10% for a large order or a competing offer; more only when a person asks. Over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)} to sign the offer off too. The maximum is ${pricing.maxDiscount}%.`,
+    prices: `${pricing.currency}, ${pricing.vat}% VAT included.`,
+    discounts: `Up to 10% off the truck when the customer asks for a good price; more only when a person asks. Over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)} to sign the menu off too. The maximum is ${pricing.maxDiscount}%.`,
     paymentTerms: pricing.paymentTerms,
     validDays: pricing.validDays,
   }),
 });
-const products = defineResolver({ name: "catalogue", resolve: () => catalogue });
+const menuItems = defineResolver({ name: "menu", resolve: () => items });
 
-export const intake = defineInteraction({
-  name: "quote.intake",
-  trigger: quotes.trigger("intake"),
-  context: [quotes.step],
-  instructions: [quotes.instructions("intake"), "Intake: fill the fields from the customer's request."].join("\n"),
+const SHORT = "Write the summary to your colleague in one or two short sentences, under 160 characters.";
+
+export const party = defineInteraction({
+  name: "quote.party",
+  trigger: quotes.trigger("party"),
+  context: [quotes.step, today],
+  instructions: [
+    quotes.instructions("party"),
+    "The party: Crumb & Co. rents out food trucks. Fill the fields from the customer's request and from people's comments. Never guess: a wrong address or a missed allergy ruins a party.",
+    `${SHORT} If date, guests or place is missing, ask for those as one question; otherwise ask about allergies if they are missing.`,
+  ].join("\n"),
   tools: [quotes.setField, quotes.submitStep],
 });
 
-export const offer = defineInteraction({
-  name: "quote.offer",
-  trigger: quotes.trigger("offer"),
-  context: [quotes.step, terms, products],
+export const menu = defineInteraction({
+  name: "quote.menu",
+  trigger: quotes.trigger("menu"),
+  context: [quotes.step, terms, menuItems],
   instructions: [
-    quotes.instructions("offer"),
-    "Products and prices: answer each requested item in the intake (earlierSteps) with a catalogue product, with set_offer_lines. List price unless the customer or a comment gives a reason for a discount (terms.discounts); say why on the line. Asked for more than the maximum: offer the maximum, and say in your summary what was asked. Then submit_step, naming the net total and any discount that needs sign-off.",
+    quotes.instructions("menu"),
+    "Truck and menu: from the approved party (earlierSteps), pick one truck and what it serves, with set_menu: a portion of each food and drink per guest. Avoid everything the guests are allergic to. If allergies are missing, avoid nuts. No discount unless there is a reason (terms.discounts); say why on the line. If a call is refused, do what is allowed and say what you left out.",
+    `Then submit_step. ${SHORT} Name the total and any discount that needs a sign-off.`,
   ].join("\n"),
-  tools: [setOfferLines, quotes.submitStep],
+  tools: [setMenu, quotes.submitStep],
 });
 
-export const pdf = defineInteraction({
-  name: "quote.pdf",
-  trigger: quotes.trigger("pdf"),
+export const quote = defineInteraction({
+  name: "quote.quote",
+  trigger: quotes.trigger("quote"),
   context: [quotes.step, terms],
   instructions: [
-    quotes.instructions("pdf"),
-    "Quote PDF: make the PDF with make_pdf, with the default terms unless the customer or a comment asks for others, and an email to the contact signed by step.flow.owner. Then submit_step.",
+    quotes.instructions("quote"),
+    `The quote: make the PDF with make_pdf, with the default terms unless the customer or a comment asks for others, and an email to the customer signed by step.flow.owner at Crumb & Co. Then submit_step. ${SHORT}`,
   ].join("\n"),
   tools: [makePdf, quotes.submitStep],
 });
