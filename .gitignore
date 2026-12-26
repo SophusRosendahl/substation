@@ -11,6 +11,7 @@ data
 __pycache__
 packages/engine/test/.app-*
 demos/my-tickets
+tutorials/my-contract
 .tools
 deno.lock
 .ipynb_checkpoints
