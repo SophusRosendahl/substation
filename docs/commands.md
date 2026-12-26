@@ -15,7 +15,9 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 
 ## The model and the harness
 
-`npm run dev` starts a worker with the app. Without a key the mocked model plays the agent: it knows each example's scripted requests and says so for anything else. For a real model, copy the example's `.env.example` to `.env` and set one key. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
+`npm run dev` first runs `substation setup`, which asks who plays the agent: the mocked (scripted) model, which knows each example's scripted requests and says so for anything else, or a real model. For a real model it asks the provider, the model, the harness and the key (typed hidden), and saves them in the app's `.env`, which git ignores. It asks once: when `.env` sets `SUBSTATION_MODEL` or a model key it says what runs and starts the app, and with no terminal to ask in (CI, the e2e tests) it asks nothing. To choose again, remove those lines from `.env`. You can also write the file yourself from the example's `.env.example`. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
+
+For your own app, put it in front of the dev script: `"dev": "substation setup && tsx watch server.ts"`.
 
 ## `substation intent` and `substation eval`
 

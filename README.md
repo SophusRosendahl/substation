@@ -24,7 +24,7 @@ Substation accelerates your development of agentic applications in four ways:
 
 ## Try the apps
 
-Four toy apps showing what you can build. Needs Node 22.13 or newer. No API key and no cloud service: a mocked model plays the agent, and everything runs on your machine.
+Four toy apps showing what you can build. Needs Node 22.13 or newer. No API key and no cloud service needed: a scripted agent can play the agent, and everything runs on your machine.
 
 ```bash
 git clone https://github.com/SophusRosendahl/substation.git && cd substation
@@ -32,7 +32,7 @@ npm install
 npm run dev:documents
 ```
 
-The terminal ends with the address to open and what to try there. Or with nothing to install: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
+First it asks who plays the agent: the scripted agent, or a real model with your API key (typed hidden, saved in the app's git-ignored `.env`). Then it ends with the address to open and what to try there. Or with nothing to install: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?quickstart=1)
 
 ![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 

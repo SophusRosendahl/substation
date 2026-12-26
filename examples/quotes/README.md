@@ -17,7 +17,7 @@ npm run dev:quotes        # from the repo root; http://localhost:5173
 
 Click "Use the example email" and start the quote. The agent fills the intake from the email and reports the delivery address missing. Comment `@agent the delivery address is Storgata 1, Oslo`, then approve each step. On the offer, try `@agent make the desk discount 15%`.
 
-With no API key a mocked model plays the agent and knows this example. For real answers, copy `.env.example` to `.env` and set a key.
+With no API key a mocked model plays the agent and knows this example. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
 
 ## Files
 

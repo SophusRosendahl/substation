@@ -10,10 +10,11 @@
  * wakes the agent, what it reads and which tools it may call.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { parseEnv } from "node:util";
 import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation-ai/core";
 import type { ViteDevServer } from "vite";
 import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
@@ -21,6 +22,12 @@ import { createEngine, type Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 import { loadIntent, withIntent } from "./intent.js";
 import { sqliteStorage } from "./storage.js";
+
+/** A variable in the .env of the folder the app runs in, if that file sets it. */
+function envFileValue(name: string): string | undefined {
+  const file = path.resolve(".env");
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8"))[name] || undefined : undefined;
+}
 
 /** The harnesses Substation runs the agent on. */
 export const HARNESSES = ["pi", "claude-agent", "hermes", "nat"] as const;
@@ -100,7 +107,8 @@ export class Substation {
   #worker: ChildProcess | undefined;
 
   constructor(options: SubstationOptions = {}) {
-    const harness = options.harness ?? ((process.env.SUBSTATION_HARNESS || "pi") as Harness);
+    // The harness `substation setup` saved in the app's .env counts too (the app runs in its folder).
+    const harness = options.harness ?? ((process.env.SUBSTATION_HARNESS || envFileValue("SUBSTATION_HARNESS") || "pi") as Harness);
     if (!HARNESSES.includes(harness)) throw new Error(`Unknown harness "${harness}". Use one of: ${HARNESSES.join(", ")}.`);
     const model = options.model ?? (process.env.SUBSTATION_MODEL || undefined);
     const provider = model?.split("/")[0] ?? "";
