@@ -26,6 +26,8 @@
     "dev": "substation setup && tsx watch --clear-screen=false server.ts",
     "build": "vite build",
     "start": "NODE_ENV=production tsx server.ts",
-    "check": "substation check"
+    "check": "substation check",
+    "intent": "substation intent",
+    "eval": "substation eval"
   }
 }

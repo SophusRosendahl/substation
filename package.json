@@ -19,7 +19,7 @@
     "dev:tickets": "npm run dev -w tickets",
     "dev:documents": "npm run dev -w documents",
     "dev:quotes": "npm run dev -w quotes",
-    "demo": "uvx --from jupyterlab jupyter lab demos/build-an-agentic-app.ipynb",
+    "tutorials": "uvx --from jupyterlab jupyter lab tutorials",
     "e2e": "node --import tsx --test --test-concurrency=1 --test-force-exit --no-warnings tests/*.test.ts"
   },
   "devDependencies": {

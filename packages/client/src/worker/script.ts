@@ -389,7 +389,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   if (tagged) {
     const item = tagged[1]!.replace(/_/g, " ");
     const own = tools.filter((t) => !["report_progress", "finish", "request_approval"].includes(t));
-    // The tickets demo (examples/tickets, and the notebook): take the ticket, then hand it back;
+    // The tickets demo (examples/tickets): take the ticket, then hand it back;
     // or, by what the comment asks, propose closing it, or ask who reviews it first.
     if (tagged[1] === "ticket" && own.includes("update_ticket") && own.includes("comment_on_ticket")) {
       const ticketId = field(prompt, "id");

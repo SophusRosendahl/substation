@@ -27,7 +27,7 @@ For your own app, put it in front of the dev script: `"dev": "substation setup &
 | `npx substation eval [app]` | Plays every `try` row of the file's cases on the model the app uses, and reports what the agent did. Exits 1 when a row fails |
 | `npx substation eval [app] --mock` | The same on the mocked model: checks the wiring, spends nothing |
 
-The examples that have an intent file (`shifts`, `tickets`) wrap these as `npm run intent` and `npm run eval` (`npm run eval -- --mock`), next to `npm run check`. Add the same three scripts to your own app's `package.json`: `"intent": "substation intent"`, `"eval": "substation eval"`.
+The examples that have an intent file (`shifts`, `tickets`, `quotes`) wrap these as `npm run intent` and `npm run eval` (`npm run eval -- --mock`), next to `npm run check`. Add the same three scripts to your own app's `package.json`: `"intent": "substation intent"`, `"eval": "substation eval"`.
 
 The file and its fields: [Intent](guide.md#intent-what-the-agent-should-do-by-example) in the guide.
 
@@ -52,7 +52,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 
 | Command | What it does |
 | --- | --- |
-| `npm run demo` | The notebook in JupyterLab. Needs Deno (`deno jupyter --install`) and uv |
+| `npm run tutorials` | The notebooks in JupyterLab. Needs Deno (`deno jupyter --install`) and uv |
 | `cd packages/client-py && uv run --extra hermes python -m unittest discover -s tests` | The Python client and the Hermes adapter against a fake model; `--extra nat` for the NeMo Agent Toolkit adapter |
 | `npm run build -w tickets && npm start -w tickets` | Production: the build, the API, the engine and the worker on one server, on localhost only. Before `HOST` lets anyone else reach it, give `new Substation({ identify })` who is calling |
 

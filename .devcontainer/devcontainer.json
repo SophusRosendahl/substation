@@ -3,15 +3,16 @@
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
   // Lets `gh codespace ssh` in.
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
-  // Installs uv, Jupyter and Deno (for the notebook in demos/), then the packages.
+  // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages.
   "postCreateCommand": "bash .devcontainer/setup.sh",
   // On opening: a short note in the terminal, then the document review app, shown in a preview tab.
   "postAttachCommand": "bash .devcontainer/start.sh",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
-  "forwardPorts": [5173, 5180],
+  "forwardPorts": [5173, 5182, 5183],
   "portsAttributes": {
     "5173": { "label": "Example app", "onAutoForward": "openPreview" },
-    "5180": { "label": "The notebook's app", "onAutoForward": "notify" }
+    "5182": { "label": "Notebook 2's page", "onAutoForward": "notify" },
+    "5183": { "label": "Notebook 3's page", "onAutoForward": "notify" }
   },
   "customizations": {
     "vscode": {

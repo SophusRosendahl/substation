@@ -45,4 +45,4 @@ export const ticketMention = defineInteraction({
 | What `npm run check` validates (`validateRegistry`) | `src/registry.ts` |
 | `mentionsAgent(text)`: the one rule for what counts as tagging the agent | `src/mention.ts` |
 
-The rules these helpers follow: [`AGENTS.md`](../../AGENTS.md). A full walkthrough: [tutorial 1](../../docs/tutorials/01-tag-the-agent.md).
+The rules these helpers follow: [`AGENTS.md`](../../AGENTS.md). To see them at work: the [tutorials](../../tutorials/README.md).
