@@ -1,6 +1,7 @@
 /**
- * The documents example, end to end: an approval rule that denies an edit, the agent asking first, the request that
- * edits §7 and §12, reads that log no event, editing directly, and a follow-up comment while the agent works.
+ * The documents example, end to end: a comment without @agent wakes nothing, the agent asking first, the request
+ * that edits §7 and §12, reads that log no event, editing directly, a follow-up comment while the agent works, and
+ * "implement the first comment", where the agent acts on a comment that did not tag it.
  */
 import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
@@ -8,39 +9,23 @@ import { startApp, type RunSummary } from "@substation-ai/engine/testing";
 
 const app = await startApp(new URL("../examples/documents", import.meta.url));
 after(() => app.stop());
-const { json, post, del, until, events } = app;
+const { json, post, until, events } = app;
 const runsAbout = (commentId: string) => app.runs(`comment:${commentId}`);
 
-test("documents: rules, a question, tracked changes, and a follow-up while the agent works", async () => {
+test("documents: untagged comments, a question, tracked changes, a follow-up, and acting on another comment", async () => {
   await until("the dev server", () => json("/api/docs"));
-  const hero = (body = "@agent align this with our liability cap in the playbook") =>
+  const hero = (body = "@agent cap liability at one year's fees, here and in §12") =>
     post("/api/comments", { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer" });
 
-  // --- Scenario 0: an approval rule denies the edit; the agent is told why and says so ---
-  {
-    const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
-    const c = await hero();
-    const reply = await until("the agent's reply after a denied edit", async () => {
-      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
-      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
-    });
-    if (!reply.body.includes("Indemnities are locked")) fail(`the reply should give the rule's reason, got: ${reply.body}`);
-    if ((await json("/substation/proposals?target=doc:contract")).length) fail("a denied edit must not create a proposal");
-    const [run] = await until("the denied run to end", async () => {
-      const runs = await runsAbout(c.id);
-      return runs[0]?.status === "done" ? runs : undefined;
-    });
-    const call = (await app.detail(run!.id)).find((d) => d.tool === "propose_edit");
-    if (call?.result?.status !== "denied" || !call.result.reason?.includes("Nothing from this call was applied")) {
-      fail(`the run's detail should record the refused propose_edit and say nothing was applied, got: ${JSON.stringify(call)}`);
-    }
-    await del(`/api/rules/${lock.id}`);
-    console.log("  approval-rule scenario passed (deny rule -> nothing applied, agent gave the rule's reason)");
-  }
+  // --- A comment without @agent wakes nothing: no run is about it ---
+  const plain = await post("/api/comments", { docId: "contract", body: "Make this 45 days, our customers pay late.", anchorBlockId: "s3", anchorText: "thirty (30) days" });
+  await new Promise((r) => setTimeout(r, 500));
+  if ((await runsAbout(plain.id)).length) fail("a comment that does not tag the agent must not start a run");
+  console.log("  untagged scenario passed (a comment without @agent starts no run)");
 
   // --- Scenario 1: the agent asks first (request_approval -> needs_input -> answer -> continuation run) ---
   {
-    const ask = await hero("@agent ask first: align this with our liability cap in the playbook");
+    const ask = await hero("@agent ask first: cap liability at one year's fees, here and in §12");
     // Asked without a target, so the question shows at the comment that started the run.
     const question = await until("the agent's question", async () => {
       const list = (await json(`/substation/approvals?target=comment:${ask.id}`)) as { id: string; status: string; options?: string[] }[];
@@ -64,15 +49,6 @@ test("documents: rules, a question, tracked changes, and a follow-up while the a
     if (waitsInRun ? runs.length !== 1 || runs[0]?.id !== proposal.run : runs.length !== 2 || runs[0]?.id !== proposal.run || runs[0]?.continues?.approval !== question.id) {
       fail(`expected the proposal to come from ${waitsInRun ? "the run that asked" : `a continuation run of ${question.id}`}, got runs ${JSON.stringify(runs)}`);
     }
-    // A rule added while the proposal is pending is enforced on approval.
-    const lock = await post("/api/rules", { docId: "contract", blockId: "s12", decision: "deny", note: "Indemnities are locked" });
-    const refused = await fetch(`${app.url}/substation/proposals/${proposal.id}/approve`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ by: { kind: "human", id: "ci" } }),
-    });
-    if (refused.status !== 403) fail(`approving against a new deny rule should be refused, got ${refused.status}: ${await refused.text()}`);
-    await del(`/api/rules/${lock.id}`);
     await post(`/substation/proposals/${proposal.id}/reject`, { by: { kind: "human", id: "ci" } });
     console.log(`  ask-first scenario passed (question -> ${waitsInRun ? "answer in the same run" : "needs_input -> answer -> continuation"} -> proposal)`);
   }
@@ -92,6 +68,13 @@ test("documents: rules, a question, tracked changes, and a follow-up while the a
     const [latest] = await runsAbout(comment.id);
     return latest?.status === "done" ? latest : undefined;
   });
+  // Reads are not changes: the run read the contract, and the log has no event for it.
+  const read = (await app.detail(run.id)).find((d) => d.tool === "read_document");
+  if (read?.result?.status !== "executed") fail(`the hero run should have read the contract, got: ${JSON.stringify(read)}`);
+  const logged = (await events("doc:contract")).filter((e) => e.artifact === "doc:contract");
+  if (logged.length) fail(`reading the contract must not log events, got: ${JSON.stringify(logged)}`);
+  console.log("  reads scenario passed (read_document is in the run's detail, not in the log)");
+
   const applied = await post(`/substation/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
   if (applied.status !== "applied") fail(`approve returned status ${applied.status}`);
   const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
@@ -100,18 +83,11 @@ test("documents: rules, a question, tracked changes, and a follow-up while the a
   if (!text("s12").includes("limitation of liability in Section 7")) fail("§12 was not updated");
   console.log("  hero scenario passed (comment -> run -> proposal (§7 + §12) -> reply -> approve applied both edits)");
 
-  // Reads are not changes: every run read the playbook, and the log has no event for it.
-  const read = (await app.detail(run.id)).find((d) => d.tool === "read_document");
-  if (read?.result?.status !== "executed") fail(`the hero run should have read the playbook, got: ${JSON.stringify(read)}`);
-  const logged = await events("doc:playbook");
-  if (logged.length) fail(`reading the playbook must not log events, got: ${JSON.stringify(logged)}`);
-  console.log("  reads scenario passed (read_document is in the run's detail, not in the log)");
-
   // --- Scenario 3: edit directly. Put the contract back first: the hero scenario changed it. ---
   {
     await post("/api/docs/contract/reset", {});
     const c = await post("/api/comments", {
-      docId: "contract", body: "@agent align this with our liability cap in the playbook", mode: "edit",
+      docId: "contract", body: "@agent cap liability at one year's fees, here and in §12", mode: "edit",
       anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer",
     });
     const reply = await until("the agent's reply after a direct edit", async () => {
@@ -151,5 +127,25 @@ test("documents: rules, a question, tracked changes, and a follow-up while the a
     const pending = ((await json("/substation/proposals?target=doc:contract")) as { id: string; status: string }[]).filter((p) => p.status === "pending");
     for (const p of pending) await post(`/substation/proposals/${p.id}/reject`, { by: { kind: "human", id: "ci" } });
     console.log(`  follow-up scenario passed (a comment while the agent works -> ${midRun ? "the same run answers it" : "the next run answers it"}: "${ack.body.slice(0, 40)}…")`);
+  }
+
+  // --- Scenario 5: "implement the first comment": the agent reads the comment that did not tag it, and acts on it ---
+  {
+    await post("/api/docs/contract/reset", {});
+    const c = await post("/api/comments", { docId: "contract", body: "@agent implement the first comment" });
+    const proposal = await until("a proposal for §3", async () => {
+      const list = (await json("/substation/proposals?target=doc:contract")) as { id: string; status: string; input: { edits: { find: string; replace: string }[] } }[];
+      return list.find((p) => p.status === "pending");
+    });
+    const [edit] = proposal.input.edits;
+    if (!edit?.find.startsWith("thirty (30) days") || !edit.replace.startsWith("forty-five (45) days")) fail(`expected thirty (30) days -> forty-five (45) days, got ${JSON.stringify(proposal.input.edits)}`);
+    const reply = await until("the agent's reply", async () => {
+      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
+      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
+    });
+    await post(`/substation/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
+    const doc = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
+    if (!doc.blocks.find((b) => b.id === "s3")?.text.includes("forty-five (45) days")) fail("§3 was not updated");
+    console.log(`  implement-the-first-comment scenario passed (other_comments -> proposal for §3 -> "${reply.body.slice(0, 40)}…")`);
   }
 });

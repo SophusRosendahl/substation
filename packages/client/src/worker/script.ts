@@ -5,13 +5,17 @@
  * `mock-server.ts` serves them over the Anthropic Messages API, for harnesses
  * that call a model over HTTP (the Claude Agent SDK). It knows only the demo's
  * scenarios:
- * - hero: "@agent align this with our liability cap in the playbook" on the
- *   contract: read the playbook, propose edits to §7 and §12, reply, finish;
+ * - hero: "@agent cap liability at one year's fees, here and in §12" (or any
+ *   comment on the contract about the liability cap): read the contract,
+ *   propose edits to §7 and §12, reply, finish;
  * - the same with "ask first": ask (Rewrite / Just flag). With a harness that
  *   ends the run to wait (Pi), finish needs_input and the continuation run
  *   follows the answer; with one that waits in the run (the Claude Agent SDK's
  *   AskUserQuestion), follow the answer in the tool result.
  * - a follow-up in a document thread ("@agent also …"): acknowledge it.
+ * - "@agent implement the first comment" on the contract: take the earliest
+ *   comment in other_comments that asks for a number of days on a passage
+ *   like "thirty (30) days", and propose that change.
  * - quotes (examples/quotes), for the example email from Nordlys Design: fill
  *   the intake (no delivery address), offer desks at 18% off (so the sales
  *   manager signs off too), make the PDF; on a step's "@agent the delivery
@@ -62,7 +66,7 @@ const FOLLOW_UP = /^\s*@agent\s+also\b/i;
 /** A question asks for an answer, not edits: the scripted scenarios only edit, so these get the honest reply. */
 const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
 
-const SCRIPTED = "\"@agent align this with our liability cap in the playbook\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\"";
+const SCRIPTED = "\"@agent cap liability at one year's fees, here and in §12\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\", and \"@agent implement the first comment\" after a comment like \"make this 45 days\" on \"thirty (30) days\"";
 const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in the app's .env (or pass apiKey to Substation) and restart it";
 
 /** A string field of the context JSON in the system prompt, e.g. thread.request (JSON escapes, quotes included, are decoded). */
@@ -86,21 +90,64 @@ function editOutcome(results: ToolOutcome[]): { status: string; text: string } {
 }
 
 const replies: Record<string, (text: string) => string> = {
-  proposed: () => "I've made a new suggestion: §7 now uses the playbook's cap (12 months' fees), and §12 puts indemnities under the same cap. Please review it.",
+  proposed: () => "I've made a new suggestion: §7 now caps liability at one year's fees (the last 12 months), and §12 puts indemnities under the same cap. Please review it.",
   executed: (text) =>
     /You asked for a direct edit/.test(text)
       ? "Done: I edited §7 and §12 directly. Liability is now capped at 12 months' fees, and indemnities sit under the same cap."
       : "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
   denied: (text) =>
-    `I could not change the contract: ${text.match(/Rule for .*?: edits are not allowed\./g)?.join(" ") ?? text} §7 and §12 still differ from the playbook's cap (12 months' fees); please update them or change the rule.`,
-  error: () => "I could not edit §7 and §12: the text I quoted is no longer in the contract, so it may already match the playbook.",
+    `I could not change the contract: ${text.match(/Rule for .*?: edits are not allowed\./g)?.join(" ") ?? text} §7 and §12 still set different caps; please update them or change the rule.`,
+  error: () => "I could not edit §7 and §12: the text I quoted is no longer in the contract, so the caps may already match.",
 };
 const summaries: Record<string, [outcome: "done" | "failed", summary: string]> = {
-  proposed: ["done", "Proposed edits to §7 and §12 to match the playbook's liability cap."],
+  proposed: ["done", "Proposed edits to §7 and §12: one cap of one year's fees."],
   executed: ["done", "Applied edits to §7 and §12 directly."],
   denied: ["done", "An approval rule refused the edits; told the user why."],
   error: ["failed", "The edits could not be applied: the quoted text is no longer in the contract."],
 };
+
+const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+/** 45 -> "forty-five", as contracts write numbers before the digits. */
+const inWords = (n: number) => (n < 20 ? ONES[n]! : `${TENS[Math.floor(n / 10)]}${n % 10 ? `-${ONES[n % 10]}` : ""}`);
+
+/**
+ * "@agent implement the first comment": the earliest person's comment in other_comments that quotes a passage
+ * like "thirty (30) days" and names a number ("make this 45 days") becomes a proposed edit to that passage.
+ */
+function implementStep(prompt: string, threadId: string, results: ToolOutcome[]): ToolCall[][] {
+  const context = prompt.slice(Math.max(0, prompt.indexOf("## Context")));
+  const str = '("(?:[^"\\\\]|\\\\.)*")';
+  const items = [...context.matchAll(new RegExp(`\\{\\s*"author":\\s*${str},\\s*"section":\\s*${str},\\s*"quote":\\s*${str},\\s*"comment":\\s*${str}\\s*\\}`, "g"))]
+    .map((m) => ({ author: JSON.parse(m[1]!) as string, section: JSON.parse(m[2]!) as string, quote: JSON.parse(m[3]!) as string, comment: JSON.parse(m[4]!) as string }));
+  const first = items.find((c) => c.author !== "agent" && !/@agent\b/i.test(c.comment));
+  const unit = first && /^(.*?)\b[a-z]+(?:-[a-z]+)? \((\d+)\) (days|months|years)$/i.exec(first.quote);
+  const wanted = first && /\b(\d{1,2})\b/.exec(first.comment);
+  if (!first || !unit || !wanted) {
+    return [
+      [call("reply_to_thread", { threadId, body: first
+        ? `I'm the mocked model, so I can only implement a comment like "make this 45 days" on a passage like "thirty (30) days"; the first comment ("${first.comment}") is not one. To ask me anything else, ${REAL_MODEL}.`
+        : "I found no earlier comment on a passage to implement. Comment on a passage first (highlight it and right-click), then ask me again." })],
+      [call("finish", { outcome: "failed", summary: "The mocked model found no comment it can implement." })],
+    ];
+  }
+  const n = Number(wanted[1]);
+  const replacement = `${unit[1]}${inWords(n)} (${n}) ${unit[3]}`;
+  // A short quote can occur in other sections too: quote it with the rest of its sentence in the section, as a model would.
+  const block = new RegExp(`"id":\\s*"${first.section}",\\s*"text":\\s*${str}`).exec(context);
+  const text = block ? (JSON.parse(block[1]!) as string) : "";
+  const rest = text.includes(first.quote) ? /^[^.]*/.exec(text.slice(text.indexOf(first.quote) + first.quote.length))![0] : "";
+  const outcome = editOutcome(results);
+  const said =
+    outcome.status === "proposed" ? `I've suggested the change from ${first.author}'s comment: "${first.quote}" becomes "${replacement}". Please review it.`
+    : outcome.status === "executed" ? `Done: "${first.quote}" is now "${replacement}", as ${first.author}'s comment asked.`
+    : `I could not make the change from ${first.author}'s comment: ${outcome.text || "the edit was refused"}.`;
+  return [
+    [call("report_progress", { message: "Reading the other comments…" }), call("propose_edit", { docId: "contract", edits: [{ find: first.quote + rest, replace: replacement + rest, rationale: `${first.author}: ${first.comment}` }] })],
+    [call("reply_to_thread", { threadId, body: said })],
+    [call("finish", { outcome: outcome.status === "proposed" || outcome.status === "executed" ? "done" : "failed", summary: `Implemented the first comment: ${first.quote} -> ${replacement}.` })],
+  ];
+}
 
 /**
  * The shifts demo's script. In the chat: "Maria is out Thursday, cover her shift" (time off, then cover: applied at
@@ -285,27 +332,27 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
     [
       call("report_progress", { message: "Checking how you want this handled…" }),
       call("request_approval", {
-        question: "§7 and §12 both differ from the playbook's cap. Should I rewrite both clauses, or just flag the inconsistency?",
+        question: "§7 and §12 set different liability caps. Should I rewrite both clauses to one year's fees, or just flag the inconsistency?",
         options: [REWRITE, FLAG],
       }),
     ],
     [call("finish", { outcome: "needs_input", summary: "Asked whether to rewrite §7 and §12 or only flag them." })],
   ];
   const flag = [
-    [call("reply_to_thread", { threadId, body: "Flagged: §7 caps liability at 2x fees over 24 months and §12 sets a separate 3x indemnity cap; the playbook allows 12 months' fees for both. I left the text as is." })],
-    [call("finish", { outcome: "done", summary: "Flagged the inconsistency between §7, §12 and the playbook." })],
+    [call("reply_to_thread", { threadId, body: "Flagged: §7 caps liability at 2x fees over 24 months, and §12 sets a separate 3x indemnity cap. I left the text as is." })],
+    [call("finish", { outcome: "done", summary: "Flagged the inconsistency between §7 and §12." })],
   ];
   const outcome = editOutcome(results);
   const [finishedAs, summary] = summaries[outcome.status] ?? summaries.error!;
   const rewrite = [
-    [call("report_progress", { message: "Reading the playbook…" }), call("read_document", { docId: "playbook" })],
+    [call("report_progress", { message: "Reading §7 and §12…" }), call("read_document", { docId: "contract" })],
     [
       call("report_progress", { message: "Drafting edits to §7 and §12…" }),
       call("propose_edit", {
         docId: "contract",
         edits: [
-          { find: S7_OLD, replace: S7_NEW, rationale: "Playbook: cap at 12 months' fees, no multiples." },
-          { find: S12_OLD, replace: S12_NEW, rationale: "Playbook: indemnities sit under the general cap." },
+          { find: S7_OLD, replace: S7_NEW, rationale: "Cap at one year's fees (the last 12 months), no multiples." },
+          { find: S12_OLD, replace: S12_NEW, rationale: "Indemnities sit under the same cap as §7." },
         ],
       }),
     ],
@@ -324,6 +371,12 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       [call("finish", { outcome: "done", summary: "Acknowledged the follow-up comment." })],
     ];
     return acknowledge[Math.min(turn, acknowledge.length - 1)]!;
+  }
+
+  // "@agent implement the first comment": act on the earliest comment that asks for a change to a passage.
+  if (threadId && tools.includes("propose_edit") && /\b(implement|apply)\b/i.test(request) && /\bcomment\b/i.test(request) && !isQuestion(request)) {
+    const script = implementStep(prompt, threadId, results);
+    return script[Math.min(turn, script.length - 1)]!;
   }
 
   const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId
