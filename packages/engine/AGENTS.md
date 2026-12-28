@@ -2,7 +2,7 @@
 
 For coding agents (and people) working in an app that uses Substation. It ships inside `@substation-ai/engine`: read it there, or print it with `npx substation guide`.
 
-Substation connects an app's own items (tickets, documents, shifts) to an agent harness. A person changes something in the app; that can wake the agent; the agent works on the app's items through tools you define, each checked against a policy; everything lands in one log. Substation is not an agent loop and never calls a model.
+Substation connects an app's own items (tickets, documents, quotes) to an agent harness. A person changes something in the app; that can wake the agent; the agent works on the app's items through tools you define, each checked against a policy; everything lands in one log. Substation is not an agent loop and never calls a model.
 
 ## The one path
 
@@ -74,7 +74,7 @@ An app installs two packages. Everything for the server comes from `@substation-
 
 ## Running it
 
-- `tsx watch server.ts` in development; `vite build`, then `NODE_ENV=production tsx server.ts`.
+- `tsx server.ts` in development (start it again after a change in `agent/` or `server/`); `vite build`, then `NODE_ENV=production tsx server.ts`.
 - With no API key a mocked model plays the agent; it knows only scripted requests. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default).
 - The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling.
 

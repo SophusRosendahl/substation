@@ -4,8 +4,7 @@ Complete apps built on Substation. Each runs on its own with `npm run dev -w <na
 
 | App | What it shows | Run |
 | --- | --- | --- |
-| [`shifts`](shifts) | A café's shift schedule that a manager and an agent keep together: a chat, and one policy that applies, proposes or refuses each change | `npm run dev:shifts` |
-| [`tickets`](tickets) | The smallest complete app, and the one to copy when you start your own: tag the agent on a ticket and it does the work | `npm run dev:tickets` |
+| [`tickets`](tickets) | The smallest complete app, and the one to copy when you start your own: give the agent a ticket and it does the work. One policy applies, proposes or refuses each change | `npm run dev:tickets` |
 | [`documents`](documents) | The flagship. A document with a comment pane: the agent's edits arrive as tracked changes, under approval rules your users set. Built on the ready-made kits | `npm run dev:documents` |
 | [`quotes`](quotes) | Work in steps that people sign off: a food truck for a birthday, from the customer's email to the PDF, with a person approving each step | `npm run dev:quotes` |
 
@@ -19,5 +18,7 @@ Read them in that order. Every app has the same layout:
 | `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/` | The page |
 | `test/` | The agent's side on a real engine |
+
+The look they share, one stylesheet, is in [`theme/`](theme). An app you copy out of this repo needs its own: drop the `@substation-ai/example-theme` import and dependency, or take `theme.css` along.
 
 To learn one idea at a time, run the [tutorials](../tutorials).

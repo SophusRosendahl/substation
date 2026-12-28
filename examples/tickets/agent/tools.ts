@@ -3,24 +3,25 @@
  * on every call, and makes its change through the same function a person's
  * change goes through (server/tickets.ts, server/workspace.ts).
  */
-import { defineTool } from "@substation-ai/engine";
+import { defineTool, parseArtifact } from "@substation-ai/engine";
 import { z } from "zod";
-import { addComment, changeTicket, getTicket, ticketChange } from "../server/tickets.js";
+import { addComment, attachFile, changeTicket, detachFile, getTicket, ticketChange } from "../server/tickets.js";
 import { createFile, deleteFile, editFile, fileName, readFile } from "../server/workspace.js";
 
 const ticketId = z.string().describe("ticket.id from the context.");
 
 export const updateTicket = defineTool({
   name: "update_ticket",
-  description: 'Move a ticket to "done" (or back to "active"), or take it: owner "Agent".',
+  description: 'Move a ticket to "done" (or back to "active"), or take it: owner "Agent". Moving a ticket that is not yours waits for a person\'s approval.',
   input: ticketChange.extend({ ticketId }),
   target: ({ ticketId }) => `ticket:${ticketId}`,
   label: ({ status, owner }) => [owner && `Assigned to ${owner}`, status && `Moved to ${status}`].filter(Boolean).join(", ") || "No change",
-  // A policy is a function: it can read your data. The agent moves only its own tickets, and gives none away.
+  // A policy is a function: it can read your data. The agent moves its own tickets, asks before
+  // it moves someone else's, and gives none away.
   policy: ({ ticketId, status, owner }) => {
     const current = getTicket(ticketId).owner;
     if (owner && owner !== "Agent") return { decision: "deny", reason: `Only people assign tickets to others: tell ${current} in a comment instead.` };
-    if (status && current !== "Agent" && owner !== "Agent") return { decision: "deny", reason: `This ticket is ${current}'s: only its owner moves it. Take it first (owner "Agent"), or tell ${current} in a comment.` };
+    if (status && current !== "Agent" && owner !== "Agent") return { decision: "propose", reason: `This is ${current}'s ticket, so a person decides.` };
     return { decision: "auto" };
   },
   execute: ({ ticketId, ...change }) => changeTicket(ticketId, change),
@@ -54,7 +55,12 @@ export const createFileTool = defineTool({
   target: ({ name }) => `file:${name}`,
   label: ({ name }) => `Created ${name}`,
   policy: "auto",
-  execute: ({ name, content }) => ({ name: createFile(name, content).name }),
+  execute: ({ name, content }, { run }) => {
+    createFile(name, content);
+    // The run is about a ticket: the page lists the file there.
+    attachFile(parseArtifact(run.about).id, name);
+    return { name };
+  },
 });
 
 export const editFileTool = defineTool({
@@ -74,5 +80,5 @@ export const deleteFileTool = defineTool({
   target: ({ name }) => `file:${name}`,
   label: ({ name }) => `Deleted ${name}`,
   policy: "auto",
-  execute: ({ name }) => (deleteFile(name), { deleted: name }),
+  execute: ({ name }) => (deleteFile(name), detachFile(name), { deleted: name }),
 });

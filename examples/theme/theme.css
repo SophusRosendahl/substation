@@ -1,0 +1,112 @@
+/*
+ * The look the example apps share: paper and ink, hard shadows, square corners. Imported once, in main.tsx.
+ * Colour carries meaning: red is your turn, blue is the agent, green is new, yellow is waiting.
+ * The classes are in the `components` layer, so an app's own CSS wins.
+ */
+@import "@fontsource-variable/sora/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
+:root {
+  --ink: #1c1a17;
+  --paper: #fdfcf8;
+  --white: #ffffff;
+  --light: #e8e2d4;
+  --cream: #ede4d2;
+  --mid: #6f6656;
+  --red: #c94a3a;
+  --blue: #4e78a8;
+  --yellow: #e2b83a;
+  --green: #4bbd6f;
+  /* The same colours, dark enough for small text. */
+  --red-ink: #a83a2c;
+  --blue-ink: #3b5f8a;
+  --yellow-ink: #7d5f0c;
+  --green-ink: #1f7a3f;
+  --display: "Sora Variable", system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+  --dots: url("data:image/svg+xml,%3Csvg width='8' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='4' cy='4' r='1' fill='%231c1a17' opacity='.07'/%3E%3C/svg%3E");
+  /* The lines of an old window's title bar. */
+  --bar: repeating-linear-gradient(transparent 0 2px, rgb(28 26 23 / .14) 2px 3px);
+}
+
+@layer base {
+  body { background: var(--paper) var(--dots); color: var(--ink); font-family: var(--display); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px dashed var(--ink); outline-offset: 2px; }
+}
+
+@layer components {
+  /* Buttons press down: no easing, the shadow goes. */
+  .btn, .btn-outline {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 12px;
+    border: 2px solid var(--ink); background: var(--ink); color: var(--paper); box-shadow: 2px 2px 0 var(--ink);
+    font: 700 12px/1.3 var(--mono); text-align: center; text-decoration: none; cursor: pointer;
+  }
+  .btn-outline { background: var(--white); color: var(--ink); }
+  .btn:hover { background: var(--paper); color: var(--ink); }
+  .btn-outline:hover { background: var(--ink); color: var(--paper); }
+  .btn:active, .btn-outline:active { box-shadow: none; transform: translate(2px, 2px); }
+  .btn:disabled, .btn-outline:disabled { border-color: var(--light); background: var(--light); color: var(--mid); box-shadow: none; transform: none; cursor: default; }
+  .btn-ghost { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px; border: 0; background: none; color: var(--mid); font: 600 12px/1.3 var(--mono); cursor: pointer; }
+  .btn-ghost:hover { color: var(--ink); text-decoration: underline; }
+
+  .card { border: 2px solid var(--ink); background: var(--white); box-shadow: 3px 3px 0 var(--ink); }
+  .field { width: 100%; padding: 8px 10px; border: 2px solid var(--ink); background: var(--white); color: var(--ink); font: 500 14px/1.5 var(--display); }
+  .label { color: var(--mid); font: 600 11px/1.5 var(--mono); }
+
+  /* The walkthrough: a small window, and a ring around the next thing to click. */
+  .guide { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; border: 2px solid var(--ink); background: var(--white); box-shadow: 4px 4px 0 var(--ink); font-size: 13px; line-height: 1.55; }
+  .guide h2 { margin: 4px 0 0; font-size: 16px; font-weight: 800; letter-spacing: -.2px; }
+  .guide p { margin: 0; }
+  .guide-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .guide-row:first-child { margin: 0 -14px; padding: 3px 8px; border-bottom: 2px solid var(--ink); background: var(--bar) var(--paper); }
+  .guide-row:first-child > * { padding: 1px 6px; background: var(--paper); }
+  .guide-step { font: 800 11px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .8px; }
+  .guide-link { padding: 4px; border: 0; background: none; color: var(--mid); font: 600 12px/1.3 var(--mono); text-align: left; cursor: pointer; }
+  .guide-link:hover { color: var(--ink); text-decoration: underline; }
+  .guide-copy { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid var(--ink); background: var(--cream); font: 500 12px/1.5 var(--mono); }
+  .guide-copy span { flex: 1; }
+  .guide-dots { display: flex; gap: 4px; }
+  .guide-dots i { width: 9px; height: 9px; border: 1.5px solid var(--ink); background: var(--white); }
+  .guide-dots i[data-on="true"] { background: var(--yellow); }
+  .guide-ring { position: fixed; z-index: 30; border: 3px solid var(--red); pointer-events: none; animation: guide-blink 1.2s steps(2, end) infinite; }
+}
+@keyframes guide-blink { 0%, 49% { box-shadow: 0 0 0 4px rgb(226 184 58 / .75); } 50%, 100% { box-shadow: 0 0 0 4px rgb(226 184 58 / 0); } }
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .guide-ring, [data-substation="status-text"] { animation: none !important; } }
+
+/* The agent's work, drawn by @substation-ai/react: its variables, and a few parts in this look. */
+[data-substation] {
+  --substation-border: var(--ink);
+  --substation-muted: var(--mid);
+  --substation-surface: var(--paper);
+  --substation-radius: 0;
+  --substation-accent: var(--ink);
+  --substation-info: var(--blue-ink);
+  --substation-success: var(--green-ink);
+  --substation-warning: var(--yellow-ink);
+  --substation-danger: var(--red-ink);
+}
+[data-substation="proposal"], [data-substation="question"] { margin: 0; border: 2px solid var(--ink); background: var(--white); box-shadow: 3px 3px 0 var(--ink); }
+/* Red: your turn. */
+[data-substation="proposal"][data-status="pending"], [data-substation="question"][data-status="pending"] { border-left: 6px solid var(--red); background: var(--white); }
+[data-substation="proposals"] { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+[data-substation="badge"] { padding: 1px 6px; border-radius: 0; background: var(--substation-tone); color: var(--white); font: 700 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .5px; }
+[data-substation="button"] { padding: 4px 12px; border: 2px solid var(--ink); background: var(--white); box-shadow: 2px 2px 0 var(--ink); font: 700 12px/1.4 var(--mono); }
+[data-substation="button"][data-variant="primary"] { background: var(--ink); color: var(--paper); }
+[data-substation="button"]:hover:enabled { background: var(--ink); color: var(--paper); }
+[data-substation="button"][data-variant="primary"]:hover:enabled { background: var(--paper); color: var(--ink); }
+[data-substation="button"]:active:enabled { box-shadow: none; transform: translate(2px, 2px); }
+[data-substation="working"] { border: 2px solid var(--blue); background: color-mix(in srgb, var(--blue) 10%, var(--white)); }
+[data-substation="status-text"] { font-family: var(--mono); }
+[data-substation="working"] [data-substation="status-text"] { animation: blink 1.2s steps(2, end) infinite; }
+[data-substation="steps-toggle"], [data-substation="run-steps"] { font-family: var(--mono); }
+[data-substation="mention"] { font-weight: 700; }
+[data-substation="mention-input"] { background: var(--white); }
+[data-substation="mention-input"] textarea { border-width: 2px; }
+[data-substation="mention-mirror"] { border-width: 2px; }
+[data-substation="highlight"] { background: color-mix(in srgb, var(--yellow) 45%, transparent); }
+[data-substation="agent-field"] { border: 2px solid var(--ink); background: var(--white); }
+[data-substation="agent-field"] dt, [data-substation="field-source"] { font-family: var(--mono); }
+/* What nobody has said yet stands out: somebody has to ask. */
+[data-substation="agent-field"][data-state="missing"] { border-left: 6px solid var(--red); background: color-mix(in srgb, var(--red) 7%, var(--white)); }
+[data-substation="agent-field"][data-state="missing"] dd:first-of-type { color: var(--red-ink); font-weight: 700; }

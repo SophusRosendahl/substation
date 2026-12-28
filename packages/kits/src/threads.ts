@@ -5,7 +5,7 @@
  * instructions, and `post`, the one door for a person's comment: it checks
  * the comment, stores it and records `comment.created`.
  */
-import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type PolicyContext, type TriggerDefinition } from "@substation-ai/core";
+import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type EventInput, type LogEvent, type TriggerDefinition } from "@substation-ai/core";
 import { z } from "zod";
 import { metaRef, newId, plainId, RequestError } from "./shared.js";
 import type { DocumentStore } from "./text.js";
@@ -19,8 +19,6 @@ export interface ThreadComment {
   /** On a thread's first comment: the block and the exact text it is about. */
   anchorBlockId?: string;
   anchorText?: string;
-  /** How the person wants the agent's edits: as suggestions (default) or applied directly. Approval rules still win. */
-  mode?: "suggest" | "edit";
   createdAt?: string;
 }
 
@@ -34,16 +32,15 @@ export interface CommentStore {
 /** Where agent events and people's changes go: `engine` from `createEngine`. */
 export interface Recorder { record(event: EventInput): Promise<unknown> }
 
-/** A person's comment: `threadId` to reply, or `anchorBlockId` + `anchorText` (and a `mode`) to start a thread on a quote. */
+/** A person's comment: `threadId` to reply, or `anchorBlockId` + `anchorText` to start a thread on a quote. */
 export const commentInput = z.object({
   docId: z.string().min(1),
   threadId: z.string().min(1).optional(),
   body: z.string().trim().min(1),
   anchorBlockId: z.string().min(1).optional(),
   anchorText: z.string().min(1).optional(),
-  mode: z.enum(["suggest", "edit"]).optional(),
 });
-export const commentShape = '{ docId, body } plus threadId to reply, or anchorBlockId, anchorText and an optional mode ("suggest" or "edit") to start a thread on selected text';
+export const commentShape = '{ docId, body } plus threadId to reply, or anchorBlockId and anchorText to start a thread on selected text';
 
 export function commentThreads(store: CommentStore, { documents }: { documents: DocumentStore }) {
   /** The comment that triggered a run (`comment.created` events are about `comment:<id>`). */
@@ -93,7 +90,7 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
       "Reply in this run's comment thread: say what you did, or answer the user's question. Do not ask the user questions here (a plain reply never reaches you again); ask with request_approval instead.",
     input: z.object({
       threadId: plainId("c_x1y2").describe('thread.threadId from the context: the bare id, e.g. "c_x1y2", without a "thread:" prefix.'),
-      body: z.string().min(1),
+      body: z.string().min(1).describe("Plain text, no Markdown: one or two short sentences, like a colleague's comment."),
     }),
     target: ({ threadId }) => `thread:${threadId}`,
     within: ({ threadId }) => {
@@ -114,14 +111,14 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
   const instructions = [
     "You were tagged in a comment (thread.request, about the text in thread.anchor). Work out what is being asked, then do one of these:",
     "- A question only (e.g. \"is this clause standard?\"): answer it with reply_to_thread. Do not edit the document.",
-    "- A change: edit with propose_edit. Fix the same issue wherever it occurs, and put every change to one document in a single call, leaving out sections whose rule in document.rules does not allow edits. Then reply with reply_to_thread saying what actually happened: for a proposal, say you made a suggestion and ask them to review it; for edits applied directly, say what changed; for anything refused or left out, say what and why.",
+    "- A change: edit with propose_edit. Fix the same issue wherever it occurs, and put every change to one document in a single call, leaving out sections whose rule in document.rules does not allow edits. Then reply with reply_to_thread saying what actually happened: for a proposal, what you suggest and that it is theirs to review; for edits applied directly, what changed; for anything refused or left out, what and why.",
+    "- Keep every reply to one or two short sentences of plain text: no Markdown, no lists. The page already shows your edits next to the reply, so do not quote the old or new wording, and do not explain approval rules unless one refused something. Example: \"I suggested 45 days in §3. Please review it.\"",
     "- Genuinely ambiguous (e.g. rewrite the clause or only flag it?), or the user asks you to check first: ask with request_approval, leaving out target so the question shows in this thread. Ask one question at a time, with what you found so far in the question itself, then finish with outcome needs_input; the answer starts a new run that continues your work. Do not also reply: the question is your reply.",
   ].join("\n");
 
   /**
-   * A person's comment: checks it against the document, stores it (a reply
-   * takes its thread's mode) and records `comment.created` with
-   * `meta.mentionsAgent`, `meta.target` (the document) and `meta.thread`.
+   * A person's comment: checks it against the document, stores it
+   * and records `comment.created` with `meta.mentionsAgent`, `meta.target` (the document) and `meta.thread`.
    * Throws RequestError, stating the fix, for bad input.
    */
   async function post(engine: Recorder, input: z.infer<typeof commentInput>, actor: Actor): Promise<ThreadComment> {
@@ -136,7 +133,7 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
       if (input.anchorText && !block.text.includes(input.anchorText)) throw new RequestError(`anchorText is not in section ${block.id}. Send the selected text exactly as it appears there.`);
     }
     const id = newId("c");
-    const comment: ThreadComment = { ...input, id, threadId: input.threadId ?? id, authorId: actor.id, mode: first ? (first.mode ?? "suggest") : (input.mode ?? "suggest"), createdAt: new Date().toISOString() };
+    const comment: ThreadComment = { ...input, id, threadId: input.threadId ?? id, authorId: actor.id, createdAt: new Date().toISOString() };
     store.add(comment);
     const meta = { mentionsAgent: mentionsAgent(comment.body), target: `doc:${doc.id}`, thread: `thread:${comment.threadId}` };
     await engine.record({ artifact: `comment:${id}`, change: "created", actor, ref: `comment:${id}`, meta });
@@ -151,8 +148,5 @@ export function commentThreads(store: CommentStore, { documents }: { documents: 
     post,
     /** The document a comment-started run is about, for `textDocuments({ docOf })`. */
     docOf: (event: LogEvent) => commentOf(event)?.docId,
-    /** For `textDocuments({ fallback })`: edits apply directly when the comment that started the run asked for that. */
-    editMode: ({ run }: PolicyContext, { section }: { section: string }): { decision: "auto" | "propose"; reason?: string } =>
-      aboutComment(run.about)?.mode === "edit" ? { decision: "auto", reason: `You asked for a direct edit and no rule covers ${section}, so it applies directly.` } : { decision: "propose" },
   };
 }

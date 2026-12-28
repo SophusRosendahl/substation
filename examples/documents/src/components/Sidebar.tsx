@@ -5,13 +5,13 @@ import { restartGuide } from "@/components/Guide";
 import { api } from "@/lib/api";
 
 const item = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted ${isActive ? "bg-muted font-medium" : ""}`;
+  `flex items-center gap-2 border-2 px-2 py-1.5 text-sm hover:bg-muted ${isActive ? "border-border bg-card font-semibold" : "border-transparent"}`;
 
 export function Sidebar() {
   const docs = useQuery({ queryKey: ["docs"], queryFn: api.docs });
   return (
-    <aside className="flex flex-col border-r border-border p-4">
-      <div className="mb-4 text-sm font-semibold">Documents</div>
+    <aside className="flex flex-col border-r-2 border-border bg-background p-4">
+      <div className="mb-4 text-lg font-extrabold tracking-tight">Documents</div>
       <nav className="flex flex-col gap-1">
         {docs.data?.map((d) => (
           <NavLink key={d.id} to={`/docs/${d.id}`} className={item}>
@@ -20,7 +20,7 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
-      <button type="button" className="mt-auto flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" onClick={restartGuide} data-testid="guide-restart">
+      <button type="button" className="btn-ghost mt-auto" onClick={restartGuide} data-testid="guide-restart">
         <GraduationCap className="size-4 shrink-0" />
         Start the guide
       </button>

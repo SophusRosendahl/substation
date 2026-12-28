@@ -76,7 +76,7 @@ import { station } from "./agent/station.js";
 await station.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
 ```
 
-`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin), and the server restarts when a server file changes. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
+`tsx server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin) and updates them as you edit. After a change in `agent/` or `server/`, start it again. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the environment or the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
 Without `app`, `station.serve()` runs the engine, your API and the agent with no front end. `await station.events()` reads the event log, or one item's part of it: `station.events("ticket:t_1")`.
 
@@ -147,7 +147,7 @@ export const orderPlaced = defineInteraction({
 
 **6. A test, on a real engine.** In the app's `test/` folder, like `examples/tickets/test/tickets.test.ts`: `createEngine` on `sqliteStorage(":memory:")`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and `engine.close()` in `after()`.
 
-**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`tests/<example>.test.ts`) to guard it. That test starts the app with `startApp` from `@substation-ai/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
+**7. A scenario for the mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. It knows only the scenarios in `packages/client/src/worker/script.ts`, shared by every harness, and says so for anything else. Add one for the new behaviour, and a case in the example's end-to-end test (`examples/<example>/test/e2e.ts`) to guard it. That test starts the app with `startApp` from `@substation-ai/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
 
 **8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one Substation does not run.
 
@@ -162,20 +162,20 @@ npx substation intent   # writes agent/intent.yaml: every input type, with the t
 ```
 
 ```yaml
-schedule.messaged:                                # an input type (generated)
-  via: POST /api/chat                             # how the page makes this change
-  on: schedule:week                               # the artifact it is recorded on
+ticket.commented:                                 # an input type (generated)
+  via: POST /api/tickets/{ticket}/comments        # how the page makes this change
+  on: "ticket:{ticket}"                           # the artifact it is recorded on
   allowed:                                        # generated: what may go in output
-    assign_shift: { person: string | null, shiftId: string }
-    reply_in_chat: { body: string }
+    update_ticket: { status: active | done (optional), owner: Sam | Alex | Agent (optional), ticketId: string }
+    comment_on_ticket: { ticketId: string, body: string }
   cases:
-    - input: "Give {when} to {person}"
+    - input: "@agent give this to {person}"
       output:
-        - assign_shift: { shiftId: "{shift}", person: "{person}" }
+        - update_ticket: { ticketId: "{ticket}", owner: "{person}" }
           result: refused
-      note: Leave the shift as it is. Say why it was refused and who could take it instead, in one or two sentences.
+      note: Only people hand out work. Leave the ticket as it is and say so in one short sentence.
       try:
-        - { when: Saturday evening, shift: sat_evening_counter, person: Lena }
+        - { ticket: t_2, person: Sam }
 ```
 
 - **`output`** lists the calls you expect, in order, with the arguments that matter (others are not checked, also inside lists and objects; `{any}` accepts anything, also as part of a text: `"{any}Lena{any}"`). `result` is `applied` (the default), `proposed` or `refused`. `- ask` is a question to the person.
@@ -275,13 +275,13 @@ Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`,
 | Kit | Tools | Resolvers | Also |
 | --- | --- | --- | --- |
 | `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
-| `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf`, `editMode` |
+| `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf` |
 | `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step tools, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
 
 ```ts
 // agent/tools.ts
 export const comments = commentThreads(db.comments, { documents: db.documents });
-export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId), fallback: comments.editMode });
+export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId) });
 
 // server: a person's comment goes through the kit's door, which records the event that starts the run
 await comments.post(engine, input, user);

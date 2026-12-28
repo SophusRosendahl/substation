@@ -4,12 +4,14 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, session } from "./api";
+import { Guide } from "./Guide";
 import { QuotePage } from "./QuotePage";
+import "@substation-ai/example-theme/theme.css";
 import "./index.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 const substation = new SubstationBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam (Bookings)" } });
-const STATUS = { waiting: "bg-neutral-300", agent: "bg-blue-600 animate-pulse", review: "bg-amber-500", approved: "bg-emerald-600" };
+const STATUS = { waiting: "bg-card", agent: "bg-blue", review: "bg-red", approved: "bg-green" };
 
 /** Step 0: what the customer wrote, typed or pasted, goes to the agent. */
 function NewQuote({ onStarted }: { onStarted: (id: string) => void }) {
@@ -18,14 +20,14 @@ function NewQuote({ onStarted }: { onStarted: (id: string) => void }) {
   const example = async () => setText((await api.example()).request);
   return (
     <form className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-8" onSubmit={(e) => (e.preventDefault(), start.mutate({ request: text }))}>
-      <h1 className="text-2xl font-bold">Who's having a party? 🎉</h1>
+      <h1 className="text-2xl font-extrabold tracking-tight">Who's having a party? 🎉</h1>
       <p className="text-sm text-muted-foreground">Paste what the customer wrote. The agent plans the party, picks a truck and writes the quote, and you check each step.</p>
       <textarea className="field min-h-64" aria-label="What the customer wrote" placeholder={'Paste an email, or just type "birthday, help!"'} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="flex gap-3">
-        <button className="btn" disabled={!text.trim() || start.isPending}>Start the quote →</button>
-        <button type="button" className="btn-outline" onClick={example}>Use the example email</button>
+        <button className="btn" data-guide="start" disabled={!text.trim() || start.isPending}>Start the quote →</button>
+        <button type="button" className="btn-outline" data-guide="example" onClick={example}>Use the example email</button>
       </div>
-      {start.error && <p className="text-sm text-red-700" role="alert">{start.error.message}</p>}
+      {start.error && <p className="text-sm text-red-ink" role="alert">{start.error.message}</p>}
     </form>
   );
 }
@@ -44,17 +46,18 @@ function App() {
     qc.invalidateQueries();
   };
   return (
-    <div className="grid h-screen grid-cols-[220px_1fr]">
-      <aside className="flex flex-col gap-1 border-r border-border p-4 text-sm">
-        <div className="mb-3 text-lg font-bold text-primary">🚚 Crumb & Co.</div>
+    <div className="grid h-screen grid-cols-[300px_1fr]">
+      <aside className="flex flex-col gap-1 overflow-y-auto border-r-2 border-border bg-background p-4 text-sm">
+        <div className="mb-3 text-lg font-extrabold tracking-tight">🚚 Crumb & Co.</div>
         <button className="btn-outline mb-2" onClick={() => setSelected(undefined)}>+ New quote</button>
         {list.data?.map((q) => (
-          <button key={q.id} onClick={() => setSelected(q.id)} className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted ${q.id === selected ? "bg-muted font-medium" : ""}`}>
-            <span className="flex gap-0.5">{q.steps.map((s) => <span key={s.name} className={`size-1.5 rounded-full ${STATUS[s.status]}`} />)}</span>
+          <button key={q.id} onClick={() => setSelected(q.id)} className={`flex items-center gap-2 border-2 px-2 py-1.5 text-left hover:bg-muted ${q.id === selected ? "border-border bg-card font-semibold" : "border-transparent"}`}>
+            <span className="flex gap-0.5">{q.steps.map((s) => <span key={s.name} className={`size-2.5 border-[1.5px] border-border ${STATUS[s.status]}`} />)}</span>
             <span className="truncate">{q.title}</span>
           </button>
         ))}
-        <label className="mt-auto flex flex-col gap-1 text-xs text-muted-foreground">
+        <div className="mt-auto mb-3"><Guide quoteId={selected} /></div>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           You are
           <select className="field" value={user} onChange={(e) => switchTo(e.target.value)}>
             {people.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

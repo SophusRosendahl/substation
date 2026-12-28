@@ -50,6 +50,10 @@
     "./worker": {
       "types": "./dist/worker/index.d.ts",
       "default": "./dist/worker/index.js"
+    },
+    "./try-model": {
+      "types": "./dist/worker/try-model.d.ts",
+      "default": "./dist/worker/try-model.js"
     }
   },
   "dependencies": {

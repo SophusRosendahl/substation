@@ -6,6 +6,8 @@ Crumb & Co. rents out food trucks. Jonas writes: Mia turns 8, and she has demand
 npm run dev:quotes        # from the repo root; http://localhost:5173
 ```
 
+A short guide walks you through it the first time. Skip it at any point; **Start the guide** in the sidebar brings it back.
+
 ## What to try
 
 1. Click **Use the example email** and start the quote. The agent fills in the party and shows where each value came from. Jonas forgot the place and any allergies, so both are marked missing and the agent asks.
@@ -36,5 +38,6 @@ With no API key a scripted agent plays along. It reads simple requests in your o
 | `agent/interactions.ts` | One interaction per step |
 | `agent/intent.yaml` | Three cases the agent must get right: ask about allergies, no nuts, Lena signs a big discount. `npm run eval -w quotes -- --mock` plays them; [notebook 4](../../tutorials/4-evals-and-swaps.ipynb) explains them |
 | `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
+| `src/Guide.tsx` | The walkthrough |
 | `src/QuotePage.tsx` | The page: the steps, their fields, sign-off and comments |
 | `test/quotes.test.ts` | The agent's side on a real engine |

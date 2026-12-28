@@ -1,0 +1,11 @@
+{
+  "name": "@substation-ai/example-theme",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The look the example apps share: one stylesheet.",
+  "exports": { "./theme.css": "./theme.css" },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/sora": "^6.0.1"
+  }
+}

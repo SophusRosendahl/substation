@@ -5,6 +5,7 @@ import { StrictMode, useCallback, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { DocPage } from "@/pages/DocPage";
+import "@substation-ai/example-theme/theme.css";
 import "./index.css";
 
 // One retry: the app's errors (e.g. an unknown document) state the fix, so show them soon.

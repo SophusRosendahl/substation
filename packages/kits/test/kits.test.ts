@@ -31,7 +31,7 @@ const documents = {
   },
 };
 const threads = commentThreads({ get: (id) => comments.find((c) => c.id === id), thread: (t) => comments.filter((c) => c.threadId === t), add: (c) => void comments.push(c) }, { documents });
-const text = textDocuments(documents, { docOf: threads.docOf, rules: (docId) => rules.filter((r) => r.docId === docId), fallback: threads.editMode });
+const text = textDocuments(documents, { docOf: threads.docOf, rules: (docId) => rules.filter((r) => r.docId === docId) });
 const engine = createEngine({
   storage: sqliteStorage(":memory:"),
   claimWaitMs: 50,
@@ -51,8 +51,8 @@ async function claim() {
   return { pkg, call };
 }
 /** A person's @agent comment on §7, posted through the module's door, then claimed like a harness would. */
-async function mention(body = HERO, mode?: "edit") {
-  const c = await threads.post(engine, { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times", ...(mode ? { mode } : {}) }, user);
+async function mention(body = HERO) {
+  const c = await threads.post(engine, { docId: "contract", body, anchorBlockId: "s7", anchorText: "two (2) times" }, user);
   return { threadId: c.threadId, ...(await claim()) };
 }
 const message = (r: ToolResult) => (r as { message: string }).message;
@@ -111,13 +111,6 @@ test("propose_edit: rules decide; a refused section refuses the call and says wh
   assert.match((denied as { reason: string }).reason, /Nothing from this call was applied\. You may send the other edits again in a new propose_edit call, without the edits to §12 Indemnification\./);
   assert.equal((await call("propose_edit", { docId: "contract", edits: [edits[0]] })).status, "proposed");
   rules.length = 0;
-});
-
-test("propose_edit: a comment that asked for direct edits applies them where no rule applies", async () => {
-  const { call } = await mention("@agent fix the law clause", "edit");
-  const result = await call("propose_edit", { docId: "contract", edits: [{ find: "Governing Law is England", replace: "Governing Law is England and Wales", rationale: "" }] });
-  assert.equal(result.status, "executed");
-  assert.match(documents.get("contract")!.blocks[2]!.text, /England and Wales/);
 });
 
 test("propose_edit: problems with the quotes come back together, before any proposal exists", async () => {

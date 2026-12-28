@@ -1,20 +1,21 @@
 {
-  "name": "Substation",
+  "name": "Substation tutorials",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
   // Lets `gh codespace ssh` in.
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
   // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages.
-  "postCreateCommand": "bash .devcontainer/setup.sh",
-  // On opening: a short note in the terminal, then the document review app, shown in a preview tab.
-  "postAttachCommand": "bash .devcontainer/start.sh",
+  "postCreateCommand": "bash .devcontainer/tutorials/setup.sh",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
-  "forwardPorts": [5173, 5182, 5183],
+  "forwardPorts": [5182, 5183],
   "portsAttributes": {
-    "5173": { "label": "Example app", "onAutoForward": "openPreview" },
     "5182": { "label": "Notebook 2's page", "onAutoForward": "notify" },
     "5183": { "label": "Notebook 3's page", "onAutoForward": "notify" }
   },
   "customizations": {
+    // The four notebooks, the first one in front. Pick the Deno kernel to run them.
+    "codespaces": {
+      "openFiles": ["tutorials/1-hello-agent.ipynb", "tutorials/2-connect-the-front-end.ipynb", "tutorials/3-from-intent-to-action.ipynb", "tutorials/4-evals-and-swaps.ipynb"]
+    },
     "vscode": {
       "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],
       "settings": { "deno.enable": false }

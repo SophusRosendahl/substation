@@ -39,7 +39,7 @@ export const ticketMention = defineInteraction({
   context: [ticket, files],
   instructions: [
     'A person tagged you on this ticket. Their request is the newest comment in "ticket" that tags @agent.',
-    'If they hand you the ticket ("take this"), take it first: owner "Agent". If it stays theirs, do what the comment asks and reply in a comment; only the owner moves a ticket.',
+    'If they hand you the ticket ("take this"), take it first: owner "Agent". If it stays theirs, do what the comment asks and reply in a comment.',
     ...work,
   ].join("\n"),
   tools,

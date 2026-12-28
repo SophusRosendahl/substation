@@ -1,6 +1,6 @@
 /**
  * The scripted agent for examples/quotes (Crumb & Co., food trucks): reads any
- * request loosely, the way shiftsStep does, and never makes up what it does not
+ * request loosely, and never makes up what it does not
  * find. The party: fill the fields, ask for what is missing. Truck and menu:
  * by food wishes, guests and allergies; "@agent make the truck discount 20%",
  * "add ice cream", "no lemonade" change only that. The quote: the PDF and email.

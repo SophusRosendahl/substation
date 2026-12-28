@@ -17,6 +17,6 @@ export const api = {
   docs: () => call<{ id: string; title: string }[]>("GET", at("docs")),
   doc: (id: string) => call<TextDoc>("GET", at("docs", id)),
   comments: (docId: string) => call<ThreadComment[]>("GET", at("docs", docId, "comments")),
-  addComment: (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string; mode?: "suggest" | "edit" }) => call<ThreadComment>("POST", at("comments"), input),
+  addComment: (input: { docId: string; body: string; threadId?: string; anchorBlockId?: string; anchorText?: string }) => call<ThreadComment>("POST", at("comments"), input),
   people: () => call<Person[]>("GET", at("people")),
 };
