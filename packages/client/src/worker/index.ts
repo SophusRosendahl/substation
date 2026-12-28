@@ -14,6 +14,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient, workLoop, type RunHandler } from "../index.js";
 import { envFile, pickClaudeAgentModel, pickModel, pickOpenAIModel } from "./model.js";
@@ -37,7 +38,8 @@ if (harness === "hermes" || harness === "nat") {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
   const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "substation_client.worker"], {
     stdio: "inherit",
-    env: { ...env, SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
+    // PYTHONPATH: uv links the client into its venv with a .pth file, which macOS can mark hidden, and Python skips hidden ones.
+    env: { ...env, PYTHONPATH: join(project, "src"), SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
     log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and start again.`);
