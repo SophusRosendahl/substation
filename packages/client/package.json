@@ -22,7 +22,8 @@
   ],
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "python"
   ],
   "publishConfig": {
     "access": "public"
@@ -81,6 +82,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "prepack": "rm -rf dist tsconfig.tsbuildinfo && tsc -b"
+    "prepack": "rm -rf dist tsconfig.tsbuildinfo python && tsc -b && mkdir -p python/src/substation_client && cp ../client-py/pyproject.toml ../client-py/uv.lock ../client-py/README.md python && cp ../client-py/src/substation_client/*.py python/src/substation_client",
+    "postpack": "rm -rf python"
   }
 }

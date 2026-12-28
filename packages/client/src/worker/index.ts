@@ -7,13 +7,14 @@
  * "claude-agent" (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the
  * NVIDIA NeMo Agent Toolkit). The last two are Python: this process picks the
  * model and starts `substation_client.worker` with uv, from the Python client in
- * packages/client-py (SUBSTATION_PYTHON_PROJECT names another). SUBSTATION_MODEL
+ * packages/client-py, which the npm package carries as python/ (SUBSTATION_PYTHON_PROJECT names another). SUBSTATION_MODEL
  * picks the model ("provider/model-id", or "mock" for the scripted stand-in
  * that needs no key; see model.ts), with its key from the environment or the
  * app's `.env`. With no model and no key, the scripted stand-in plays the agent.
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient, workLoop, type RunHandler } from "../index.js";
 import { envFile, pickClaudeAgentModel, pickModel, pickOpenAIModel } from "./model.js";
@@ -31,13 +32,15 @@ const PY_PASS_THROUGH =
 
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
-  const project = process.env.SUBSTATION_PYTHON_PROJECT ?? fileURLToPath(new URL("../../../client-py", import.meta.url));
+  const inRepo = fileURLToPath(new URL("../../../client-py", import.meta.url));
+  const project = process.env.SUBSTATION_PYTHON_PROJECT ?? (existsSync(inRepo) ? inRepo : fileURLToPath(new URL("../../python", import.meta.url)));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
   // model: never the rest of this process's environment (other keys, cloud and database credentials).
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
   const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "substation_client.worker"], {
     stdio: "inherit",
-    env: { ...env, SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
+    // PYTHONPATH: uv links the client into its venv with a .pth file, which macOS can mark hidden, and Python skips hidden ones.
+    env: { ...env, PYTHONPATH: join(project, "src"), SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
     log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and start again.`);

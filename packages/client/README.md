@@ -8,6 +8,8 @@ An app does not import this package: `new Substation({ harness })` starts the wo
 SUBSTATION_URL=http://localhost:5173/substation SUBSTATION_HARNESS=pi npx substation-worker
 ```
 
+Hermes and the NeMo Agent Toolkit are Python. Install [uv](https://docs.astral.sh/uv/) once; on the first start it fetches a suitable Python and the harness, so having Python yourself is not needed. The Claude Agent SDK is an extra package: `npm install @anthropic-ai/claude-agent-sdk`.
+
 ## What is in it
 
 | | File |
