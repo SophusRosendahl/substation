@@ -10,6 +10,7 @@ data
 .venv
 __pycache__
 packages/engine/test/.app-*
+packages/client/python
 tutorials/my-*
 .tools
 deno.lock

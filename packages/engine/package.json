@@ -47,6 +47,7 @@
   "dependencies": {
     "@substation-ai/client": "0.1.0",
     "@substation-ai/core": "0.1.0",
+    "tsx": "^4.23.15",
     "yaml": "^2.9.1",
     "zod": "^4.0.0"
   },

@@ -7,7 +7,7 @@
  * "claude-agent" (the Claude Agent SDK), "hermes" (Hermes Agent) or "nat" (the
  * NVIDIA NeMo Agent Toolkit). The last two are Python: this process picks the
  * model and starts `substation_client.worker` with uv, from the Python client in
- * packages/client-py (SUBSTATION_PYTHON_PROJECT names another). SUBSTATION_MODEL
+ * packages/client-py, which the npm package carries as python/ (SUBSTATION_PYTHON_PROJECT names another). SUBSTATION_MODEL
  * picks the model ("provider/model-id", or "mock" for the scripted stand-in
  * that needs no key; see model.ts), with its key from the environment or the
  * app's `.env`. With no model and no key, the scripted stand-in plays the agent.
@@ -32,7 +32,8 @@ const PY_PASS_THROUGH =
 
 if (harness === "hermes" || harness === "nat") {
   const { model, baseUrl, apiKey, close } = await pickOpenAIModel(harness, log);
-  const project = process.env.SUBSTATION_PYTHON_PROJECT ?? fileURLToPath(new URL("../../../client-py", import.meta.url));
+  const inRepo = fileURLToPath(new URL("../../../client-py", import.meta.url));
+  const project = process.env.SUBSTATION_PYTHON_PROJECT ?? (existsSync(inRepo) ? inRepo : fileURLToPath(new URL("../../python", import.meta.url)));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
   // model: never the rest of this process's environment (other keys, cloud and database credentials).
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));

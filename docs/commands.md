@@ -66,7 +66,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 | `SUBSTATION_WORKER` | `off`: `station.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere with `substation-worker` |
 | `SUBSTATION_URL` | Where a worker finds the engine, including the mount path: `http://localhost:3000/substation`. `station.serve()` sets it for the worker it starts |
 | `SUBSTATION_TOKEN` | Sent by a worker as `Authorization: Bearer …`, for a Substation with `identify` |
-| `SUBSTATION_PYTHON_PROJECT` | The uv project the Python harnesses run from (default: `packages/client-py`) |
+| `SUBSTATION_PYTHON_PROJECT` | The uv project the Python harnesses run from (default: `packages/client-py`; from npm, the copy inside `@substation-ai/client`) |
 | `SUBSTATION_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; the end-to-end tests use 200) |
 | `SUBSTATION_DATA_DIR` | Where an app keeps its SQLite files. The default is `data/` in the app's folder |
 | `PORT` | The port for `npm run dev` and `npm start` (default 5173) |
