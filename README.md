@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" alt="On the left, a stack of your app's components: comment threads, document edits, task tickets and workflow steps. In the middle, Substation, your Agent OS in a Box. On the right, a stack of agents, each on a harness: Pi, the Claude Agent SDK, Hermes and the NeMo Agent Toolkit. Wires connect both stacks to Substation." width="100%">
+  <img src="docs/assets/hero.svg" alt="On the left, a stack of your app's components: comment threads, document edits, task tickets and workflow steps. In the middle, Substation, your Agent OS in a Box. On the right, your agents, in two boxes. Harnesses: Pi, the Claude Agent SDK, Hermes and the NeMo Agent Toolkit. Models: Claude, GPT, Gemini, Qwen, Kimi, or any on Fireworks. Wires connect both sides to Substation." width="100%">
 </p>
 
 <p align="center">
