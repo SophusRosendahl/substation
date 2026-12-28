@@ -1,56 +1,34 @@
 @import "tailwindcss";
 
-@theme {
-  --color-background: oklch(0.985 0 0);
-  --color-foreground: oklch(0.205 0 0);
-  --color-card: oklch(1 0 0);
-  --color-muted: oklch(0.97 0 0);
-  --color-muted-foreground: oklch(0.556 0 0);
-  --color-border: oklch(0.922 0 0);
-  --color-primary: oklch(0.205 0 0);
-  --color-primary-foreground: oklch(0.985 0 0);
-  --color-secondary: oklch(0.97 0 0);
-  --color-secondary-foreground: oklch(0.205 0 0);
-  --color-destructive: oklch(0.577 0.245 27.325);
-  --color-ring: oklch(0.708 0 0);
-  --radius-lg: 0.625rem;
-  --radius-md: 0.5rem;
+/* Tailwind's names for the colours and fonts of @substation-ai/example-theme. */
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-card: var(--white);
+  --color-muted: var(--cream);
+  --color-muted-foreground: var(--mid);
+  --color-border: var(--ink);
+  --color-light: var(--light);
+  --color-primary: var(--ink);
+  --color-red: var(--red);
+  --color-red-ink: var(--red-ink);
+  --color-blue: var(--blue);
+  --color-blue-ink: var(--blue-ink);
+  --color-yellow: var(--yellow);
+  --color-yellow-ink: var(--yellow-ink);
+  --color-green: var(--green);
+  --color-green-ink: var(--green-ink);
+  --font-sans: var(--display);
+  --font-mono: var(--mono);
 }
 
-body { @apply bg-background text-foreground antialiased; }
-
-/* The app's own few parts. */
-.btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50; }
-.btn-ghost { @apply inline-flex h-7 items-center rounded-md px-2 text-xs hover:bg-muted; }
-.btn-ghost svg { @apply size-4 shrink-0; }
-.card { @apply rounded-lg border border-border bg-card shadow-sm; }
-.badge { @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium; }
-
-/* @substation-ai/react components (agent status, questions, suggestions, steps) in this app's theme. */
-[data-substation] {
-  --substation-border: var(--color-border);
-  --substation-muted: var(--color-muted-foreground);
-  --substation-surface: var(--color-card);
-  --substation-radius: var(--radius-md);
-  --substation-accent: var(--color-primary);
-  --substation-info: var(--color-blue-700);
-  --substation-success: var(--color-emerald-700);
-  --substation-warning: var(--color-amber-700);
-  --substation-danger: var(--color-red-700);
-}
-[data-substation="proposal"] { @apply m-0 bg-card shadow-sm; }
-[data-substation="proposals"] { @apply m-0 flex flex-col gap-3; }
-
-/* The guide (src/components/Guide.tsx). */
-.guide-card { @apply fixed bottom-4 left-4 z-50 flex w-[268px] flex-col gap-3 p-4 shadow-xl; animation: guide-in .35s ease-out; }
-@keyframes guide-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-.guide-ring { @apply pointer-events-none fixed z-30 rounded-md border-2 border-amber-500; animation: guide-pulse 1.4s ease-in-out infinite; }
-@keyframes guide-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / .45); } 50% { box-shadow: 0 0 0 8px rgb(245 158 11 / 0); } }
-.guide-demo { @apply relative h-16 overflow-hidden rounded-md border border-dashed border-amber-300 bg-amber-50/60 px-3 py-3 text-sm; }
+/* The guide (src/components/Guide.tsx) floats, and shows how to comment. */
+.guide-float { @apply fixed bottom-4 left-4 z-50 w-[268px]; }
+.guide-demo { @apply relative h-16 overflow-hidden border-2 border-dashed border-border bg-background px-3 py-3 text-sm; }
 .guide-line { @apply whitespace-nowrap text-muted-foreground; }
-.guide-mark { background: linear-gradient(to right, rgb(253 224 71 / .8) 50%, transparent 50%); background-size: 200% 100%; background-position: 100% 0; animation: guide-sweep 4s ease-in-out infinite; }
+.guide-mark { background: linear-gradient(to right, var(--yellow) 50%, transparent 50%); background-size: 200% 100%; background-position: 100% 0; animation: guide-sweep 4s ease-in-out infinite; }
 @keyframes guide-sweep { 0%, 10% { background-position: 100% 0; } 35%, 100% { background-position: 0 0; } }
-.guide-cursor { position: absolute; top: 14px; left: 86px; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #0f172a; transform: rotate(-30deg); animation: guide-move 4s ease-in-out infinite; }
+.guide-cursor { position: absolute; top: 14px; left: 86px; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid var(--ink); transform: rotate(-30deg); animation: guide-move 4s ease-in-out infinite; }
 @keyframes guide-move { 0%, 10% { transform: translateX(0) rotate(-30deg); } 35% { transform: translateX(112px) rotate(-30deg); } 45%, 100% { transform: translateX(80px) translateY(10px) rotate(-30deg); } }
-.guide-menu { @apply absolute rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium shadow-md; top: 32px; left: 122px; opacity: 0; animation: guide-pop 4s ease-out infinite; }
+.guide-menu { @apply absolute border-2 border-border bg-card px-2 py-0.5 text-xs font-bold; top: 32px; left: 122px; opacity: 0; animation: guide-pop 4s ease-out infinite; }
 @keyframes guide-pop { 0%, 48% { opacity: 0; transform: scale(.9); } 55%, 92% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }

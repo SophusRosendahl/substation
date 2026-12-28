@@ -1,64 +1,29 @@
 @import "tailwindcss";
 
-@theme {
-  --color-background: oklch(0.985 0.012 85);
-  --color-foreground: oklch(0.26 0.03 40);
-  --color-card: oklch(1 0 0);
-  --color-muted: oklch(0.955 0.02 85);
-  --color-muted-foreground: oklch(0.52 0.03 50);
-  --color-border: oklch(0.9 0.025 80);
-  --color-primary: oklch(0.55 0.19 30);
-  --color-primary-foreground: oklch(0.985 0 0);
-  --color-secondary: oklch(0.97 0 0);
-  --color-secondary-foreground: oklch(0.205 0 0);
-  --color-destructive: oklch(0.577 0.245 27.325);
-  --color-ring: oklch(0.708 0 0);
-  --radius-lg: 0.625rem;
-  --radius-md: 0.5rem;
-}
-
-body { @apply bg-background text-foreground antialiased; }
-
-/* @substation-ai/react components (agent status, questions, suggestions, steps) in this app's theme. */
-[data-substation] {
-  --substation-border: var(--color-border);
-  --substation-muted: var(--color-muted-foreground);
-  --substation-surface: var(--color-card);
-  --substation-radius: var(--radius-md);
-  --substation-accent: var(--color-primary);
-  --substation-info: var(--color-blue-700);
-  --substation-success: var(--color-emerald-700);
-  --substation-warning: var(--color-amber-700);
-  --substation-danger: var(--color-red-700);
+/* Tailwind's names for the colours and fonts of @substation-ai/example-theme. */
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-card: var(--white);
+  --color-muted: var(--cream);
+  --color-muted-foreground: var(--mid);
+  --color-border: var(--ink);
+  --color-light: var(--light);
+  --color-primary: var(--ink);
+  --color-red: var(--red);
+  --color-red-ink: var(--red-ink);
+  --color-blue: var(--blue);
+  --color-blue-ink: var(--blue-ink);
+  --color-yellow: var(--yellow);
+  --color-yellow-ink: var(--yellow-ink);
+  --color-green: var(--green);
+  --color-green-ink: var(--green-ink);
+  --font-sans: var(--display);
+  --font-mono: var(--mono);
 }
 
 /* The page itself shows what each step set, so the list of the agent's calls stays behind "Steps". */
 [data-substation="effects"] { @apply hidden; }
 
-/* The party: two fields side by side, on plain cards. */
+/* The party: two fields side by side. */
 [data-substation="agent-fields"] { @apply grid-cols-2; }
-[data-substation="agent-field"]:not([data-state="missing"]) { @apply border-border bg-card; }
-/* What the customer did not say stands out: somebody has to ask. */
-[data-substation="agent-field"][data-state="missing"] { @apply border-red-300 bg-red-50; }
-[data-substation="agent-field"][data-state="missing"] dd:first-of-type { @apply font-semibold text-red-700; }
-
-@utility btn { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium whitespace-nowrap text-primary-foreground hover:bg-primary/90 disabled:opacity-50; }
-@utility btn-outline { @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium whitespace-nowrap hover:bg-muted; }
-@utility field { @apply w-full rounded-md border border-border bg-card px-3 py-2 text-sm; }
-
-/* The guide (Guide.tsx). */
-.guide { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 10px; background: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .08); font-size: 14px; }
-.guide h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.guide p { margin: 0; color: var(--color-muted-foreground); }
-.guide-row { display: flex; align-items: center; justify-content: space-between; }
-.guide-step { color: #b45309; font-size: 12px; }
-.guide-link { padding: 4px; border: 0; background: none; color: var(--color-muted-foreground); font-size: 12px; text-align: left; cursor: pointer; }
-.guide-link:hover { background: none; text-decoration: underline; }
-.guide-next { padding: 5px 14px; border-radius: 6px; background: var(--color-primary); color: #fff; cursor: pointer; }
-.guide-copy { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--color-muted); font: 13px/1.5 ui-monospace, Menlo, monospace; }
-.guide-copy span { flex: 1; }
-.guide-dots { display: flex; gap: 5px; }
-.guide-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-border); }
-.guide-dots i[data-on="true"] { background: #f59e0b; }
-.guide-ring { position: fixed; z-index: 30; border: 2px solid #f59e0b; border-radius: 8px; pointer-events: none; animation: guide-pulse 1.4s ease-in-out infinite; }
-@keyframes guide-pulse { 50% { box-shadow: 0 0 0 8px rgb(245 158 11 / 0); } 0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / .45); } }

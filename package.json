@@ -12,7 +12,7 @@
   "scripts": {
     "postinstall": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
     "build": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
-    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/tickets examples/documents examples/quotes && tsc -p packages/tsconfig.test.json && substation check examples/*",
+    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/tickets examples/documents examples/quotes && tsc -p packages/tsconfig.test.json && substation check examples/tickets examples/documents examples/quotes",
     "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
     "dev": "npm run dev -w documents",
     "dev:tickets": "npm run dev -w tickets",

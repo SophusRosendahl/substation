@@ -6,7 +6,6 @@
  * it again.
  */
 import { mentionsAgent, type TextQuote } from "@substation-ai/react";
-import { Check, Copy, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { Comment } from "@/lib/api";
 
@@ -151,48 +150,41 @@ export function Guide({ comments }: { comments: Comment[] }) {
       {current && !done && rects.map((rect, i) => (
         <div key={i} className="guide-ring" style={{ left: rect.left - 6, top: rect.top - 4, width: rect.width + 12, height: rect.height + 8 }} aria-hidden />
       ))}
-      <div className="guide-card card" role="dialog" aria-label={`Guide, step ${step + 1} of ${TASKS.length + 1}: ${title}`} data-testid="guide">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-amber-700">
-            Step {step + 1} of {TASKS.length + 1}
-          </span>
-          <button type="button" className="btn-ghost" onClick={() => go(null)} aria-label="Leave the guide" data-testid="guide-close">
-            Skip guide <X />
-          </button>
+      <div className="guide guide-float" role="dialog" aria-label={`Guide, step ${step + 1} of ${TASKS.length + 1}: ${title}`} data-testid="guide">
+        <div className="guide-row">
+          <b className="guide-step">Step {step + 1} of {TASKS.length + 1}</b>
+          <button type="button" className="guide-link" onClick={() => go(null)} data-testid="guide-close">Skip guide</button>
         </div>
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2>{title}</h2>
         {!current ? (
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-col gap-2">
             <p>A contract that people and an AI agent edit together. You are Sam from Legal, reviewing it before it is signed.</p>
-            <p>Comment on the text as you would in any document. Tag <b className="font-medium text-foreground">@agent</b> in a comment and the agent does what it asks.</p>
+            <p>Comment on the text as you would in any document. Tag <b className="font-mono">@agent</b> in a comment and the agent does what it asks.</p>
             <p>The agent only suggests: every change it makes needs your approval.</p>
           </div>
         ) : done ? (
-          <p className="flex gap-2 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />{current.after}</p>
+          <p>✓ {current.after}</p>
         ) : (
           <>
             {step === 1 && <Demo />}
-            <p className="text-sm text-muted-foreground">{current.how}</p>
-            <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 font-mono text-[13px]">
-              <span className="flex-1">{current.comment}</span>
+            <p>{current.how}</p>
+            <div className="guide-copy">
+              <span>{current.comment}</span>
               <button
                 type="button"
-                className="btn-ghost"
+                className="guide-link"
                 onClick={() => void navigator.clipboard?.writeText(current.comment).then(() => setCopied(true))}
-                aria-label="Copy the comment"
               >
-                {copied ? <Check /> : <Copy />}
+                {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            <p className="text-xs text-muted-foreground">{current.waiting}</p>
+            <p className="label">{current.waiting}</p>
           </>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1.5" aria-hidden>
-            {[null, ...TASKS].map((_, i) => <span key={i} className={`size-1.5 rounded-full ${i <= step ? "bg-amber-500" : "bg-border"}`} />)}
-          </div>
+        <div className="guide-row">
+          <span className="guide-dots" aria-hidden>{[null, ...TASKS].map((_, i) => <i key={i} data-on={i <= step} />)}</span>
           <div className="flex gap-2">
-            {current && !done && <button type="button" className="btn-ghost h-8" onClick={() => go(last ? null : step + 1)}>Skip step</button>}
+            {current && !done && <button type="button" className="guide-link" onClick={() => go(last ? null : step + 1)}>Skip step</button>}
             {(!current || done) && <button type="button" className="btn" onClick={() => go(last ? null : step + 1)} data-testid="guide-next">{!current ? "Start" : last ? "Finish" : "Next"}</button>}
           </div>
         </div>

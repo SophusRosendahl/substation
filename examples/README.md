@@ -19,4 +19,6 @@ Read them in that order. Every app has the same layout:
 | `src/` | The page |
 | `test/` | The agent's side on a real engine |
 
+The look they share, one stylesheet, is in [`theme/`](theme). An app you copy out of this repo needs its own: drop the `@substation-ai/example-theme` import and dependency, or take `theme.css` along.
+
 To learn one idea at a time, run the [tutorials](../tutorials).

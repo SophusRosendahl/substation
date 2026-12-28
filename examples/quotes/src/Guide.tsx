@@ -120,7 +120,7 @@ export function Guide({ quoteId }: { quoteId: string | undefined }) {
           {task && !done ? (
             <button type="button" className="guide-link" onClick={() => go(last ? null : step + 1)}>Skip step</button>
           ) : (
-            <button type="button" className="guide-next" onClick={() => go(last ? null : step + 1)} data-testid="guide-next">{!task ? "Start" : last ? "Finish" : "Next"}</button>
+            <button type="button" className="btn" onClick={() => go(last ? null : step + 1)} data-testid="guide-next">{!task ? "Start" : last ? "Finish" : "Next"}</button>
           )}
         </div>
       </section>

@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@substation-ai/engine": "0.1.0",
+    "@substation-ai/example-theme": "0.0.0",
     "@substation-ai/react": "0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

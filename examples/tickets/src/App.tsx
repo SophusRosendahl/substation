@@ -51,8 +51,8 @@ function NewTicket({ onCreated, onCancel }: { onCreated: (t: Ticket) => void; on
           </select>
         </label>
         <span className="spacer" />
-        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
-        <button className="primary" disabled={!title.trim()}>Create</button>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <button className="btn" disabled={!title.trim()}>Create</button>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -81,7 +81,7 @@ function Board({ onOpenFile }: { onOpenFile: (name: string) => void }) {
     <div className={`board ${open ? "with-panel" : ""}`}>
       <header>
         <h1>Tickets</h1>
-        <button className="primary" onClick={() => setAdding(true)}>New ticket</button>
+        <button className="btn" onClick={() => setAdding(true)}>New ticket</button>
       </header>
       {error && <p role="alert">{error}</p>}
       <div className="columns">

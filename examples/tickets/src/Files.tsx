@@ -37,7 +37,7 @@ export function Files({ open: first }: { open?: string | undefined }) {
             <div className="file-top">
               <b>{file.name}</b>
               <span className="spacer" />
-              <button className="primary" onClick={() => download(file)} data-testid="download">Download</button>
+              <button className="btn" onClick={() => download(file)} data-testid="download">Download</button>
             </div>
             <pre data-testid="file-content">{file.content}</pre>
           </article>

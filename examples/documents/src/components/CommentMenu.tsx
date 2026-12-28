@@ -24,14 +24,14 @@ export function CommentMenu({ docId, menu, onChange }: { docId: string; menu: Me
   const left = Math.min(menu.x, window.innerWidth - width - 12);
   const top = Math.min(menu.y, window.innerHeight - (menu.composing ? 220 : 60));
   return (
-    <div ref={box} className="card fixed z-40 p-1.5 shadow-lg" style={{ left, top, width }} data-testid={menu.composing ? "comment-box" : "comment-menu"}>
+    <div ref={box} className="card fixed z-40 p-1.5" style={{ left, top, width }} data-testid={menu.composing ? "comment-box" : "comment-menu"}>
       {menu.composing ? (
         <div className="flex flex-col gap-2 p-1.5">
-          <p className="line-clamp-2 border-l-2 border-amber-300 pl-2 text-xs text-muted-foreground">“{menu.at.quote}”</p>
+          <p className="line-clamp-2 border-l-4 border-yellow pl-2 text-xs text-muted-foreground">“{menu.at.quote}”</p>
           <CommentForm docId={docId} at={menu.at} autoFocus onPosted={() => onChange(null)} onCancel={() => onChange(null)} />
         </div>
       ) : (
-        <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-muted" onClick={() => onChange({ ...menu, composing: true })} data-testid="menu-comment">
+        <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-sm font-semibold hover:bg-muted" onClick={() => onChange({ ...menu, composing: true })} data-testid="menu-comment">
           <MessageSquarePlus className="size-4" /> Comment
         </button>
       )}

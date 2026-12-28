@@ -32,7 +32,7 @@ export function DocPage({ docId }: { docId: string }) {
     <div className="grid min-h-screen grid-cols-[300px_minmax(0,1fr)_360px]">
       <Sidebar />
       <main
-        className="mx-auto w-full max-w-3xl px-10 py-10"
+        className="card mx-auto my-8 w-[calc(100%-4rem)] max-w-3xl px-10 py-10"
         onContextMenu={(e) => {
           // Right-click on highlighted text: our menu instead of the browser's.
           if (!selection.at) return;
@@ -40,12 +40,12 @@ export function DocPage({ docId }: { docId: string }) {
           setMenu({ x: e.clientX, y: e.clientY, at: selection.at, composing: false });
         }}
       >
-        {problem && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">{problem.message}</p>}
+        {problem && <p className="mb-4 border-2 border-red p-3 text-sm text-red-ink" role="alert">{problem.message}</p>}
         {doc.data && (
           <>
-            <h1 className="mb-1 text-2xl font-semibold tracking-tight">{doc.data.title}</h1>
-            <p className="mb-6 text-xs text-muted-foreground">Highlight text and right-click to comment. Tag @agent to ask the agent.</p>
-            {selection.problem && <p className="mb-3 text-xs text-amber-700" role="status">{selection.problem}</p>}
+            <h1 className="mb-1 text-2xl font-extrabold tracking-tight">{doc.data.title}</h1>
+            <p className="label mb-6">Highlight text and right-click to comment. Tag @agent to ask the agent.</p>
+            {selection.problem && <p className="mb-3 text-xs text-yellow-ink" role="status">{selection.problem}</p>}
             <TextDocument
               blocks={doc.data.blocks}
               suggestions={suggestions}
@@ -56,7 +56,7 @@ export function DocPage({ docId }: { docId: string }) {
           </>
         )}
       </main>
-      <aside className="flex min-w-0 flex-col gap-3 border-l border-border bg-muted/40 p-4">
+      <aside className="flex min-w-0 flex-col gap-3 border-l-2 border-border bg-background p-4">
         <EditProposals target={target} />
         <Comments docId={docId} comments={comments.data ?? []} />
       </aside>

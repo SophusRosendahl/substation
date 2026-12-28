@@ -20,9 +20,9 @@ export function TicketPanel({ id, onChanged, onClose, onOpenFile }: { id: string
   return (
     <aside className="panel" aria-label={ticket.title} data-testid="panel" data-ticket={id}>
       <div className="panel-top">
-        <button className="ghost" onClick={onClose} aria-label="Close">✕</button>
+        <button className="btn-ghost" onClick={onClose} aria-label="Close">✕</button>
         <span className="spacer" />
-        <button className="ghost danger" onClick={() => confirm(`Delete "${ticket.title}"?`) && save(api.remove(id).then(onClose))} data-testid="delete">Delete</button>
+        <button className="btn-ghost" onClick={() => confirm(`Delete "${ticket.title}"?`) && save(api.remove(id).then(onClose))} data-testid="delete">Delete</button>
       </div>
       <h2>{ticket.title}</h2>
       <p className="description">{ticket.description || "No description."}</p>
@@ -72,7 +72,7 @@ export function TicketPanel({ id, onChanged, onClose, onOpenFile }: { id: string
         }}
       >
         <textarea aria-label="Comment" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Comment… tag @agent to ask the agent" />
-        <button className="primary" disabled={!draft.trim()}>Comment</button>
+        <button className="btn" disabled={!draft.trim()}>Comment</button>
       </form>
       {failed && <p role="alert">{failed}</p>}
     </aside>

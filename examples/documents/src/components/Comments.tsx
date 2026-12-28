@@ -38,7 +38,7 @@ export function CommentForm({ docId, threadId, at, autoFocus, onPosted, onCancel
         <button className="btn flex-1" type="submit" disabled={!body.trim() || add.isPending}>{threadId ? "Reply" : "Comment"}</button>
         {onCancel && <button className="btn-ghost h-8" type="button" onClick={onCancel}>Cancel</button>}
       </div>
-      {add.error && <p className="text-xs text-red-700 wrap-anywhere" role="alert">Not posted: {add.error.message}</p>}
+      {add.error && <p className="text-xs text-red-ink wrap-anywhere" role="alert">Not posted: {add.error.message}</p>}
     </form>
   );
 }
@@ -49,10 +49,10 @@ function Thread({ docId, comments }: { docId: string; comments: Comment[] }) {
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
   return (
     <div className="card flex flex-col gap-3 p-4 pt-3" data-testid="thread" data-substation-artifact={thread} tabIndex={-1}>
-      <p className="line-clamp-2 border-l-2 border-amber-300 pl-2 text-xs text-muted-foreground">{first.anchorText ?? "On the whole document"}</p>
+      <p className="line-clamp-2 border-l-4 border-yellow pl-2 text-xs text-muted-foreground">{first.anchorText ?? "On the whole document"}</p>
       {comments.map((c) => (
         <div key={c.id}>
-          <div className="text-xs font-medium">
+          <div className="font-mono text-xs font-bold">
             {nameOf(people.data ?? [], c.authorId)}
           </div>
           <MentionText text={c.body} className="mt-1 text-sm" {...(c.authorId !== "agent" ? { about: `comment:${c.id}` as const } : {})} />
