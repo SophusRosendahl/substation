@@ -1,9 +1,0 @@
-{
-  "name": "Substation: Tickets app",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
-  "postCreateCommand": "npm ci",
-  // On opening: the app starts, and shows in a preview tab.
-  "postAttachCommand": "npm run dev:tickets",
-  "forwardPorts": [5173],
-  "portsAttributes": { "5173": { "label": "Tickets", "onAutoForward": "openPreview" } }
-}

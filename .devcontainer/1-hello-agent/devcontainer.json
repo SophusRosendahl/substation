@@ -1,0 +1,17 @@
+{
+  "name": "Tutorial 1: Hello, agent",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  // Lets `gh codespace ssh` in.
+  "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
+  // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages.
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
+  "customizations": {
+    // The notebook opens by itself. Pick the Deno kernel to run it.
+    "codespaces": { "openFiles": ["tutorials/1-hello-agent.ipynb"] },
+    "vscode": {
+      "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],
+      "settings": { "deno.enable": false }
+    }
+  }
+}

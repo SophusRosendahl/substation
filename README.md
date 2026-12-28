@@ -33,28 +33,28 @@ npm install
 
 You can run these in 2 modes: with a scripted LLM or a real LLM with API key (typed hidden, saved in the app's git-ignored `.env`). Pick an app below and run its start command: it asks which mode you want, then ends with the address to open and what to try there.
 
-Alternatively open an app in GitHub Codespaces, with nothing to install: the last column starts one with that app running.
-
 ![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 
-| App | Start | Try this | In your browser |
-| --- | --- | --- | --- |
-| [**Documents**](examples/documents) | `npm run dev:documents` | Highlight "two (2) times" in §7, right-click, and comment `@agent cap liability at one year's fees, here and in §12`. The agent's edits arrive as tracked changes | [Codespace](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/documents/devcontainer.json) |
-| [**Tickets**](examples/tickets) | `npm run dev:tickets` | Set a ticket's owner to **Agent**. It does the work in a Markdown file and moves the ticket to Done. On another ticket, comment `@agent close this`: that waits for your approval | [Codespace](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/tickets/devcontainer.json) |
-| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Mia turns 8 and wants a taco truck. Click "Use the example email" and start the quote: the agent plans the party step by step, asks for what is missing, and you sign off each step | [Codespace](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/quotes/devcontainer.json) |
+| App | Start | Try this |
+| --- | --- | --- |
+| [**Documents**](examples/documents) | `npm run dev:documents` | Highlight "two (2) times" in §7, right-click, and comment `@agent cap liability at one year's fees, here and in §12`. The agent's edits arrive as tracked changes |
+| [**Tickets**](examples/tickets) | `npm run dev:tickets` | Set a ticket's owner to **Agent**. It does the work in a Markdown file and moves the ticket to Done. On another ticket, comment `@agent close this`: that waits for your approval |
+| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Mia turns 8 and wants a taco truck. Click "Use the example email" and start the quote: the agent plans the party step by step, asks for what is missing, and you sign off each step |
 
 ## Tutorials
 
-Four notebooks, to run cell by cell. Each builds on a new example, and a mock model plays the agent until you add your own key:
+Four notebooks, to run cell by cell. Each builds on a new example, and a mock model plays the agent until you add your own key.
 
-| | Notebook | What you learn |
-| --- | --- | --- |
-| 1 | [**Hello, agent**](tutorials/1-hello-agent.ipynb) | Create a `Substation`, give the agent one tool, pick a harness and read the event log. No front end |
-| 2 | [**Connect the front end**](tutorials/2-connect-the-front-end.ipynb) | Build a contract page in React, step by step: people comment, the agent suggests edits, people accept them |
-| 3 | [**From intent to action**](tutorials/3-from-intent-to-action.ipynb) | Say what you want by example. A policy decides what is applied, what waits for approval and what is refused |
-| 4 | [**Test the agent, then swap what runs it**](tutorials/4-evals-and-swaps.ipynb) | Turn those examples into evals, break something and see them catch it, then change the harness and the model |
+Each button opens that notebook in your browser, with everything installed. The first start takes a few minutes; if it asks for a kernel, pick **Deno**.
 
-Run them [in a Codespace](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/tutorials/devcontainer.json), or with `npm run tutorials` ([what you need](tutorials/README.md#run-them)). Then [bring it to your own app](docs/your-own-app.md).
+| | Notebook | What you learn | In your browser |
+| --- | --- | --- | --- |
+| 1 | [**Hello, agent**](tutorials/1-hello-agent.ipynb) | Create a `Substation`, give the agent one tool, pick a harness and read the event log. No front end | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/1-hello-agent/devcontainer.json) |
+| 2 | [**Connect the front end**](tutorials/2-connect-the-front-end.ipynb) | Build a contract page in React, step by step: people comment, the agent suggests edits, people accept them | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/2-connect-the-front-end/devcontainer.json) |
+| 3 | [**From intent to action**](tutorials/3-from-intent-to-action.ipynb) | Say what you want by example. A policy decides what is applied, what waits for approval and what is refused | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/3-from-intent-to-action/devcontainer.json) |
+| 4 | [**Test the agent, then swap what runs it**](tutorials/4-evals-and-swaps.ipynb) | Turn those examples into evals, break something and see them catch it, then change the harness and the model | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/4-evals-and-swaps/devcontainer.json) |
+
+To run them on your own machine: `npm run tutorials` ([what you need](tutorials/README.md#run-them)). Then [bring it to your own app](docs/your-own-app.md).
 
 The reference for everything is [the guide](docs/guide.md). Building with a coding agent? Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
 
