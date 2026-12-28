@@ -1,13 +1,13 @@
 /**
  * The tickets board, end to end: give a ticket to the agent and it does the work in a Markdown file, comments and
- * moves the ticket to done; a comment without @agent starts nothing; the agent asks first when told to; only people
+ * moves the ticket to done; a comment without @agent starts nothing; the agent asks first when told to; closing someone's ticket waits for approval, and giving one away is refused; only people
  * delete tickets.
  */
 import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
 import { startApp, type RunSummary } from "@substation-ai/engine/testing";
 
-const app = await startApp(new URL("../examples/tickets", import.meta.url));
+const app = await startApp(new URL("..", import.meta.url));
 after(() => app.stop());
 const { json, post, del, until } = app;
 type Ticket = { id: string; status: string; owner: string; comments: { id: string; author: string; body: string }[] };
@@ -55,11 +55,18 @@ test("tickets: the agent does the tickets it is given, asks when told to, and ne
   if (!welcome.content.includes("formal")) fail(`the draft should be in the formal tone, got: ${welcome.content}`);
   console.log("  ask-first scenario passed (question -> Formal -> the draft in that tone -> done)");
 
-  // The agent cannot move a ticket that is not its own: the engine refuses it, and the agent says why.
+  // Closing a ticket that is not its own waits for a person; giving one to someone is refused, and the agent says why.
+  const ticket = async (id: string) => (await json(`/api/tickets/${id}`)) as Ticket;
   await post("/api/tickets/t_2/comments", { body: "@agent close this" });
-  const refusal = await until("the agent's answer", async () => ((await json("/api/tickets/t_2")) as Ticket).comments.find((c) => c.author === "Agent"));
-  if (!refusal.body.includes("Alex") || ((await json("/api/tickets/t_2")) as Ticket).status !== "active") fail(`closing Alex's ticket should be refused, got: ${refusal.body}`);
-  console.log("  policy scenario passed (closing someone else's ticket is refused)");
+  const proposal = await until("the proposal", async () => ((await json("/substation/proposals?target=ticket:t_2")) as { id: string; status: string }[]).find((p) => p.status === "pending"));
+  if ((await ticket("t_2")).status !== "active") fail("closing Alex's ticket must wait for approval");
+  await until("the agent's comment", async () => (await ticket("t_2")).comments.find((c) => c.author === "Agent" && /accept/i.test(c.body)));
+  await post(`/substation/proposals/${proposal.id}/approve`, { by: { kind: "human", id: "ci" } });
+  if ((await ticket("t_2")).status !== "done") fail("the approved proposal should close the ticket");
+  await post("/api/tickets/t_2/comments", { body: "@agent give this to Sam" });
+  await until("the refusal", async () => (await ticket("t_2")).comments.find((c) => c.author === "Agent" && /Only people/.test(c.body)));
+  if ((await ticket("t_2")).owner !== "Alex") fail("the agent must not give a ticket away");
+  console.log("  policy scenario passed (closing Alex's ticket waits for approval, giving it away is refused)");
 
   // People can delete tickets; the agent has no tool for it.
   await del("/api/tickets/t_2");

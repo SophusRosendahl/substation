@@ -2,6 +2,7 @@ import { useRunStatus } from "@substation-ai/react";
 import { useState } from "react";
 import { api, useLoad, type Owner, type Ticket } from "./api";
 import { Files } from "./Files";
+import { Guide } from "./Guide";
 import { TicketPanel } from "./TicketPanel";
 
 const OWNERS: Owner[] = ["Sam", "Alex", "Agent"];
@@ -13,7 +14,7 @@ export function Avatar({ owner }: { owner: string }) {
 function Card({ ticket, open, onOpen }: { ticket: Ticket; open: boolean; onOpen: () => void }) {
   const { active, run } = useRunStatus(`ticket:${ticket.id}`);
   return (
-    <button className={`card ${open ? "card-open" : ""}`} onClick={onOpen} data-testid="card">
+    <button className={`card ${open ? "card-open" : ""}`} onClick={onOpen} data-testid="card" data-ticket={ticket.id}>
       <span className="card-title">{ticket.title}</span>
       {ticket.description && <span className="card-description">{ticket.description}</span>}
       <span className="card-foot">
@@ -58,7 +59,7 @@ function NewTicket({ onCreated, onCancel }: { onCreated: (t: Ticket) => void; on
   );
 }
 
-function Board() {
+function Board({ onOpenFile }: { onOpenFile: (name: string) => void }) {
   const [tickets, reload, error] = useLoad(api.tickets);
   const [open, setOpen] = useState<string>();
   const [adding, setAdding] = useState(false);
@@ -87,22 +88,24 @@ function Board() {
         {column("active", "Active")}
         {column("done", "Done")}
       </div>
-      {open && <TicketPanel key={open} id={open} onChanged={reload} onClose={() => setOpen(undefined)} />}
+      {open && <TicketPanel key={open} id={open} onChanged={reload} onClose={() => setOpen(undefined)} onOpenFile={onOpenFile} />}
     </div>
   );
 }
 
 export function App() {
   const [view, setView] = useState<"tickets" | "files">("tickets");
+  const [file, setFile] = useState<string>();
   return (
     <main>
       <nav aria-label="Pages">
         <div className="brand">Tickets</div>
-        <button aria-current={view === "tickets"} onClick={() => setView("tickets")}>▦ Board</button>
-        <button aria-current={view === "files"} onClick={() => setView("files")}>🗂 Agent's files</button>
+        <button data-page="tickets" aria-current={view === "tickets"} onClick={() => setView("tickets")}>▦ Board</button>
+        <button data-page="files" aria-current={view === "files"} onClick={() => setView("files")}>🗂 Agent's files</button>
+        <Guide view={view} />
         <div className="me"><Avatar owner="Sam" /> Sam</div>
       </nav>
-      {view === "tickets" ? <Board /> : <Files />}
+      {view === "tickets" ? <Board onOpenFile={(name) => (setFile(name), setView("files"))} /> : <Files open={file} />}
     </main>
   );
 }

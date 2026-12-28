@@ -29,7 +29,7 @@ export function DocPage({ docId }: { docId: string }) {
   const problem = doc.error ?? comments.error ?? live.error;
 
   return (
-    <div className="grid min-h-screen grid-cols-[220px_minmax(0,1fr)_360px]">
+    <div className="grid min-h-screen grid-cols-[300px_minmax(0,1fr)_360px]">
       <Sidebar />
       <main
         className="mx-auto w-full max-w-3xl px-10 py-10"

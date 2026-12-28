@@ -7,17 +7,17 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 | Command | What it does |
 | --- | --- |
 | `npm install` | Installs, and builds `packages/*`. Fails on Node older than 22.13 |
-| `npm run dev:documents` | The document review app on http://localhost:5173. Also `dev:shifts`, `dev:tickets`, `dev:quotes`; plain `npm run dev` is the documents app |
+| `npm run dev:documents` | The document review app on http://localhost:5173. Also `dev:tickets`, `dev:quotes`; plain `npm run dev` is the documents app |
 | `npm run check` | Typecheck, then `substation check` on every app under `examples/` |
 | `npm test` | Unit tests of the packages and the examples |
-| `npm run e2e` | The tests in `tests/`: every example end to end over HTTP, on the mocked model, with no network |
+| `npm run e2e` | Every example end to end over HTTP, on the mocked model, with no network |
 | `npm run build` | Rebuilds `packages/*`. Run it (or `check`) after changing a package, so the examples pick it up |
 
 ## The model and the harness
 
-`npm run dev` first runs `substation setup`, which asks who plays the agent: the mocked (scripted) model, which knows each example's scripted requests and says so for anything else, or a real model. For a real model it asks the provider, the model, the harness and the key (typed hidden), and saves them in the app's `.env`, which git ignores. It asks once: when `.env` sets `SUBSTATION_MODEL` or a model key it says what runs and starts the app, and with no terminal to ask in (CI, the e2e tests) it asks nothing. To choose again, remove those lines from `.env`. You can also write the file yourself from the example's `.env.example`. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
+`npm run dev` first runs `substation setup`, which asks who plays the agent: the mocked (scripted) model, which knows each example's scripted requests and says so for anything else, or a real model. For a real model it asks the provider (each has its model), the harness and the key (typed hidden), and saves them in the app's `.env`, which git ignores. A key you saved in another example app is offered first, so you type it once. A real model is tried with one tiny request every time, before the app opens: a wrong key is asked for again, and a saved choice that does not answer stops with the provider's reason. It asks once: when `.env` sets `SUBSTATION_MODEL` or a model key it says what runs and starts the app, and with no terminal to ask in (CI, the e2e tests) it asks nothing. To choose again, remove those lines from `.env`. You can also write the file yourself from the example's `.env.example`. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
 
-For your own app, put it in front of the dev script: `"dev": "substation setup && tsx watch server.ts"`.
+For your own app, put it in front of the dev script: `"dev": "substation setup && tsx server.ts"`.
 
 ## `substation intent` and `substation eval`
 
@@ -27,7 +27,7 @@ For your own app, put it in front of the dev script: `"dev": "substation setup &
 | `npx substation eval [app]` | Plays every `try` row of the file's cases on the model the app uses, and reports what the agent did. Exits 1 when a row fails |
 | `npx substation eval [app] --mock` | The same on the mocked model: checks the wiring, spends nothing |
 
-The examples that have an intent file (`shifts`, `tickets`, `quotes`) wrap these as `npm run intent` and `npm run eval` (`npm run eval -- --mock`), next to `npm run check`. Add the same three scripts to your own app's `package.json`: `"intent": "substation intent"`, `"eval": "substation eval"`.
+The examples that have an intent file (`tickets`, `quotes`) wrap these as `npm run intent` and `npm run eval` (`npm run eval -- --mock`), next to `npm run check`. Add the same three scripts to your own app's `package.json`: `"intent": "substation intent"`, `"eval": "substation eval"`.
 
 The file and its fields: [Intent](guide.md#intent-what-the-agent-should-do-by-example) in the guide.
 
@@ -42,9 +42,9 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 
 ## End to end, and the other harnesses
 
-`npm run e2e` runs the four tests in `tests/`, one per example. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play shifts (cover a day off, a swap that waits for approval, a refusal), tickets (take a ticket; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, edit directly, a follow-up while the agent works) and quotes (a birthday from email to PDF, with a menu item refused for an allergy; a request that says almost nothing).
+`npm run e2e` runs each example's `test/e2e.ts`. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play tickets (take a ticket; close one, which waits for approval; give one away, which is refused; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, a follow-up while the agent works) and quotes (a birthday from email to PDF, with a menu item refused for an allergy; a request that says almost nothing).
 
-- One example: `node --import tsx --test tests/shifts.test.ts`.
+- One example: `node --import tsx --test examples/tickets/test/e2e.ts`.
 - Another harness: `SUBSTATION_HARNESS=claude-agent npm run e2e`, or `hermes`, or `nat`. CI runs all four.
 - The tests use `startApp` from `@substation-ai/engine/testing`, which an app of your own can use the same way.
 

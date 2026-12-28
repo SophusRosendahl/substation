@@ -90,7 +90,7 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
           <>
             {[...step.signOffs, ...step.pending].map((id) => <div key={id}>{step.signOffs.includes(id) ? "✓" : "○"} {name(id)}</div>)}
             {step.pending.includes(user) && (
-              <button className="btn" onClick={() => approve.mutate()} disabled={approve.isPending || !!step.blocked}>{step.pending.length > 1 ? "Approve" : last ? "Approve the quote" : "Approve and start the next step"}</button>
+              <button className="btn" data-guide="approve" onClick={() => approve.mutate()} disabled={approve.isPending || !!step.blocked}>{step.pending.length > 1 ? "Approve" : last ? "Approve the quote" : "Approve and start the next step"}</button>
             )}
             {step.blocked && <p className="rounded-md bg-red-50 p-2 text-red-700" data-testid="blocked">{step.blocked}</p>}
             {approve.error && <p className="text-red-700" role="alert">{approve.error.message}</p>}
@@ -107,7 +107,7 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
             <MentionText text={c.body} />
           </div>
         ))}
-        <form className="flex flex-col gap-2" onSubmit={(e) => (e.preventDefault(), body.trim() && comment.mutate())}>
+        <form className="flex flex-col gap-2" data-guide="comment" onSubmit={(e) => (e.preventDefault(), body.trim() && comment.mutate())}>
           <MentionTextarea className="min-h-16" placeholder="Comment, or @agent to hand the step back…" value={body} onChange={(e) => setBody(e.target.value)} />
           <button className="btn self-end" disabled={!body.trim() || comment.isPending}>{mentionsAgent(body) ? "Send to agent" : "Comment"}</button>
           {comment.error && <p className="text-red-700" role="alert">{comment.error.message}</p>}

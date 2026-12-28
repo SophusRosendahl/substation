@@ -33,9 +33,8 @@ export interface TextDocumentsOptions {
   /** The users' approval rules for a document. */
   rules?: (docId: string) => EditRule[];
   /**
-   * What happens to an edit no rule covers. Default: propose. Return "auto",
-   * with the reason, e.g. when the person asked for direct edits
-   * (`commentThreads(...).editMode`) or the edit is trivial.
+   * What happens to an edit no rule covers. Default: propose. Return "auto", with
+   * the reason, e.g. when the edit is trivial.
    */
   fallback?: (ctx: PolicyContext, edit: Edit & { section: string }) => { decision: "auto" | "propose"; reason?: string };
 }
@@ -152,7 +151,7 @@ export function textDocuments(store: DocumentStore, options: TextDocumentsOption
       const rule = strictest(rules.filter((r) => r.blockId === block.id)) ?? strictest(rules.filter((r) => !r.blockId));
       if (!rule) {
         const { decision, reason } = options.fallback?.(ctx, { ...edit, section }) ?? { decision: "propose" };
-        return { decision, reason: reason ?? (decision === "auto" ? `No rule covers ${section}, so it applies directly.` : `No rule covers ${section}, so edits need approval.`), section };
+        return { decision, reason: reason ?? (decision === "auto" ? `No rule covers ${section}, so it applies directly.` : `Edits to ${section} need a person's approval.`), section };
       }
       const effect = { auto: "apply edits directly", propose: "edits need approval", deny: "edits are not allowed" }[rule.decision];
       return { decision: rule.decision, reason: `Rule for ${describe(doc, rule)}: ${effect}.`, section };

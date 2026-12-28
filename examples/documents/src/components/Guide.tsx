@@ -1,6 +1,6 @@
 /**
- * A short guided tour over the document: comment without the agent, tag the
- * agent, then ask it to act on the first comment. Each step points at the
+ * A short guided tour over the document: what the app is, then comment without the agent, tag the
+ * agent, then ask it to act on the first comment. Each task points at the
  * passage to highlight and ticks itself off when the comment (or the agent's
  * reply) arrives. Leave it at any time; the Guide button in the sidebar starts
  * it again.
@@ -22,7 +22,7 @@ const countsOf = (comments: Comment[]): Counts => ({
   agent: comments.filter((c) => c.authorId === "agent").length,
 });
 
-interface Step {
+interface Task {
   title: string;
   how: string;
   /** The passage to highlight; without one, the step points at the whole-document comment box. */
@@ -31,10 +31,10 @@ interface Step {
   done: (now: Counts, start: Counts) => boolean;
   waiting: string;
   after: string;
-  demo: "select" | "type";
 }
 
-const STEPS: Step[] = [
+/** The tasks, after the introduction (step 1). */
+const TASKS: Task[] = [
   {
     title: "Comment without the agent",
     how: "Highlight “thirty (30) days” in §3, right-click it, choose Comment, and write:",
@@ -43,7 +43,6 @@ const STEPS: Step[] = [
     done: (now, start) => now.plain > start.plain,
     waiting: "Waiting for your comment…",
     after: "Nothing happens, and that's the point: you didn't tag the agent, so it never sees this comment.",
-    demo: "select",
   },
   {
     title: "Tag the agent",
@@ -52,8 +51,7 @@ const STEPS: Step[] = [
     comment: "@agent cap liability at one year's fees, here and in §12",
     done: (now, start) => now.agent > start.agent,
     waiting: "Send it, then watch the thread in the sidebar: you see the agent work live.",
-    after: "The agent edited §7 and §12. Its edits are tracked changes: accept or reject them at the top of the sidebar.",
-    demo: "select",
+    after: "The agent edited §7 and §12. Its edits are tracked changes: nothing is final until you accept them at the top of the sidebar.",
   },
   {
     title: "Ask the agent about the first comment",
@@ -62,14 +60,13 @@ const STEPS: Step[] = [
     done: (now, start) => now.agent > start.agent,
     waiting: "Send it, and the agent reads the other comments before it answers.",
     after: "It found your first comment and suggested 45 days in §3. That's the whole loop: people comment, and the agent works only when tagged.",
-    demo: "type",
   },
 ];
 
 /** Where the passage is on screen, for the pulsing ring (text the agent inserted is skipped). */
-function rectOf(at: TextQuote): DOMRect | null {
+function rectsOf(at: TextQuote): DOMRect[] {
   const block = document.querySelector(`[data-substation-block="${at.block}"]`);
-  if (!block) return null;
+  if (!block) return [];
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement?.closest('[data-substation="inserted"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
@@ -77,7 +74,7 @@ function rectOf(at: TextQuote): DOMRect | null {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   const text = nodes.map((n) => n.data).join("");
   const from = text.indexOf(at.quote);
-  if (from < 0) return null;
+  if (from < 0) return [];
   const to = from + at.quote.length;
   const range = document.createRange();
   let seen = 0;
@@ -90,35 +87,32 @@ function rectOf(at: TextQuote): DOMRect | null {
     }
     seen = end;
   }
-  return range.getBoundingClientRect();
+  // One per line: a passage can wrap.
+  return [...range.getClientRects()].filter((r) => r.width > 1);
 }
 
-function useRect(at: TextQuote | undefined, fallback: string): DOMRect | null {
-  const [rect, setRect] = useState<DOMRect | null>(null);
+function useRects(at: TextQuote | undefined, fallback: string): DOMRect[] {
+  const [rects, setRects] = useState<DOMRect[]>([]);
   useLayoutEffect(() => {
     let frame = 0;
     const tick = () => {
-      setRect(at ? rectOf(at) : (document.querySelector(fallback)?.getBoundingClientRect() ?? null));
+      const box = at ? undefined : document.querySelector(fallback)?.getBoundingClientRect();
+      setRects(at ? rectsOf(at) : box ? [box] : []);
       frame = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(frame);
   }, [at, fallback]);
-  return rect;
+  return rects;
 }
 
-function Demo({ kind }: { kind: Step["demo"] }) {
-  return kind === "select" ? (
+/** How to comment on a passage, animated. */
+function Demo() {
+  return (
     <div className="guide-demo" aria-hidden>
       <span className="guide-line">Fees within <span className="guide-mark">thirty (30) days</span> of</span>
       <span className="guide-cursor" />
       <span className="guide-menu">💬 Comment</span>
-    </div>
-  ) : (
-    <div className="guide-demo" aria-hidden>
-      <span className="guide-typing">
-        <b>@agent</b> implement the first comment
-      </span>
     </div>
   );
 }
@@ -142,35 +136,42 @@ export function Guide({ comments }: { comments: Comment[] }) {
     return () => window.removeEventListener(RESTART, restart);
   }, [go]);
 
-  const current = step === null ? undefined : STEPS[step];
+  const current = step ? TASKS[step - 1] : undefined;
   useEffect(() => {
     if (current?.at) document.querySelector(`[data-substation-block="${current.at.block}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [current]);
-  const rect = useRect(current?.at, '[data-guide="doc-comment"]');
-  if (!current || step === null) return null;
-  const done = current.done(counts, start);
-  const last = step === STEPS.length - 1;
+  const rects = useRects(current?.at, '[data-guide="doc-comment"]');
+  if (step === null) return null;
+  const done = current?.done(counts, start) ?? false;
+  const last = step === TASKS.length;
+  const title = current?.title ?? "Welcome to Documents";
 
   return (
     <>
-      {rect && !done && (
-        <div className="guide-ring" style={{ left: rect.left - 6, top: rect.top - 4, width: rect.width + 12, height: rect.height + 8 }} aria-hidden />
-      )}
-      <div className="guide-card card" role="dialog" aria-label={`Guide, step ${step + 1} of ${STEPS.length}: ${current.title}`} data-testid="guide">
+      {current && !done && rects.map((rect, i) => (
+        <div key={i} className="guide-ring" style={{ left: rect.left - 6, top: rect.top - 4, width: rect.width + 12, height: rect.height + 8 }} aria-hidden />
+      ))}
+      <div className="guide-card card" role="dialog" aria-label={`Guide, step ${step + 1} of ${TASKS.length + 1}: ${title}`} data-testid="guide">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-amber-700">
-            Step {step + 1} of {STEPS.length}
+            Step {step + 1} of {TASKS.length + 1}
           </span>
           <button type="button" className="btn-ghost" onClick={() => go(null)} aria-label="Leave the guide" data-testid="guide-close">
             Skip guide <X />
           </button>
         </div>
-        <h2 className="text-base font-semibold">{current.title}</h2>
-        {done ? (
+        <h2 className="text-base font-semibold">{title}</h2>
+        {!current ? (
+          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+            <p>A contract that people and an AI agent edit together. You are Sam from Legal, reviewing it before it is signed.</p>
+            <p>Comment on the text as you would in any document. Tag <b className="font-medium text-foreground">@agent</b> in a comment and the agent does what it asks.</p>
+            <p>The agent only suggests: every change it makes needs your approval.</p>
+          </div>
+        ) : done ? (
           <p className="flex gap-2 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />{current.after}</p>
         ) : (
           <>
-            <Demo kind={current.demo} />
+            {step === 1 && <Demo />}
             <p className="text-sm text-muted-foreground">{current.how}</p>
             <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 font-mono text-[13px]">
               <span className="flex-1">{current.comment}</span>
@@ -188,11 +189,11 @@ export function Guide({ comments }: { comments: Comment[] }) {
         )}
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-1.5" aria-hidden>
-            {STEPS.map((_, i) => <span key={i} className={`size-1.5 rounded-full ${i <= step ? "bg-amber-500" : "bg-border"}`} />)}
+            {[null, ...TASKS].map((_, i) => <span key={i} className={`size-1.5 rounded-full ${i <= step ? "bg-amber-500" : "bg-border"}`} />)}
           </div>
           <div className="flex gap-2">
-            {!done && <button type="button" className="btn-ghost h-8" onClick={() => go(last ? null : step + 1)}>Skip step</button>}
-            {done && <button type="button" className="btn" onClick={() => go(last ? null : step + 1)} data-testid="guide-next">{last ? "Finish" : "Next"}</button>}
+            {current && !done && <button type="button" className="btn-ghost h-8" onClick={() => go(last ? null : step + 1)}>Skip step</button>}
+            {(!current || done) && <button type="button" className="btn" onClick={() => go(last ? null : step + 1)} data-testid="guide-next">{!current ? "Start" : last ? "Finish" : "Next"}</button>}
           </div>
         </div>
       </div>

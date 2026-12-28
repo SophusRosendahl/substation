@@ -1,19 +1,19 @@
 :root { --bg: #fbfbfa; --line: #e8e8e6; --muted: #6b6b68; --text: #1d1d1b; --accent: #5e5ce6; --agent: #f59e0b; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); }
-button, input, select, textarea { font: inherit; color: inherit; }
+:where(button, input, select, textarea) { font: inherit; color: inherit; }
 button { cursor: pointer; }
-main { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+main { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
 [role="alert"] { color: #b42318; }
 .spacer { flex: 1; }
 
 /* The sidebar. */
-nav { display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; border-right: 1px solid var(--line); background: #f6f6f4; }
+nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; border-right: 1px solid var(--line); background: #f6f6f4; }
 .brand { padding: 4px 8px 14px; font-weight: 650; }
 nav button { text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: none; }
 nav button:hover { background: #ececea; }
 nav button[aria-current="true"] { background: #e6e6e3; font-weight: 550; }
-.me { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--muted); }
 
 /* Buttons. */
 .primary { height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--text); color: #fff; font-weight: 550; }
@@ -80,6 +80,10 @@ h3 { margin: 0 0 10px; font-size: 13px; }
 .panel textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; outline: none; resize: vertical; }
 .panel textarea:focus { border-color: var(--accent); }
 
+.file-link { display: flex; width: 100%; align-items: center; gap: 8px; margin: 0 0 16px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.file-link:hover { border-color: var(--accent); }
+.file-link span { margin-left: auto; color: var(--accent); font-size: 13px; }
+
 /* The agent's files. */
 .hint { margin: 2px 0 0; color: var(--muted); }
 .files header { display: block; }
@@ -92,3 +96,25 @@ h3 { margin: 0 0 10px; font-size: 13px; }
 .file-view { border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .file-top { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 pre { margin: 0; padding: 16px; white-space: pre-wrap; font: 13px/1.6 ui-monospace, Menlo, monospace; }
+
+/* The guide (Guide.tsx). */
+.guide { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .08); font-size: 14px; }
+.guide h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.guide p { margin: 0; color: var(--muted); }
+.guide-row { display: flex; align-items: center; justify-content: space-between; }
+.guide-step { color: #b45309; font-size: 12px; }
+nav .guide-link { padding: 4px; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+nav .guide-link:hover { background: none; text-decoration: underline; }
+nav .guide-next { padding: 5px 14px; border-radius: 6px; background: var(--text); color: #fff; cursor: pointer; }
+.guide-copy { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 6px; background: #f6f6f4; font: 13px/1.5 ui-monospace, Menlo, monospace; }
+.guide-copy span { flex: 1; }
+.guide-dots { display: flex; gap: 5px; }
+.guide-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+.guide-dots i[data-on="true"] { background: #f59e0b; }
+.guide-ring { position: fixed; z-index: 30; border: 2px solid #f59e0b; border-radius: 8px; pointer-events: none; animation: guide-pulse 1.4s ease-in-out infinite; }
+@keyframes guide-pulse { 50% { box-shadow: 0 0 0 8px rgb(245 158 11 / 0); } 0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / .45); } }
+nav > .guide, nav > .guide-link { margin-top: auto; }
+
+/* The agent's suggestion on a ticket, from @substation-ai/react. */
+[data-substation] { --substation-border: var(--line); --substation-muted: var(--muted); --substation-radius: 8px; --substation-accent: var(--text); }
+.panel [data-substation="proposals"] { margin-bottom: 16px; }

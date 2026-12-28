@@ -27,8 +27,9 @@ if (command === "guide") {
 if (command === "setup") {
   const { setup } = await import("./setup.js");
   try {
-    const { summary } = await setup(args[0] ?? ".");
+    const { summary, failed } = await setup(args[0] ?? ".");
     console.log(`\n  ${summary}\n`);
+    if (failed) process.exit(1);
   } catch {
     // Ctrl+C: the app does not start.
     process.exit(130);

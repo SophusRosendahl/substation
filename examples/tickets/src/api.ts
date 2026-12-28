@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Owner = "Sam" | "Alex" | "Agent";
 export interface Ticket {
@@ -8,6 +8,8 @@ export interface Ticket {
   status: "active" | "done";
   owner: Owner;
   comments: { id: string; author: string; body: string }[];
+  /** The files the agent wrote for it. */
+  files: string[];
 }
 export interface WorkspaceFile {
   name: string;
@@ -38,7 +40,16 @@ export const api = {
 export function useLoad<T>(load: () => Promise<T>, everyMs = 2000) {
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
-  const reload = useCallback(() => void load().then((v) => (setValue(v), setError(undefined)), (err: Error) => setError(err.message)), [load]);
+  // One missed call is a server restarting, which the next call makes good: only a third in a row is shown.
+  const missed = useRef(0);
+  const reload = useCallback(
+    () =>
+      void load().then(
+        (v) => ((missed.current = 0), setValue(v), setError(undefined)),
+        (err: Error) => ++missed.current >= 3 && setError(err.message),
+      ),
+    [load],
+  );
   useEffect(() => {
     reload();
     const timer = setInterval(reload, everyMs);

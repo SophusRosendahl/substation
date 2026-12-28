@@ -3,7 +3,7 @@ import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
 import { startApp } from "@substation-ai/engine/testing";
 
-const app = await startApp(new URL("../examples/quotes", import.meta.url));
+const app = await startApp(new URL("..", import.meta.url));
 after(() => app.stop());
 const { json, post, until } = app;
 

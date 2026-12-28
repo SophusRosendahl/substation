@@ -7,7 +7,7 @@ import { fail } from "node:assert/strict";
 import { after, test } from "node:test";
 import { startApp, type RunSummary } from "@substation-ai/engine/testing";
 
-const app = await startApp(new URL("../examples/documents", import.meta.url));
+const app = await startApp(new URL("..", import.meta.url));
 after(() => app.stop());
 const { json, post, until, events } = app;
 const runsAbout = (commentId: string) => app.runs(`comment:${commentId}`);
@@ -83,26 +83,7 @@ test("documents: untagged comments, a question, tracked changes, a follow-up, an
   if (!text("s12").includes("limitation of liability in Section 7")) fail("§12 was not updated");
   console.log("  hero scenario passed (comment -> run -> proposal (§7 + §12) -> reply -> approve applied both edits)");
 
-  // --- Scenario 3: edit directly. Put the contract back first: the hero scenario changed it. ---
-  {
-    await post("/api/docs/contract/reset", {});
-    const c = await post("/api/comments", {
-      docId: "contract", body: "@agent cap liability at one year's fees, here and in §12", mode: "edit",
-      anchorBlockId: "s7", anchorText: "two (2) times the fees paid by Customer",
-    });
-    const reply = await until("the agent's reply after a direct edit", async () => {
-      const comments = (await json("/api/docs/contract/comments")) as { threadId: string; authorId: string; body: string }[];
-      return comments.find((x) => x.threadId === c.threadId && x.authorId === "agent");
-    });
-    if (!/directly/.test(reply.body)) fail(`the reply should say the edits were made directly, got: ${reply.body}`);
-    const pending = ((await json("/substation/proposals?target=doc:contract")) as { status: string }[]).filter((p) => p.status === "pending");
-    if (pending.length) fail("a direct edit must not leave a proposal");
-    const edited = (await json("/api/docs/contract")) as { blocks: { id: string; text: string }[] };
-    if (!edited.blocks.find((b) => b.id === "s7")?.text.includes("twelve (12) months")) fail("§7 was not edited directly");
-    console.log("  edit-directly scenario passed (edit mode -> applied with no proposal -> reply says so)");
-  }
-
-  // --- Scenario 4: a follow-up comment while the agent works. Put the contract back first. ---
+  // --- Scenario 3: a follow-up comment while the agent works. Put the contract back first. ---
   {
     await post("/api/docs/contract/reset", {});
     const c = await hero();
@@ -129,7 +110,7 @@ test("documents: untagged comments, a question, tracked changes, a follow-up, an
     console.log(`  follow-up scenario passed (a comment while the agent works -> ${midRun ? "the same run answers it" : "the next run answers it"}: "${ack.body.slice(0, 40)}…")`);
   }
 
-  // --- Scenario 5: "implement the first comment": the agent reads the comment that did not tag it, and acts on it ---
+  // --- Scenario 4: "implement the first comment": the agent reads the comment that did not tag it, and acts on it ---
   {
     await post("/api/docs/contract/reset", {});
     const c = await post("/api/comments", { docId: "contract", body: "@agent implement the first comment" });

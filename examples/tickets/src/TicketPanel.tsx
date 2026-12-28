@@ -1,4 +1,4 @@
-import { useAgentic } from "@substation-ai/react";
+import { Proposals, useAgentic } from "@substation-ai/react";
 import { useCallback, useState } from "react";
 import { api, useLoad, type Owner } from "./api";
 import { Avatar } from "./App";
@@ -6,7 +6,7 @@ import { Avatar } from "./App";
 const OWNERS: Owner[] = ["Sam", "Alex", "Agent"];
 
 /** One ticket, beside the board: its owner, its status, its comments, and what the agent is doing. */
-export function TicketPanel({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
+export function TicketPanel({ id, onChanged, onClose, onOpenFile }: { id: string; onChanged: () => void; onClose: () => void; onOpenFile: (name: string) => void }) {
   const [ticket, reload, error] = useLoad(useCallback(() => api.ticket(id), [id]));
   const [draft, setDraft] = useState("");
   const [failed, setFailed] = useState<string>();
@@ -18,7 +18,7 @@ export function TicketPanel({ id, onChanged, onClose }: { id: string; onChanged:
   if (error) return <aside className="panel" role="alert">{error}</aside>;
   if (!ticket) return <aside className="panel">Loading…</aside>;
   return (
-    <aside className="panel" aria-label={ticket.title} data-testid="panel">
+    <aside className="panel" aria-label={ticket.title} data-testid="panel" data-ticket={id}>
       <div className="panel-top">
         <button className="ghost" onClick={onClose} aria-label="Close">✕</button>
         <span className="spacer" />
@@ -45,6 +45,19 @@ export function TicketPanel({ id, onChanged, onClose }: { id: string; onChanged:
         <p className={`agent ${agent.active ? "agent-active" : ""}`} role="status">
           <Avatar owner="Agent" /> {agent.active ? (agent.run.progress ?? "Working…") : (agent.run.summary ?? agent.run.status)}
         </p>
+      )}
+      {/* What the agent may not do on its own: accept it, or not. */}
+      <Proposals target={`ticket:${id}`} tool="update_ticket" direct={false} settled={1} render={({ input }) => {
+        const { status, owner } = input as { status?: string; owner?: string };
+        return `The agent wants to ${[status && `move this ticket to ${status === "done" ? "Done" : "Active"}`, owner && `give it to ${owner}`].filter(Boolean).join(" and ")}.`;
+      }} />
+      {ticket.files.length > 0 && (
+        <>
+          <h3>Written by the agent</h3>
+          {ticket.files.map((name) => (
+            <button key={name} className="file-link" onClick={() => onOpenFile(name)} data-testid="ticket-file">📄 {name} <span>Open</span></button>
+          ))}
+        </>
       )}
       <h3>Comments</h3>
       {ticket.comments.map((c) => (

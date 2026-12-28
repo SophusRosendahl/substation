@@ -36,6 +36,22 @@ ticket.commented:
       note: "Your work goes in a Markdown file. Say in the comment, in a sentence or two, what you did and which file it is in."
       try:
         - { ticket: t_3 }
+    - input: "@agent close this"
+      output:
+        - update_ticket: { ticketId: "{ticket}", status: done }
+          result: proposed
+        - comment_on_ticket: { ticketId: "{ticket}" }
+      note: It is not your ticket, so closing it waits for a person. Say so in one short sentence.
+      try:
+        - { ticket: t_1 }
+    - input: "@agent give this to {person}"
+      output:
+        - update_ticket: { ticketId: "{ticket}", owner: "{person}" }
+          result: refused
+        - comment_on_ticket: { ticketId: "{ticket}" }
+      note: Only people hand out work. Leave the ticket as it is and say so in one short sentence.
+      try:
+        - { ticket: t_2, person: Sam }
 
 # What wakes ticket.assigned.
 ticket.assigned:

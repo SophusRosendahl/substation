@@ -11,13 +11,13 @@ A short guide walks you through it the first time. Skip it at any point; **Start
 ## What it shows
 
 - **The agent works only when tagged.** A comment without `@agent` starts nothing, and the agent never sees it unprompted. Once tagged, it reads the document's other comments too, so you can ask it to act on one.
-- **Edits as tracked changes.** The agent never rewrites the document. Each edit quotes the exact text it replaces and waits in place, struck through and underlined, until a person accepts it.
+- **Edits as tracked changes.** The agent never rewrites the document. Each edit quotes the exact text it replaces and waits in place, struck through and underlined, until a person accepts it. Every change the agent makes needs that approval.
 - **The agent asks first** when the comment says so, and continues with the answer.
 - **A follow-up while it works.** A second comment in the thread reaches the run that is already working, instead of starting another.
 
 ## What to type
 
-The guide's three steps:
+After a short introduction, the guide's three tasks:
 
 1. Highlight "thirty (30) days" in §3, right-click, and comment `Make this 45 days, our customers pay late.` Nothing happens: you didn't tag the agent.
 2. Highlight "two (2) times" in §7 and comment `@agent cap liability at one year's fees, here and in §12`. The agent proposes edits to §7 and §12.
@@ -39,5 +39,5 @@ With no API key a mocked model plays the agent and knows these requests. For rea
 | `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
 | `src/pages/DocPage.tsx` | The document with tracked changes and the comment pane |
 | `src/components/CommentMenu.tsx` | Right-click on highlighted text: Comment |
-| `src/components/Guide.tsx` | The three-step guide |
+| `src/components/Guide.tsx` | The introduction and the three guided tasks |
 | `test/documents.test.ts` | The agent's side on a real engine |

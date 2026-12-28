@@ -17,13 +17,15 @@
  *   comment in other_comments that asks for a number of days on a passage
  *   like "thirty (30) days", and propose that change.
  * - hello (tutorials/1-hello-agent.ipynb): greet the guest who arrived with say_hello.
+ * - tickets (examples/tickets, tutorials/3-from-intent-to-action.ipynb): do a ticket and write the work in a file,
+ *   close one, give one to someone, delete a file.
  * - quotes (examples/quotes): Crumb & Co.'s food trucks, in food-truck.ts.
  * - any other interaction that says "A person tagged you on this <item>.": read
  *   the item and say what a real model would do, with the app's tools.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
- * without an API key, add a scenario here (and a case in tests/ to guard it).
+ * without an API key, add a scenario here (and a case in the example's test/e2e.ts to guard it).
  */
 
 import { foodTruckStep } from "./food-truck.js";
@@ -90,11 +92,8 @@ function editOutcome(results: ToolOutcome[]): { status: string; text: string } {
 }
 
 const replies: Record<string, (text: string) => string> = {
-  proposed: () => "I've made a new suggestion: §7 now caps liability at one year's fees (the last 12 months), and §12 puts indemnities under the same cap. Please review it.",
-  executed: (text) =>
-    /You asked for a direct edit/.test(text)
-      ? "Done: I edited §7 and §12 directly. Liability is now capped at 12 months' fees, and indemnities sit under the same cap."
-      : "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
+  proposed: () => "I suggested one year's fees as the cap in §7, and put §12 under the same cap. Please review it.",
+  executed: () => "Your approval rules let me apply this directly: §7 now caps liability at 12 months' fees, and §12 puts indemnities under the same cap.",
   denied: (text) =>
     `I could not change the contract: ${text.match(/Rule for .*?: edits are not allowed\./g)?.join(" ") ?? text} §7 and §12 still set different caps; please update them or change the rule.`,
   error: () => "I could not edit §7 and §12: the text I quoted is no longer in the contract, so the caps may already match.",
@@ -197,15 +196,17 @@ function ticketWorkStep(prompt: string, turn: number, results: ToolOutcome[]): T
       [call("finish", { outcome: "done", summary: said })],
     ]);
   }
-  // "@agent close this": move it to done. On a ticket that is not the agent's, the engine refuses, and the agent says why.
-  if (/\bclose\b/i.test(asked)) {
+  // "@agent close this", "@agent give this to Alex": try it, then say what the engine decided: applied, a proposal or refused.
+  const to = /\b(?:give|assign|hand)\b.*\bto\s+(Sam|Alex)\b/i.exec(asked)?.[1];
+  if (to || /\bclose\b/i.test(asked)) {
     const result = results.find((r) => r.name === "update_ticket");
     const refused = result && (result.isError || result.status === "denied" || /^Denied/.test(result.text));
-    const said = !result ? "" : refused ? `I can't close it: ${result.text.replace(/^Denied:\s*/, "")}` : "Closed.";
+    const waits = result && /^Proposal/i.test(result.text);
+    const said = !result ? "" : refused ? `I can't do that: ${result.text.replace(/^Denied:\s*/, "").replace(/\s*Do not retry[^]*$/, "")}` : waits ? "I suggested it. Accept it here on the ticket and it's done." : to ? `It's ${to}'s now.` : "Closed.";
     return step([
-      [call("update_ticket", { ticketId, status: "done" })],
+      [call("update_ticket", { ticketId, ...(to ? { owner: to[0]!.toUpperCase() + to.slice(1).toLowerCase() } : { status: "done" }) })],
       [call("comment_on_ticket", { ticketId, body: said })],
-      [call("finish", { outcome: refused ? "failed" : "done", summary: refused ? "Could not close the ticket: it is not mine." : "Closed the ticket." })],
+      [call("finish", { outcome: "done", summary: refused ? "Refused by the ticket's rules; said why." : waits ? "Suggested it; waits for approval." : said })],
     ]);
   }
   // A tag that does not hand the agent the ticket: say what it can do.
@@ -254,109 +255,6 @@ function ticketWorkStep(prompt: string, turn: number, results: ToolOutcome[]): T
   return step(steps, offset);
 }
 
-/**
- * The shifts demo's script. In the chat: "Maria is out Thursday, cover her shift" (time off, then cover: applied at
- * once). In a shift's note: "@agent find someone to swap" (taking a shift from someone who can work it: a proposal)
- * and "@agent give this one to Lena anyway" (over her hours: refused, so it says who could take it instead).
- */
-const WEEKDAYS: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
-
-/**
- * The shifts chat. It reads the request loosely: a name, a day, morning or evening, and what is wanted.
- * "Maria is out (Thursday)": time off, then cover; with no day, her next shift from today. "Find someone to swap Jonas's Tuesday evening": the best cover.
- * "Give Saturday evening to Lena": that person. Replies are one line.
- */
-function shiftsStep(prompt: string, turn: number, results: ToolOutcome[]): ToolCall[] {
-  const text = field(prompt, "text") ?? "";
-  const context = prompt.slice(Math.max(0, prompt.indexOf("## Context")));
-  const say = (body: string) => call("reply_in_chat", { body });
-  const finish = (summary: string, outcome = "done") => [call("finish", { outcome, summary })];
-  const at = (steps: ToolCall[][]) => steps[Math.min(turn, steps.length - 1)]!;
-
-  // The week, from the context: every shift with who works it, and the people.
-  const shifts = [...context.matchAll(/"id":\s*"(\w+?)_(\w+?)_(\w+?)"[^}]*?"person":\s*(null|"(\w+)")/g)].map((m) => ({ id: `${m[1]}_${m[2]}_${m[3]}`, day: m[1]!, slot: m[2]!, role: m[3]!, person: m[5] ?? null }));
-  const people = [...new Set([...context.matchAll(/"name":\s*"(\w+)",\s*"roles"/g)].map((m) => m[1]!))];
-  // What the request names.
-  const words = text.toLowerCase();
-  const named = people.filter((p) => new RegExp(`\\b${p}\\b`, "i").test(text)).sort((a, b) => words.indexOf(a.toLowerCase()) - words.indexOf(b.toLowerCase()));
-  const day = Object.keys(WEEKDAYS).find((d) => new RegExp(`\\b${d}(${WEEKDAYS[d]!.slice(3).toLowerCase()})?\\b`).test(words));
-  const slot = /\bmorning\b/.test(words) ? "morning" : /\b(evening|night)\b/.test(words) ? "evening" : undefined;
-  const role = /\bkitchen\b/.test(words) ? "kitchen" : /\bcounter\b/.test(words) ? "counter" : undefined;
-  const shiftFor = (holder?: string) =>
-    shifts
-      .filter((s) => (!day || s.day === day) && (!slot || s.slot === slot) && (!role || s.role === role) && (!holder || s.person === holder) && (!/\bopen\b/.test(words) || s.person === null))
-      .sort((a, b) => Number(a.person !== null) - Number(b.person !== null))
-      .find(() => day || holder || /\bopen\b/.test(words));
-  const label = (s: { day: string; slot: string }) => `${WEEKDAYS[s.day]} ${s.slot}`;
-
-  // What the tools said: who is free (fewest hours first), and what the engine decided about the change.
-  const free = [...(results.find((r) => r.name === "find_available")?.text ?? "").matchAll(/"name":"(\w+)"/g)].map((m) => m[1]!);
-  const change = results.find((r) => r.name === "assign_shift");
-  const decided = !change ? undefined : change.text.startsWith("Proposal") ? "proposed" : change.text.startsWith("Denied") || change.isError ? "denied" : "executed";
-  const reason = (change?.text ?? "").replace(/^Denied:\s*/, "").replace(/\s*Leave the shift.*$/s, "");
-  const outcome = (s: { day: string; slot: string; person: string | null }, to: string) =>
-    decided === "executed" ? `Done: ${to} takes ${label(s)}.`
-    : decided === "proposed" ? `${to} could take ${label(s)}. ${s.person} can still work it, so it's yours to accept on the grid.`
-    : `I can't: ${reason}`;
-
-  // "Give Saturday evening to Lena": that person, if the rules allow it.
-  const to = /\b(?:give|assign|put|move)\b/i.test(text) ? named.find((p) => new RegExp(`\\b(?:to|give|assign|put)\\s+${p}\\b`, "i").test(text)) : undefined;
-  if (to) {
-    const shift = shiftFor(named.find((p) => p !== to));
-    if (!shift) return at([[say(`Which shift should ${to} take? Say the day, e.g. "Saturday evening".`)], finish("Asked which shift.")]);
-    return at([
-      [call("assign_shift", { shiftId: shift.id, person: to })],
-      decided === "denied" ? [call("find_available", { shiftId: shift.id })] : [say(outcome(shift, to))],
-      decided === "denied" ? [say(`${outcome(shift, to)} ${free.length ? `${free.slice(0, 2).join(" or ")} could take it.` : "Nobody else can either."}`)] : finish(`Handled ${label(shift)}.`),
-      finish(`Could not give ${label(shift)} to ${to}.`),
-    ]);
-  }
-
-  // "Maria is out (on Thursday), cover her shift": time off, then cover.
-  const person = /\b(out|off|sick|ill|away|can'?t|cannot|won'?t)\b/i.test(text) ? named[0] : undefined;
-  if (person) {
-    // With no day: today, or their next shift from today.
-    const order = Object.keys(WEEKDAYS);
-    const from = order.indexOf(field(prompt, "today") ?? "mon");
-    const theirs = shifts.filter((s) => s.person === person).sort((a, b) => ((order.indexOf(a.day) - from + 7) % 7) - ((order.indexOf(b.day) - from + 7) % 7));
-    const shift = theirs.find((s) => !day || s.day === day);
-    const off = day ?? shift?.day;
-    if (!off) return at([[say(`${person} has no shifts this week, so there's nothing to cover.`)], finish("Nothing to cover.")]);
-    const dayName = WEEKDAYS[off]!;
-    if (!shift) {
-      return at([
-        [call("set_time_off", { person, day: off })],
-        [say(`Noted: ${person} is off ${dayName}. No shift to cover.`)],
-        finish(`Recorded ${person}'s day off.`),
-      ]);
-    }
-    return at([
-      [call("report_progress", { message: `Marking ${person} off ${dayName}…` }), call("set_time_off", { person, day: off })],
-      [call("report_progress", { message: `Finding cover for ${label(shift)}…` }), call("find_available", { shiftId: shift.id })],
-      free[0] ? [call("assign_shift", { shiftId: shift.id, person: free[0] })] : [say(`${person} is off ${dayName}, but nobody is free for the ${shift.slot} shift.`)],
-      free[0] ? [say(decided === "executed" ? `Done: ${person} is off ${dayName}, and ${free[0]} takes the ${shift.slot} shift.` : `${person} is off ${dayName}. ${outcome(shift, free[0])}`)] : finish(`Found nobody to cover ${label(shift)}.`),
-      finish(`Recorded ${person}'s day off and covered ${label(shift)}.`),
-    ]);
-  }
-
-  // "Find someone to swap Jonas's Tuesday evening": the best cover, which the engine may hold for the manager.
-  if (/\b(swap|cover|someone|somebody|replace|fill|find)\b/i.test(text)) {
-    const shift = shiftFor(named[0]);
-    if (!shift) return at([[say(`Which shift? Say the day and morning or evening, e.g. "Jonas's Tuesday evening".`)], finish("Asked which shift.")]);
-    return at([
-      [call("report_progress", { message: `Finding someone for ${label(shift)}…` }), call("find_available", { shiftId: shift.id })],
-      free[0] ? [call("assign_shift", { shiftId: shift.id, person: free[0] })] : [say(`Nobody is free for ${label(shift)}.`)],
-      free[0] ? [say(outcome(shift, free[0]))] : finish(`Found nobody for ${label(shift)}.`),
-      finish(decided === "proposed" ? `Proposed ${free[0]} for ${label(shift)}.` : `Handled ${label(shift)}.`),
-    ]);
-  }
-
-  return at([
-    [say(`I'm the scripted agent: try "Maria is out" or "Give Saturday evening to Lena". A real model takes anything.`)],
-    finish("The scripted agent has no scenario for this request.", "failed"),
-  ]);
-}
-
 /** The tool calls for the next model turn. */
 export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: ScriptInput): ToolCall[] {
   // New input came back from finish: handle its newest request as a run of its own, from the step reached since.
@@ -372,8 +270,6 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       results: results.slice(newAt + 1),
     });
   }
-  // The shifts demo (examples/shifts): a café's week. Three requests, each following what the engine's policy decides.
-  if (tools.includes("assign_shift") && tools.includes("find_available")) return shiftsStep(prompt, turn, results);
   if (tools.includes("create_file") && tools.includes("update_ticket")) return ticketWorkStep(prompt, turn, results);
   // The first tutorial (tutorials/1-hello-agent.ipynb): greet the guest by name, with what the app knows about them.
   if (tools.includes("say_hello")) {

@@ -4,7 +4,7 @@ The decisions Substation v0 is built on. They are binding: when a change would b
 
 ## What it is
 
-Substation is the plumbing between an app's own items (documents, tickets, shifts) and the agent harness that does the work. It is not an agent loop, and it never calls a model. A harness runs the agent; Substation:
+Substation is the plumbing between an app's own items (documents, tickets, quotes) and the agent harness that does the work. It is not an agent loop, and it never calls a model. A harness runs the agent; Substation:
 
 - turns a person's change ("someone tagged @agent in a comment") into a run with the right context,
 - gives the harness tools that are checked against a policy on every call,

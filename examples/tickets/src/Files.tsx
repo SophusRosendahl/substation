@@ -9,15 +9,15 @@ function download(file: WorkspaceFile) {
 }
 
 /** The agent's workspace: one folder of Markdown files. People read and download them; the agent writes them. */
-export function Files() {
+export function Files({ open: first }: { open?: string | undefined }) {
   const [files, , error] = useLoad(api.files);
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState(first);
   const file = files?.find((f) => f.name === open) ?? files?.[0];
   return (
     <div className="files">
       <header>
         <h1>Agent's files</h1>
-        <p className="hint">The agent keeps its work here: one folder, Markdown only. You can read and download every file.</p>
+        <p className="hint">The agent keeps its work here. On your machine it is the folder <code>examples/tickets/data/files</code>.</p>
       </header>
       {error && <p role="alert">{error}</p>}
       <div className="files-body">

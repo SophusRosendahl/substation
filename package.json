@@ -12,15 +12,14 @@
   "scripts": {
     "postinstall": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
     "build": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
-    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/shifts examples/tickets examples/documents examples/quotes && tsc -p tests && substation check examples/*",
+    "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/tickets examples/documents examples/quotes && tsc -p packages/tsconfig.test.json && substation check examples/*",
     "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
     "dev": "npm run dev -w documents",
-    "dev:shifts": "npm run dev -w shifts",
     "dev:tickets": "npm run dev -w tickets",
     "dev:documents": "npm run dev -w documents",
     "dev:quotes": "npm run dev -w quotes",
     "tutorials": "uvx --from jupyterlab jupyter lab tutorials",
-    "e2e": "node --import tsx --test --test-concurrency=1 --test-force-exit --no-warnings tests/*.test.ts"
+    "e2e": "node --import tsx --test --test-concurrency=1 --test-force-exit --no-warnings examples/*/test/e2e.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
