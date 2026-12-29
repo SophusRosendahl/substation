@@ -153,10 +153,10 @@ const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropi
 
 /**
  * The model for SUBSTATION_HARNESS=claude-agent. It speaks the Anthropic Messages
- * API, so: "anthropic/<id>", "alibaba/<id>" (Qwen behind Alibaba's
- * Anthropic-compatible endpoint), or "mock" (the scripted scenarios served
+ * API, so: "anthropic/<id>", "alibaba/<id>" (Qwen) and "fireworks/<id>" (both behind
+ * Anthropic-compatible endpoints), or "mock" (the scripted scenarios served
  * over HTTP by mock-server.ts). Default, from the app's .env: ANTHROPIC_API_KEY, then
- * DASHSCOPE_API_KEY, then the mock.
+ * DASHSCOPE_API_KEY, then FIREWORKS_API_KEY, then the mock.
  */
 export async function pickClaudeAgentModel(log: (line: string) => void): Promise<ClaudeAgentChoice> {
   const choice = process.env.SUBSTATION_MODEL ?? (chosen("ANTHROPIC_API_KEY") ? `anthropic/${CLAUDE_DEFAULT}` : chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen(FIREWORKS_KEY) ? "fireworks/" : "mock");
@@ -204,8 +204,8 @@ export interface OpenAIChoice {
 /**
  * The model for the Python harnesses (Hermes, the NeMo Agent Toolkit). Both
  * speak the OpenAI Chat Completions API, so: "alibaba/<id>" (Qwen, DASHSCOPE_BASE_URL picks the
- * region), "openai/<id>", or "mock" (the scripted scenarios served over HTTP
- * by mock-server.ts). Default, from the app's .env: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then the mock.
+ * region), "openai/<id>", "fireworks/<id>", or "mock" (the scripted scenarios served over HTTP
+ * by mock-server.ts). Default, from the app's .env: DASHSCOPE_API_KEY, then OPENAI_API_KEY, then FIREWORKS_API_KEY, then the mock.
  */
 export async function pickOpenAIModel(harness: string, log: (line: string) => void): Promise<OpenAIChoice> {
   const choice = process.env.SUBSTATION_MODEL ?? (chosen(ALIBABA_KEY) ? `alibaba/${ALIBABA_DEFAULT}` : chosen("OPENAI_API_KEY") ? "openai/gpt-5.4-mini" : chosen(FIREWORKS_KEY) ? "fireworks/" : "mock");

@@ -5,7 +5,8 @@
 `Substation`: the one object an app starts Substation with. It keeps the event log, checks every tool call against its policy, runs the agent on the harness and model you pick, and serves your app.
 
 ```bash
-npm install @substation-ai/engine @substation-ai/react   # the server and the page: all an app needs
+npm install @substation-ai/engine @substation-ai/react zod
+npm install -D vite tsx        # to serve the page, and to run TypeScript
 ```
 
 ```ts
@@ -24,10 +25,10 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 
 | | |
 | --- | --- |
-| `new Substation({ interactions, api, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
-| `station.serve({ app, port, host })` | Vite in development, the `dist` build with `NODE_ENV=production`. Without `app`: no front end, only the engine, your API and the agent. Listens on localhost unless told otherwise |
+| `new Substation({ interactions, api, intent, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
+| `station.serve({ app, port, host, hint })` | Vite in development, the `dist` build with `NODE_ENV=production`. Without `app`: no front end, only the engine, your API and the agent. Listens on localhost unless told otherwise |
 | `station.record(event)` | Record a person's change from server code (`ctx.station` in an API route) |
-| `station.runs(ref)`, `station.run(id)`, `station.waitForAgent(ref)` | Read what the agent did |
+| `station.runs(ref)`, `station.run(id)`, `station.waitForAgent(ref)`, `station.events(ref)` | Read what the agent did, and the event log |
 | `station.stop()` | Finish the calls in progress, then close |
 
 ## The `substation` command
@@ -36,9 +37,10 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 npx substation check        # in an app's folder: is its agent wired correctly?
 npx substation intent       # write or refresh agent/intent.yaml: input types and their tools, for you to add cases
 npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model)
+npx substation setup        # ask who plays the agent (the mock, or a real model and its key) and save it in .env
 ```
 
-It loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema. Each issue states its fix. It needs `tsx` in the app.
+`check` loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema. Each issue states its fix.
 
 `agent/intent.yaml` holds what the agent should do, by example: for each input type, cases of a specific input and the right output. The agent's instructions are written from the cases, and `substation eval` plays them. Pass it as `new Substation({ intent: new URL("./intent.yaml", import.meta.url) })`.
 
@@ -52,10 +54,10 @@ import { startApp } from "@substation-ai/engine/testing";
 const app = await startApp(new URL("..", import.meta.url));   // the folder with server.ts
 after(() => app.stop());
 await app.post("/api/tickets/t_1/comments", { body: "@agent take this one" });
-await app.until("the ticket in review", async () => (await app.json("/api/tickets/t_1")).status === "in_review");
+await app.until("the ticket done", async () => (await app.json("/api/tickets/t_1")).status === "done");
 ```
 
-It starts the app as `npm run dev` does, on the mocked model, a free port and a throwaway data folder. `app.runs(target)`, `app.detail(runId)` and `app.events(target)` read what the agent did. The repo's own end-to-end tests (`tests/`) are written with it.
+It starts the app as `npm run dev` does, on the mocked model, a free port and a throwaway data folder. `app.runs(target)`, `app.detail(runId)` and `app.events(target)` read what the agent did. The example apps' end-to-end tests (`examples/*/test/e2e.ts`) are written with it.
 
 ## Also here
 
