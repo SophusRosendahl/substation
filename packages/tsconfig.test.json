@@ -8,5 +8,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["*/test", "../examples/*/test"]
+  "include": ["*/test", "../examples/*/test", "../tutorials/test"]
 }

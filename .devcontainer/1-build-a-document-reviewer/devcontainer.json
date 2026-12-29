@@ -1,15 +1,15 @@
 {
-  "name": "Tutorial 2: Connect the front end",
+  "name": "Tutorial 1: Build a document reviewer",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
   // Lets `gh codespace ssh` in.
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
   // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages, before the editor opens.
   "onCreateCommand": "bash .devcontainer/setup.sh",
   // Opens the notebook. Not with Codespaces' `openFiles`: that is too early for the notebook editor, and shows raw JSON.
-  "postAttachCommand": "code tutorials/2-connect-the-front-end.ipynb",
+  "postAttachCommand": "code tutorials/1-build-a-document-reviewer.ipynb",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
-  "forwardPorts": [5182],
-  "portsAttributes": { "5182": { "label": "Notebook 2's page", "onAutoForward": "notify" } },
+  "forwardPorts": [5181],
+  "portsAttributes": { "5181": { "label": "Your document reviewer", "onAutoForward": "notify" } },
   "customizations": {
     "vscode": {
       "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],

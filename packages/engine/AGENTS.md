@@ -101,7 +101,7 @@ await station.serve({ app: import.meta.dirname, port: Number(process.env.PORT) |
 - The tools run in this process, so they can call the same functions your routes call, also when the data is in memory.
 - An API that is not Express, or not JavaScript: leave `api` out and keep Vite's proxy to it, and let the tools and resolvers call it with `fetch`. In production, put both behind your own reverse proxy.
 
-An app installs two packages, plus `zod`, and `vite` and `tsx` as dev dependencies to run it. Everything for the server comes from `@substation-ai/engine` (`Substation`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react` (its README lists the components). The worker and the default harness come with the engine.
+An app installs two packages, plus `zod`, and `vite` and `tsx` as dev dependencies to run it. Everything for the server comes from `@substation-ai/engine` (`Substation`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react` (its README lists the components: templates such as `CommentPane` and `Proposals`, to use before writing your own). The worker and the default harness come with the engine.
 
 ## Adding something the agent can do
 

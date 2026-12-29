@@ -1,0 +1,19 @@
+/** The contract: a title and 13 sections. */
+export const contract = {
+  title: "Master Services Agreement — Northwind Ltd",
+  sections: [
+    { id: "s1", text: "1. Definitions. Capitalised terms have the meanings given in this Section 1. \"Services\" means the hosted software services described in the Order Form. \"Fees\" means the amounts payable by Customer under the Order Form." },
+    { id: "s2", text: "2. Services. Supplier shall provide the Services in accordance with this Agreement and the service levels in Schedule 2." },
+    { id: "s3", text: "3. Fees and Payment. Customer shall pay the Fees within thirty (30) days of the date of each invoice. Late amounts bear interest at one percent (1%) per month." },
+    { id: "s4", text: "4. Term. This Agreement starts on the Effective Date and continues for an initial term of twelve (12) months, renewing automatically for successive twelve (12) month terms unless either party gives sixty (60) days' notice." },
+    { id: "s5", text: "5. Confidentiality. Each party shall keep the other party's Confidential Information secret and use it only to perform this Agreement." },
+    { id: "s6", text: "6. Data Protection. Supplier shall process Customer personal data only on Customer's documented instructions and in accordance with the Data Processing Addendum." },
+    { id: "s7", text: "7. Limitation of Liability. Except for breaches of Section 5, each party's total aggregate liability arising out of or relating to this Agreement shall not exceed two (2) times the fees paid by Customer in the twenty-four (24) months preceding the claim. Neither party is liable for indirect or consequential loss." },
+    { id: "s8", text: "8. Warranties. Supplier warrants that the Services will perform materially in accordance with the documentation." },
+    { id: "s9", text: "9. Intellectual Property. Each party retains all rights in its pre-existing intellectual property. Customer owns all Customer Data." },
+    { id: "s10", text: "10. Suspension. Supplier may suspend the Services if undisputed Fees remain unpaid for more than thirty (30) days after written notice." },
+    { id: "s11", text: "11. Termination. Either party may terminate this Agreement for material breach not cured within thirty (30) days of written notice." },
+    { id: "s12", text: "12. Indemnification. Supplier shall defend and indemnify Customer against third-party claims alleging that the Services infringe intellectual property rights. Supplier's indemnification obligations are subject to a cap of three (3) times the fees paid in the twelve (12) months preceding the claim, notwithstanding Section 7." },
+    { id: "s13", text: "13. Governing Law. This Agreement is governed by the laws of England and Wales." },
+  ],
+};

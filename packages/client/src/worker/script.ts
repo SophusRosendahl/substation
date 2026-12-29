@@ -17,7 +17,8 @@
  * - "@agent implement the first comment" on the contract: take the earliest
  *   comment in other_comments that asks for a number of days on a passage
  *   like "thirty (30) days", and propose that change.
- * - hello (tutorials/1-hello-agent.ipynb): greet the guest who arrived with say_hello.
+ * - document reviewer (tutorials/1-build-a-document-reviewer.ipynb): one liability cap in §7 and §12, as two suggestions.
+ * - team chat (tutorials/2-switch-the-harness.ipynb): ask for how many people, then book the table.
  * - tickets (examples/tickets, tutorials/3-from-intent-to-action.ipynb): do a ticket and write the work in a file,
  *   close one, give one to someone, delete a file.
  * - quotes (examples/quotes): Crumb & Co.'s food trucks, in food-truck.ts.
@@ -261,6 +262,50 @@ function ticketWorkStep(prompt: string, turn: number, results: ToolOutcome[]): T
   return step(steps, offset);
 }
 
+/** The document reviewer's agent: suggests one liability cap for §7 and §12, and says so in a comment. */
+function reviewerStep(prompt: string, turn: number): ToolCall[] {
+  const asked = [...prompt.matchAll(/"text":\s*"((?:[^"\\]|\\.)*@agent(?:[^"\\]|\\.)*)"/g)].at(-1)?.[1] ?? "";
+  const say = (text: string, summary: string) => [[call("reply", { text })], [call("finish", { outcome: "done", summary })]];
+  const steps = !/liabilit|\bcap\b/i.test(asked) || isQuestion(asked)
+    ? say(`I'm the scripted agent, so I only know the comment from the tutorial. To ask me anything else, ${REAL_MODEL}.`, "Explained what the scripted agent can do.")
+    : !prompt.includes(S7_OLD) || !prompt.includes(S12_OLD)
+      ? say("Sections 7 and 12 are changed already.", "Nothing left to change.")
+      : [
+          [call("report_progress", { message: "Reading sections 7 and 12…" })],
+          [call("change_text", { find: S7_OLD, replace: S7_NEW }), call("change_text", { find: S12_OLD, replace: S12_NEW })],
+          ...say("I suggested the same limit in sections 7 and 12. Please review it.", "Suggested one limit for sections 7 and 12."),
+        ];
+  return steps[Math.min(turn, steps.length - 1)]!;
+}
+
+/** The team chat's agent: asks for how many people, then books the table. A harness that waits gets the answer in the same run; else it comes with a continuation run. */
+function chatStep(prompt: string, turn: number, results: ToolOutcome[]): ToolCall[] {
+  const context = prompt.slice(Math.max(0, prompt.indexOf("## Context")));
+  const asked = [...context.matchAll(/"text":\s*"((?:[^"\\]|\\.)*@agent(?:[^"\\]|\\.)*)"/g)].at(-1)?.[1] ?? "";
+  if (!/\btable\b/i.test(asked)) {
+    const honest = [[call("post_message", { text: `I'm the scripted agent, so I only know the message from the tutorial. To ask me anything else, ${REAL_MODEL}.` })], [call("finish", { outcome: "done", summary: "Explained what the scripted agent can do." })]];
+    return honest[Math.min(turn, 1)]!;
+  }
+  const PEOPLE = /(\d+) people/;
+  const askedAt = results.findIndex((r) => r.name === "request_approval" && PEOPLE.test(r.text));
+  const people = Number(PEOPLE.exec(askedAt >= 0 ? results[askedAt]!.text : (prompt.split("## Continuation")[1] ?? asked))?.[1]);
+  if (!people) {
+    const ask = [
+      [call("request_approval", { question: "For how many people?", options: ["2 people", "4 people", "6 people"] })],
+      [call("finish", { outcome: "needs_input", summary: "Asked for how many people." })],
+    ];
+    return ask[Math.min(turn, ask.length - 1)]!;
+  }
+  const day = /\b(today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.exec(asked)?.[1] ?? "Friday";
+  const book = [
+    [call("book_table", { day, people })],
+    [call("post_message", { text: `Your table for ${people} on ${day} is booked.` })],
+    [call("finish", { outcome: "done", summary: `Booked a table for ${people} on ${day}.` })],
+  ];
+  // The question took the first turn of a run that waited for its answer.
+  return book[Math.min(askedAt >= 0 ? turn - 1 : turn, book.length - 1)]!;
+}
+
 /** The tool calls for the next model turn. */
 export function scriptedStep(input: ScriptInput): ToolCall[] {
   const { systemPrompt: prompt, tools, turn, results } = input;
@@ -278,15 +323,10 @@ export function scriptedStep(input: ScriptInput): ToolCall[] {
     });
   }
   if (tools.includes("create_file") && tools.includes("update_ticket")) return ticketWorkStep(prompt, turn, results);
-  // The first tutorial (tutorials/1-hello-agent.ipynb): greet the guest by name, with what the app knows about them.
-  if (tools.includes("say_hello")) {
-    const [guestId, name, city] = ["id", "name", "from"].map((key) => field(prompt, key));
-    const hello = [
-      [call("say_hello", { guestId, message: `Hello ${name}, welcome! I hope the trip from ${city} was easy.` })],
-      [call("finish", { outcome: "done", summary: `Said hello to ${name}.` })],
-    ];
-    return hello[Math.min(turn, hello.length - 1)]!;
-  }
+  // The document reviewer (tutorials/1-build-a-document-reviewer.ipynb): one liability cap in both clauses.
+  if (tools.includes("change_text") && tools.includes("reply")) return reviewerStep(prompt, turn);
+  // The team chat (tutorials/2-switch-the-harness.ipynb).
+  if (tools.includes("book_table") && tools.includes("post_message")) return chatStep(prompt, turn, results);
   // An interaction that says "A person tagged you on this <item>.": the tickets scenarios, else an honest answer.
   const tagged = /A person tagged you on this (\w+)\./.exec(prompt);
   if (tagged) {

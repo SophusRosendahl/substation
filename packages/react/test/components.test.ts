@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ApprovalRequest, Proposal, RunDetailEntry, RunView } from "@substation-ai/core";
-import { SubstationProvider, AgentStatus, useAgentic, type Agentic, type PersonChange, MentionText, Proposals, Questions, RunEffects, runEffects, TextDocument, type SubstationBrowserClient, type ToolCallView } from "../dist/index.js";
+import { SubstationProvider, AgentStatus, CommentPane, useAgentic, useSubstation, type Agentic, type PersonChange, MentionText, editsOf, Proposals, Questions, RunEffects, runEffects, TextDocument, type SubstationBrowserClient, type ToolCallView } from "../dist/index.js";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const loaded = <T>(data: T) => ({ data, loading: false, error: undefined });
@@ -166,4 +166,25 @@ test("useAgentic: a change named like a field it returns says what to rename", (
     return null;
   }
   assert.throws(() => html(fakeClient({}), h(Bad)), /clashes with a field.*Name the change for what happened/);
+});
+
+test("editsOf reads a list of edits, one edit, and nothing else", () => {
+  const edit = { find: "two", replace: "one" };
+  assert.deepEqual(editsOf({ edits: [edit] }), [edit]);
+  assert.deepEqual(editsOf(edit), [edit]);
+  assert.deepEqual([editsOf({ body: "Hi" }), editsOf(undefined)], [[], []]);
+});
+
+test("without a provider the hooks work, and the person is You", () => {
+  let who: string | undefined;
+  const Page = () => ((who = useSubstation().user.name), useAgentic("contract:1").active ? "busy" : "idle");
+  assert.equal(renderToStaticMarkup(h(Page)), "idle");
+  assert.equal(who, "You");
+});
+
+test("CommentPane shows a form and the app's comments, with @agent marked", () => {
+  const out = html(fakeClient({}), h(CommentPane, { comments: [{ author: "Sam", text: "@agent fix this" }, { author: "Agent", text: "Done" }], onComment: () => {} }));
+  for (const part of ["<textarea", "<b>Sam</b>", "fix this", "<b>Agent</b>", "Done"]) assert.ok(out.includes(part), part);
+  assert.equal(out.match(/data-substation="comment"/g)!.length, 2);
+  assert.equal(out.match(/data-substation="mention"/g)!.length, 1);
 });

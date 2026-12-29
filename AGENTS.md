@@ -17,8 +17,8 @@ Substation connects an app's items (tickets, documents, comments) to an agent ha
 
 - `packages/core`: the contract and the three define helpers. [README](packages/core/README.md)
 - `packages/engine`: `Substation`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
-- `packages/react`: `useAgentic`, hooks and components for the agent's work. [README](packages/react/README.md)
-- `packages/kits`: ready-made agent modules (text documents, comment threads, work in steps). Use one before writing your own. [README](packages/kits/README.md)
+- `packages/react`: `useAgentic`, hooks, and the templates for the page (components, e.g. `CommentPane`, `Proposals`). [README](packages/react/README.md)
+- `packages/kits`: the templates for the agent (text documents, comment threads, work in steps). Use one before writing your own. [README](packages/kits/README.md)
 - `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
 - `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
 - `examples/`: complete apps, all with the same layout ([README](examples/README.md)). `tickets` (`npm run dev:tickets`): the shortest app, a board where the agent owns tickets and keeps its work in Markdown files, and one policy applies, proposes or refuses. `documents` (`npm run dev:documents`): the lead demo, the agent's edits as tracked changes that a person accepts, on the kits. `quotes` (`npm run dev:quotes`): a food truck company's quotes, work in steps that people sign off. `examples/theme` is the stylesheet they share, not an app.

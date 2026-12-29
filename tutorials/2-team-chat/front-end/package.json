@@ -1,0 +1,6 @@
+{
+  "name": "my-chat",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "rm -rf data && vite" }
+}

@@ -92,6 +92,10 @@ test("native hook: long-poll delivers the answer to the waiting run, no continua
   const engine = setup();
   const pkg = await startRun(engine);
   const request = await engine.requestApproval(pkg.run.id, { question: "Affects 40 contracts — go ahead?", options: ["Yes", "No"] });
+  // The question is a step of the run, as when a harness asks with request_approval.
+  const step = (await engine.run(pkg.run.id)).detail.at(-1);
+  assert.ok(step?.kind === "tool_call" && step.tool === "request_approval");
+  assert.deepEqual(step.input, { question: "Affects 40 contracts — go ahead?", options: ["Yes", "No"] });
   assert.equal(request.source, "harness");
   assert.equal(request.target, "comment:c1", "defaults to the run's artifact");
   assert.equal((await engine.run(pkg.run.id)).run.status, "awaiting_approval");

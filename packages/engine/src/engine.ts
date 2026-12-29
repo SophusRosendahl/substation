@@ -1002,6 +1002,12 @@ export function createEngine(options: EngineOptions): Engine {
       ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt).toISOString() } : {}),
     };
     await storage.insertApproval(approval);
+    // A harness's own question is a step of the run too, like a request_approval call, so runs read the same on every harness.
+    if (source === "harness") {
+      const asked = { question: approval.question, ...(approval.options ? { options: approval.options } : {}) };
+      const result = withText({ status: "executed", output: { approvalId: approval.id } }, "request_approval");
+      await storage.addDetail(run.id, { kind: "tool_call", ts: approval.createdAt, tool: "request_approval", input: asked, result });
+    }
     await emit({
       artifact: `approval:${approval.id}`,
       change: "created",

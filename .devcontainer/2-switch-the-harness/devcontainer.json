@@ -1,13 +1,15 @@
 {
-  "name": "Tutorial 1: Hello, agent",
+  "name": "Tutorial 2: Switch the harness",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
   // Lets `gh codespace ssh` in.
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
   // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages, before the editor opens.
   "onCreateCommand": "bash .devcontainer/setup.sh",
   // Opens the notebook. Not with Codespaces' `openFiles`: that is too early for the notebook editor, and shows raw JSON.
-  "postAttachCommand": "code tutorials/1-hello-agent.ipynb",
+  "postAttachCommand": "code tutorials/2-switch-the-harness.ipynb",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
+  "forwardPorts": [5182],
+  "portsAttributes": { "5182": { "label": "Your team chat", "onAutoForward": "notify" } },
   "customizations": {
     "vscode": {
       "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],

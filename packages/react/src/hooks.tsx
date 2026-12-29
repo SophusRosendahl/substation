@@ -54,6 +54,9 @@ function reveal({ artifact, proposal }: NavigateTo, tries = 20) {
  * link points (a proposal, the artifact a change acted on), so the app can
  * route there; the connector then scrolls to it (see `reveal`). Without it,
  * the components show those places as plain text.
+ *
+ * An app with users needs it, to say who is using the page. Without a provider
+ * the hooks and components connect to `/substation`, and the person is "You".
  */
 export function SubstationProvider({ client, onNavigate, children }: Options & { children: ReactNode }) {
   const value = useMemo(
@@ -63,10 +66,11 @@ export function SubstationProvider({ client, onNavigate, children }: Options & {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-function useCtx() {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("substation hooks and components must be used inside <SubstationProvider client={new SubstationBrowserClient({ user })}>.");
-  return ctx;
+/** Without a provider: one client for the page, on the default path, for an app that does not know its users yet. */
+let unnamed: Options | undefined;
+
+function useCtx(): Options {
+  return useContext(Ctx) ?? (unnamed ??= { client: new SubstationBrowserClient({ user: { kind: "human", id: "you", name: "You" } }) });
 }
 
 export function useSubstation(): SubstationBrowserClient {

@@ -1,0 +1,15 @@
+body { margin: 0; background: #fdfcf8; color: #1c1a17; font: 15px/1.6 system-ui, sans-serif; }
+main { max-width: 640px; margin: 24px auto; padding: 8px 24px 24px; border: 2px solid #1c1a17; background: white; box-shadow: 4px 4px 0 #1c1a17; }
+h1 { font-size: 22px; }
+main > p { margin: 0 0 12px; padding: 8px 12px; border: 2px solid #1c1a17; }
+main > p b { display: block; }
+main > form { display: flex; gap: 8px; margin-top: 16px; }
+main > form input { flex: 1; padding: 8px; border: 2px solid #1c1a17; font: inherit; }
+main > form button { padding: 4px 16px; border: 2px solid #1c1a17; background: #1c1a17; color: white; font-weight: 700; }
+/* The agent's parts from Substation in the look of this page */
+[data-substation] { --substation-border: #1c1a17; --substation-radius: 0; --substation-accent: #1c1a17; }
+/* An answered question goes away: the chat says what came of it. */
+[data-substation="question"]:not([data-status="pending"]) { display: none; }
+/* Under the hood: the agent's runs, side by side, the oldest on the left */
+section { display: flex; flex-flow: row-reverse wrap; align-items: start; gap: 16px; max-width: 1200px; margin: 24px auto; padding: 0 24px; }
+section > div { flex: 1 1 300px; min-width: 0; padding: 12px; border: 2px solid #1c1a17; background: white; }
