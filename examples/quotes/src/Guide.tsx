@@ -24,15 +24,16 @@ interface Task {
 const TASKS: Task[] = [
   {
     title: "Start a quote",
-    how: "Mia turns 8 and wants a taco truck. Click “Use the example email”, then start the quote. The agent reads the email and fills in the party.",
-    at: ["[data-guide=start]:not(:disabled)", "[data-guide=example]"],
+    how: "Mia turns 8, and her dad Jonas writes to you. Paste his message, then start the quote:",
+    copy: "Hi, I'm Jonas Berg (jonas.berg@example.com). Mia turns 8 on 12 June and wants a taco truck, and churros. We'll be 25 kids and 10 grown-ups. Can you do us a good price?",
+    at: ["[data-guide=start]:not(:disabled)", "[data-guide=request]"],
     done: (quote) => quote?.steps[0]?.status === "review" || quote?.steps[0]?.status === "approved",
-    after: "Each field says where it came from. The email gave no place and no allergies, so the agent left them empty and asked. It does not guess.",
+    after: "Each field says where it came from. Jonas gave no place and no allergies, so the agent left them empty and asked. It does not guess.",
   },
   {
     title: "Answer the agent",
-    how: "Fill the gaps by commenting on the step:",
-    copy: "@agent it's in our garden, Elm Road 4, and Mia's cousin can't have nuts",
+    how: "The agent asked you something. Just answer:",
+    copy: "It's in our garden, Elm Road 4, and Mia's cousin can't have nuts",
     at: ["[data-guide=comment]"],
     done: (quote) => !!quote?.steps[0]?.fields.allergies?.value && quote.steps[0].status !== "agent",
     after: "The agent added the place and the allergy, and kept the rest.",
@@ -99,7 +100,7 @@ export function Guide({ quoteId }: { quoteId: string | undefined }) {
         <h2>{title}</h2>
         {!task ? (
           <>
-            <p>A food-truck company that writes its quotes with an AI agent. You are Sam, who takes the bookings.</p>
+            <p>Crumb & Co. rents out food trucks for parties, and writes its quotes with an AI agent. You take the bookings.</p>
             <p>The agent works in three steps: the party, the truck and menu, the quote. After each one it stops, and nothing goes on until you approve.</p>
           </>
         ) : done ? (

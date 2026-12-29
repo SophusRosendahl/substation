@@ -2,4 +2,4 @@
 // (`npm run build && npm start`: the build in dist): its pages, its API, Substation and the agent's worker.
 import { station } from "./agent/station.js";
 
-await station.serve({ app: import.meta.dirname, hint: "click \"Use the example email\", start the quote, then comment: @agent it's in our garden, Elm Road 4, and Mia's cousin can't have nuts" });
+await station.serve({ app: import.meta.dirname, hint: "follow the guide, or write as a customer: birthday for 20 kids on 12 June, with tacos" });

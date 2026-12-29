@@ -12,9 +12,9 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
+import { banner, choose } from "./menu.js";
 
 /** The providers, their key's variable, and the model each runs (the worker's defaults). */
 const PROVIDERS = [
@@ -25,10 +25,10 @@ const PROVIDERS = [
   { name: "Fireworks (open models)", provider: "fireworks", key: "FIREWORKS_API_KEY", model: "kimi-k3" },
 ];
 const HARNESS_CHOICES = [
-  { name: "Pi", harness: "pi" },
-  { name: "Claude Agent SDK", harness: "claude-agent" },
-  { name: "Hermes (needs uv)", harness: "hermes" },
-  { name: "NeMo Agent Toolkit (needs uv)", harness: "nat" },
+  { name: "Pi", note: "the default", harness: "pi" },
+  { name: "Claude Agent SDK", note: "TypeScript", harness: "claude-agent" },
+  { name: "Hermes", note: "Python, needs uv", harness: "hermes" },
+  { name: "NeMo Agent Toolkit", note: "Python, needs uv", harness: "nat" },
 ];
 
 export interface SetupResult {
@@ -114,19 +114,6 @@ function hidden(question: string): Promise<string> {
   });
 }
 
-/** Asks for one of `options` by number; Enter takes the first. */
-async function pick<T extends { name: string }>(rl: ReturnType<typeof createInterface>, question: string, options: T[]): Promise<T> {
-  console.log(`\n  ${question}`);
-  options.forEach((o, i) => console.log(`    ${i + 1}) ${o.name}${i === 0 ? "  (Enter)" : ""}`));
-  for (;;) {
-    const answer = (await rl.question("  > ")).trim();
-    if (!answer) return options[0]!;
-    const n = Number(answer);
-    if (Number.isInteger(n) && options[n - 1]) return options[n - 1]!;
-    console.log(`  Type a number from 1 to ${options.length}.`);
-  }
-}
-
 export async function setup(dir = ".", tryIt = tryModel): Promise<SetupResult> {
   const file = path.resolve(dir, ".env");
   const already = chosen(file);
@@ -144,44 +131,39 @@ export async function setup(dir = ".", tryIt = tryModel): Promise<SetupResult> {
     return { asked: false, summary: "No terminal to ask in: the scripted agent plays the agent. Set a key in .env for a real model." };
   }
 
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const mode = await pick<{ name: string; real: boolean; saved?: ReturnType<typeof savedKeys>[number] }>(rl, "Who plays the agent?", [
-      ...savedKeys(dir).map((saved) => ({ name: `${saved.provider.name}: ${saved.provider.model}, with the key you saved in ${saved.apps.join(" or ")}`, real: true, saved })),
-      { name: "The scripted agent: no key needed, knows the demo's prompts", real: false },
-      { name: "A real model: you need an API key", real: true },
-    ]);
-    const before = existsSync(file) ? readFileSync(file, "utf8") : "";
-    if (!mode.real) {
-      writeFileSync(file, withEnv(before, { SUBSTATION_MODEL: "mock" }));
-      return { asked: true, summary: `The scripted agent it is. Saved in ${file}; remove SUBSTATION_MODEL there to choose again.` };
-    }
-    const provider = mode.saved?.provider ?? await pick(rl, "Which provider? Each comes with its model.", PROVIDERS.map((p) => ({ ...p, name: `${p.name}: ${p.model}` })));
-    const model = `${provider.provider}/${provider.model}`;
-    // The Claude Agent SDK speaks Anthropic's API: Anthropic, or a provider with an Anthropic-compatible endpoint.
-    const harnesses = HARNESS_CHOICES.filter((h) => h.harness !== "claude-agent" || ["anthropic", "alibaba", "fireworks"].includes(provider.provider));
-    const harness = await pick(rl, "Which harness runs the agent?", harnesses);
-    rl.close();
-    const saved = [...(mode.saved?.keys ?? [])];
-    process.env.SUBSTATION_MODEL = model;
-    const values: Record<string, string> = {};
-    for (;;) {
-      let key = saved.shift() ?? "";
-      const typed = !key;
-      while (!key) key = await hidden(`\n  ${provider.key} (hidden, saved only in .env): `);
-      process.env[provider.key] = key;
-      console.log(`\n  Trying ${model}…`);
-      const problem = await tryIt();
-      if (!problem) {
-        values[provider.key] = key;
-        break;
-      }
-      console.log(`  It did not answer: ${problem}`);
-      if (!saved.length) console.log(`  ${typed ? "Check the key and enter it again" : "Enter another key"}, or press Ctrl+C to stop.`);
-    }
-    writeFileSync(file, withEnv(before, { ...values, SUBSTATION_MODEL: model, SUBSTATION_HARNESS: harness.harness }), { mode: 0o600 });
-    return { asked: true, summary: `Saved in ${file} (git ignores it): ${model} on ${harness.name}. Remove SUBSTATION_MODEL and the key there to choose again.` };
-  } finally {
-    rl.close();
+  await banner();
+  const mode = await choose<{ name: string; note: string; real: boolean; saved?: ReturnType<typeof savedKeys>[number] }>("Who plays the agent?", [
+    ...savedKeys(dir).map((saved) => ({ name: saved.provider.name, note: `${saved.provider.model}, your key from ${saved.apps.join(" or ")}`, real: true, saved })),
+    { name: "The scripted agent", note: "no key needed, knows the demo's prompts", real: false },
+    { name: "A real model", note: "you need an API key", real: true },
+  ]);
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (!mode.real) {
+    writeFileSync(file, withEnv(before, { SUBSTATION_MODEL: "mock" }));
+    return { asked: true, summary: `The scripted agent it is. Saved in ${file}; remove SUBSTATION_MODEL there to choose again.` };
   }
+  const provider = mode.saved?.provider ?? await choose("Which provider?", PROVIDERS.map((p) => ({ ...p, note: p.model })));
+  const model = `${provider.provider}/${provider.model}`;
+  // The Claude Agent SDK speaks Anthropic's API: Anthropic, or a provider with an Anthropic-compatible endpoint.
+  const harnesses = HARNESS_CHOICES.filter((h) => h.harness !== "claude-agent" || ["anthropic", "alibaba", "fireworks"].includes(provider.provider));
+  const harness = await choose("Which harness runs the agent?", harnesses);
+  const saved = [...(mode.saved?.keys ?? [])];
+  process.env.SUBSTATION_MODEL = model;
+  const values: Record<string, string> = {};
+  for (;;) {
+    let key = saved.shift() ?? "";
+    const typed = !key;
+    while (!key) key = await hidden(`\n  ${provider.key} (hidden, saved only in .env): `);
+    process.env[provider.key] = key;
+    console.log(`\n  Trying ${model}…`);
+    const problem = await tryIt();
+    if (!problem) {
+      values[provider.key] = key;
+      break;
+    }
+    console.log(`  It did not answer: ${problem}`);
+    if (!saved.length) console.log(`  ${typed ? "Check the key and enter it again" : "Enter another key"}, or press Ctrl+C to stop.`);
+  }
+  writeFileSync(file, withEnv(before, { ...values, SUBSTATION_MODEL: model, SUBSTATION_HARNESS: harness.harness }), { mode: 0o600 });
+  return { asked: true, summary: `Saved in ${file} (git ignores it): ${model} on ${harness.name}. Remove SUBSTATION_MODEL and the key there to choose again.` };
 }

@@ -1,17 +1,16 @@
 /** One interaction per step of a quote. Every export is registered (agent/station.ts). */
 import { defineInteraction, defineResolver } from "@substation-ai/engine";
-import { nameOf } from "@substation-ai/kits";
 import { makePdf, quotes, setMenu } from "./tools.js";
-import { menu as items, people, pricing } from "../server/seed.js";
+import { menu as items, pricing } from "../server/seed.js";
 
 const today = defineResolver({ name: "calendar", resolve: () => ({ today: new Date().toISOString().slice(0, 10), weekday: new Date().toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }) }) });
 
-/** The rules every quote works under: currency, VAT, discounts and who signs them off, the default terms. */
+/** The rules every quote works under: currency, VAT, discounts, the default terms. */
 const terms = defineResolver({
   name: "terms",
   resolve: () => ({
     prices: `${pricing.currency}, ${pricing.vat}% VAT included.`,
-    discounts: `Up to 10% off the truck when the customer asks for a good price; more only when a person asks. Over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)} to sign the menu off too. The maximum is ${pricing.maxDiscount}%.`,
+    discounts: "Up to 10% off the truck when the customer asks for a good price; when your colleague asks for a discount, give exactly that.",
     paymentTerms: pricing.paymentTerms,
     validDays: pricing.validDays,
   }),
@@ -38,8 +37,8 @@ export const menu = defineInteraction({
   context: [quotes.step, terms, menuItems],
   instructions: [
     quotes.instructions("menu"),
-    "Truck and menu: from the approved party (earlierSteps), pick one truck and what it serves, with set_menu: a portion of each food and drink per guest. Avoid everything the guests are allergic to. If allergies are missing, avoid nuts. No discount unless there is a reason (terms.discounts); say why on the line. If a call is refused, do what is allowed and say what you left out.",
-    `Then submit_step. ${SHORT} Name the total and any discount that needs a sign-off.`,
+    "Truck and menu: from the approved party (earlierSteps), pick one truck and what it serves, with set_menu: a portion of each food and drink per guest. Avoid everything the guests are allergic to. If allergies are missing, avoid nuts. If they wish for food that is not on the menu, pick the closest and say in the summary what we don't have. No discount unless there is a reason (terms.discounts); say why on the line. If a call is refused, do what is allowed and say what you left out.",
+    `Then submit_step. ${SHORT} Name the total.`,
   ].join("\n"),
   tools: [setMenu, quotes.submitStep],
 });
@@ -50,7 +49,7 @@ export const quote = defineInteraction({
   context: [quotes.step, terms],
   instructions: [
     quotes.instructions("quote"),
-    `The quote: make the PDF with make_pdf, with the default terms unless the customer or a comment asks for others, and an email to the customer signed by step.flow.owner at Crumb & Co. Then submit_step. ${SHORT}`,
+    `The quote: make the PDF with make_pdf, with the default terms unless the customer or a comment asks for others, and an email to the customer signed by Crumb & Co. Then submit_step. ${SHORT}`,
   ].join("\n"),
   tools: [makePdf, quotes.submitStep],
 });

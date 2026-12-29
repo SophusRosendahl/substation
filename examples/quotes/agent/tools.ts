@@ -2,13 +2,13 @@
  * The quote workflow: the workflowSteps kit on the app's quotes, with three
  * steps (the party, truck and menu, the quote), and the two tools only this
  * app has. Two rules here hold whichever model plays the agent: nothing a
- * guest is allergic to gets on the menu, and no discount goes over the maximum.
+ * guest is allergic to gets on the menu.
  */
 import { defineTool } from "@substation-ai/engine";
-import { flowOf, nameOf, workflowSteps, type Flow, type FlowStep } from "@substation-ai/kits";
+import { flowOf, workflowSteps, type FlowStep } from "@substation-ai/kits";
 import { z } from "zod";
 import { flows } from "../server/db.js";
-import { ALLERGENS, menu, people, pricing, type Allergen } from "../server/seed.js";
+import { ALLERGENS, menu, you, type Allergen } from "../server/seed.js";
 
 export interface MenuLine { sku: string; name: string; emoji: string; qty: number; price: number; discount: number; net: number; why?: string }
 export interface MenuOffer { lines: MenuLine[]; list: number; net: number }
@@ -21,11 +21,8 @@ const ESSENTIALS: Record<string, string> = { date: "the date", guests: "the numb
 export function blocked(step: FlowStep): string | undefined {
   if (step.name !== "party" || step.status !== "review") return undefined;
   const missing = Object.keys(ESSENTIALS).filter((f) => !step.fields[f]?.value).map((f) => ESSENTIALS[f]!);
-  return missing.length ? `Still missing: ${missing.join(", ")}. Tell the agent in a comment, e.g. "@agent it's on 12 June, for 20 guests, at Elm Road 4".` : undefined;
+  return missing.length ? `Still missing: ${missing.join(", ")}. Tell the agent in a comment, e.g. "It's on 12 June, for 20 guests, at Elm Road 4".` : undefined;
 }
-
-/** Lines over the sign-off threshold. */
-const bigDiscounts = (offer: MenuOffer | undefined) => offer?.lines.filter((l) => l.discount > pricing.signOffOver) ?? [];
 
 export const quotes = workflowSteps(flows, {
   steps: [
@@ -46,9 +43,8 @@ export const quotes = workflowSteps(flows, {
     { name: "menu", title: "Truck and menu", ready: (s) => (s.data ? undefined : "Set the truck and menu with set_menu first.") },
     { name: "quote", title: "The quote", ready: (s) => ((s.data as { versions?: unknown[] } | undefined)?.versions?.length ? undefined : "Make the PDF with make_pdf first.") },
   ],
-  people,
-  // The quote's owner signs every step off; a big discount needs Lena too.
-  signOff: (step: FlowStep, flow: Flow) => [flow.ownerId, ...(step.name === "menu" && bigDiscounts(step.data as MenuOffer).length ? [pricing.approver] : [])],
+  people: [you],
+  signOff: () => [you.id],
 });
 
 /** What the guests of a step's party cannot eat, from the approved first step. */
@@ -59,7 +55,7 @@ function allergensOf(stepId: string): { allergens: Allergen[]; said: string } {
 
 export const setMenu = defineTool({
   name: "set_menu",
-  description: `Set the truck and the menu, with quantity and discount per line. Send every line each time: this replaces the menu. A discount over ${pricing.signOffOver}% needs ${nameOf(people, pricing.approver)}'s sign-off too. Refused: anything a guest is allergic to, and discounts over ${pricing.maxDiscount}%.`,
+  description: "Set the truck and the menu, with quantity and discount per line. Send every line each time: this replaces the menu. Refused: anything a guest is allergic to.",
   input: z.object({
     stepId: z.string().describe("step.stepId from the context."),
     lines: z
@@ -84,8 +80,6 @@ export const setMenu = defineTool({
       return has.length ? [`${item!.name} contains ${has.join(" and ")}`] : [];
     });
     if (unsafe.length) return { decision: "deny", reason: `${unsafe.join("; ")}, and the party has an allergy: ${said}. Pick something else.` };
-    const over = lines.filter((l) => l.discount > pricing.maxDiscount);
-    if (over.length) return { decision: "deny", reason: `Discounts stop at ${pricing.maxDiscount}% (${over.map((l) => `${l.sku} at ${l.discount}%`).join(", ")}). Lower them, and say in your summary what was asked for.` };
     return { decision: "auto", reason: "saved: people sign the menu off once you submit the step" };
   },
   check: ({ stepId, lines }, { run }) => {
@@ -103,8 +97,7 @@ export const setMenu = defineTool({
     });
     const offer: MenuOffer = { lines: priced, list: priced.reduce((t, l) => t + l.price * l.qty, 0), net: priced.reduce((t, l) => t + l.net, 0) };
     quotes.saveData(stepId, run, offer);
-    const over = bigDiscounts(offer);
-    return { net: offer.net, list: offer.list, ...(over.length ? { note: `${over.map((l) => l.sku).join(", ")} over ${pricing.signOffOver}%: ${nameOf(people, pricing.approver)} signs off too.` } : {}) };
+    return { net: offer.net, list: offer.list };
   },
 });
 
