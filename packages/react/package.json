@@ -1,6 +1,6 @@
 {
   "name": "@substation-ai/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React hooks and components for Substation: record people's changes and show the agent's work.",
   "license": "Apache-2.0",
   "repository": {
@@ -43,13 +43,13 @@
     "./styles.css": "./styles.css"
   },
   "dependencies": {
-    "@substation-ai/core": "0.1.0"
+    "@substation-ai/core": "0.1.1"
   },
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
-    "@substation-ai/engine": "0.1.0",
+    "@substation-ai/engine": "0.1.1",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

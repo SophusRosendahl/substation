@@ -19,6 +19,10 @@ import { checkApp } from "./check.js";
 
 const [command, ...args] = process.argv.slice(2);
 const USAGE = "Use: substation check [app folder ...], substation intent [app folder], substation eval [app folder] [--mock], substation setup [app folder], or substation guide.";
+if (command === "help" || [command, ...args].some((a) => a === "--help" || a === "-h")) {
+  console.log(USAGE);
+  process.exit(0);
+}
 if (command === "guide") {
   // How to build an app on Substation, for a coding agent: the file this package ships.
   process.stdout.write(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8"));

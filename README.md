@@ -58,12 +58,15 @@ To run them on your own machine: `npm run tutorials` ([what you need](tutorials/
 
 ## In your own app
 
-```bash
-npm install @substation-ai/engine @substation-ai/react zod
-npm install -D vite tsx        # to serve the page, and to run TypeScript
-```
+Open your app in Claude Code, Cursor or another coding agent, and paste this, with your own words in the brackets:
 
-Four steps connect it to an app you already have: [bring it to your own app](docs/your-own-app.md).
+> Add an AI agent to this app with Substation. Install `@substation-ai/engine`, `@substation-ai/react` and `zod`, then run `npx substation guide` and follow it.
+>
+> When I write @agent in a **[comment on an order]**, it should read the **[order]**, answer in a comment, and suggest changes that I accept or reject on the page.
+>
+> Keep the app working as it does now. Write two or three cases in `agent/intent.yaml`, run `npx substation check` and `npx substation eval --mock`, and tell me how to try it.
+
+It works for a React app built with Vite, with an Express server or none, and needs no API key to try: a mocked model plays your cases with your own functions. Rather do it by hand? [Four steps](docs/your-own-app.md).
 
 The reference for everything is [the guide](docs/guide.md). Building with a coding agent? Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
 

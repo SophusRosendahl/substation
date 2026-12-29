@@ -42,6 +42,8 @@ export function mockModel(): Model<any> {
     const calls = scriptedStep({
       systemPrompt: context.systemPrompt ?? "",
       tools: (context.tools ?? []).map((t) => t.name),
+      schemas: Object.fromEntries((context.tools ?? []).map((t) => [t.name, t.parameters as unknown as Record<string, unknown>])),
+      user: context.messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "")).join(""))).join("\n"),
       turn: context.messages.filter((m) => m.role === "assistant").length,
       results,
     });

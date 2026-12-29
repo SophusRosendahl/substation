@@ -1,6 +1,6 @@
 {
   "name": "@substation-ai/client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Substation worker and harness client: Pi and the Claude Agent SDK, with a mocked model for development.",
   "license": "Apache-2.0",
   "repository": {
@@ -60,7 +60,7 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.79.10",
     "@earendil-works/pi-ai": "0.79.10",
-    "@substation-ai/core": "0.1.0",
+    "@substation-ai/core": "0.1.1",
     "zod": "^4.0.0"
   },
   "peerDependencies": {
@@ -73,7 +73,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.347",
-    "@substation-ai/engine": "0.1.0"
+    "@substation-ai/engine": "0.1.1"
   },
   "bin": {
     "substation-worker": "bin/substation-worker.js"

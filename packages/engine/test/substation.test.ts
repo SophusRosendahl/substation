@@ -1,5 +1,6 @@
 /** Substation without a dev server: the interactions it runs, what its API records, waitForAgent, and the checks on its options. */
 import assert from "node:assert/strict";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -86,4 +87,35 @@ test("Substation: harness and model default to SUBSTATION_HARNESS and SUBSTATION
   const plain = new Substation({ data: mkdtempSync(path.join(os.tmpdir(), "substation-os-")) });
   assert.equal(plain.harness, "pi");
   assert.equal(plain.model, undefined, "the worker picks: the first provider key in the app's .env, else the mock");
+});
+
+test("Substation: serves the server an app already has beside the engine, as Express calls it", async (t) => {
+  t.mock.method(console, "log", () => {});
+  t.mock.method(console, "error", () => {});
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
+  const worker = process.env.SUBSTATION_WORKER;
+  process.env.SUBSTATION_WORKER = "off";
+  const app = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => {
+    if (req.url === "/api/orders") return res.end("orders");
+    if (req.url === "/api/broken") return next?.(new Error("a secret detail"));
+    next?.();
+  };
+  const station = new Substation({ data, api: app });
+  t.after(async () => {
+    if (worker === undefined) delete process.env.SUBSTATION_WORKER;
+    else process.env.SUBSTATION_WORKER = worker;
+    await station.stop();
+    rmSync(data, { recursive: true, force: true });
+  });
+  await station.serve({ port: 5391 });
+  const get = async (route: string) => {
+    const res = await fetch(`${station.url}${route}`);
+    return [res.status, await res.text()] as const;
+  };
+  assert.deepEqual(await get("/api/orders"), [200, "orders"]);
+  assert.deepEqual(await get("/substation/runs?target=order:o_1"), [200, "[]"]);
+  assert.equal((await get("/nothing"))[0], 404);
+  const [status, body] = await get("/api/broken");
+  assert.equal(status, 500);
+  assert.doesNotMatch(body, /secret/);
 });

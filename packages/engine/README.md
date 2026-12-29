@@ -36,7 +36,7 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 ```bash
 npx substation check        # in an app's folder: is its agent wired correctly?
 npx substation intent       # write or refresh agent/intent.yaml: input types and their tools, for you to add cases
-npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model)
+npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model, which plays them as written)
 npx substation setup        # ask who plays the agent (the mock, or a real model and its key) and save it in .env
 ```
 
@@ -62,6 +62,6 @@ It starts the app as `npm run dev` does, on the mocked model, a free port and a 
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).
-- `createEngine`, `createHandler`, `sqliteStorage`: what Substation is built on, for a server that cannot use `station.serve()`. See ["Keeping your own server" in the guide](../../docs/guide.md#keeping-your-own-server).
+- `createEngine`, `createHandler`, `sqliteStorage`: what Substation is built on, for a server that cannot use `station.serve()`. See ["Keeping your own server" in the guide](https://github.com/SophusRosendahl/substation/blob/main/docs/guide.md#keeping-your-own-server).
 
 Source: `src/substation.ts` (Substation), `src/engine.ts` (runs, policy, proposals, approval requests), `src/http.ts` (the HTTP contract harnesses speak), `src/storage.ts` (SQLite, `node:sqlite`).
