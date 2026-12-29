@@ -3,17 +3,23 @@
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
   // Lets `gh codespace ssh` in.
   "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
-  // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages.
-  "postCreateCommand": "bash .devcontainer/setup.sh",
+  // Installs uv, Jupyter and Deno (for the notebooks in tutorials/), then the packages, before the editor opens.
+  "onCreateCommand": "bash .devcontainer/setup.sh",
+  // Opens the notebook. Not with Codespaces' `openFiles`: that is too early for the notebook editor, and shows raw JSON.
+  "postAttachCommand": "code tutorials/2-connect-the-front-end.ipynb",
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/node/.local/bin:/home/node/.deno/bin:/home/node/.jupyter/bin" },
   "forwardPorts": [5182],
   "portsAttributes": { "5182": { "label": "Notebook 2's page", "onAutoForward": "notify" } },
   "customizations": {
-    // The notebook opens by itself. Pick the Deno kernel to run it.
-    "codespaces": { "openFiles": ["tutorials/2-connect-the-front-end.ipynb"] },
     "vscode": {
       "extensions": ["ms-toolsai.jupyter", "denoland.vscode-deno"],
-      "settings": { "deno.enable": false }
+      "settings": {
+        "deno.enable": false,
+        "workbench.editorAssociations": { "*.ipynb": "jupyter-notebook" },
+        // Room for the notebook: no welcome page, no chat panel.
+        "workbench.startupEditor": "none",
+        "workbench.secondarySideBar.defaultVisibility": "hidden"
+      }
     }
   }
 }

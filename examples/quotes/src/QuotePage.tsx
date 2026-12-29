@@ -1,5 +1,5 @@
 /** One quote: its steps, the selected step's output (what the agent made) and, on the right, the review: sign-off and comments. */
-import { AgentFields, AgentStatus, MentionText, MentionTextarea, mentionsAgent, useRunStatus, useSubstationEvents } from "@substation-ai/react";
+import { AgentFields, AgentStatus, MentionText, submitOnModEnter, useRunStatus, useSubstationEvents } from "@substation-ai/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type MenuOffer, type PdfVersion, type Quote, type Step } from "./api";
@@ -37,7 +37,7 @@ function MenuTable({ offer }: { offer: MenuOffer | undefined }) {
             <td className="p-3"><span className="mr-2 text-lg">{l.emoji}</span>{l.name}{l.why && <div className="pl-8 text-xs text-muted-foreground">{l.why}</div>}</td>
             <td className="text-right">{l.qty}</td>
             <td className="text-right">{eur(l.price)}</td>
-            <td className="text-right">{l.discount ? <span className={l.discount > 15 ? "bg-yellow px-1 font-bold" : ""}>{l.discount}%</span> : "–"}</td>
+            <td className="text-right">{l.discount ? `${l.discount}%` : "–"}</td>
             <td className="p-3 text-right">{eur(l.net)}</td>
           </tr>
         ))}
@@ -71,12 +71,10 @@ function Pdf({ quote, versions }: { quote: Quote; versions: PdfVersion[] }) {
   );
 }
 
-function Review({ quote, step, user }: { quote: Quote; step: Step; user: string }) {
+function Review({ quote, step }: { quote: Quote; step: Step }) {
   const qc = useQueryClient();
   const stepId = `${quote.id}-${step.name}`;
   const [body, setBody] = useState("");
-  const people = useQuery({ queryKey: ["people"], queryFn: api.people });
-  const name = (id: string) => (id === "agent" ? "Agent" : people.data?.find((p) => p.id === id)?.name ?? id);
   const refresh = () => qc.invalidateQueries({ queryKey: ["quote", quote.id] });
   const approve = useMutation({ mutationFn: () => api.approve(stepId), onSuccess: refresh });
   const comment = useMutation({ mutationFn: () => api.comment(stepId, body), onSuccess: () => (setBody(""), refresh()) });
@@ -88,36 +86,35 @@ function Review({ quote, step, user }: { quote: Quote; step: Step; user: string 
         <h2 className="font-bold">Your review</h2>
         {step.status === "review" ? (
           <>
-            {[...step.signOffs, ...step.pending].map((id) => <div key={id}>{step.signOffs.includes(id) ? "✓" : "○"} {name(id)}</div>)}
-            {step.pending.includes(user) && (
-              <button className="btn" data-guide="approve" onClick={() => approve.mutate()} disabled={approve.isPending || !!step.blocked}>{step.pending.length > 1 ? "Approve" : last ? "Approve the quote" : "Approve and start the next step"}</button>
-            )}
+            <button className="btn" data-guide="approve" onClick={() => approve.mutate()} disabled={approve.isPending || !!step.blocked}>{last ? "Approve the quote" : "Approve and start the next step"}</button>
             {step.blocked && <p className="border-2 border-red p-2 text-red-ink" data-testid="blocked">{step.blocked}</p>}
             {approve.error && <p className="text-red-ink" role="alert">{approve.error.message}</p>}
           </>
         ) : (
-          <p className="text-muted-foreground">{{ waiting: "Starts when the step before it is approved.", agent: "The agent is on it. Comment below to steer it.", approved: last ? "Quote approved: download the PDF and send it." : "Approved.", review: "" }[step.status]}</p>
+          <p className="text-muted-foreground">{{ waiting: "Starts when the step before it is approved.", agent: "The agent is on it. Write to it below to steer it.", approved: last ? "Quote approved: download the PDF and send it." : "Approved.", review: "" }[step.status]}</p>
         )}
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="font-bold">Comments</h2>
+        <h2 className="font-bold">You and the agent</h2>
         {quote.comments.filter((c) => c.step === step.name).map((c) => (
           <div key={c.id} className={`border-2 bg-card p-2 ${c.authorId === "agent" ? "border-blue" : "border-border"}`} data-testid="comment">
-            <div className="font-mono text-xs font-bold">{name(c.authorId)}</div>
+            <div className="font-mono text-xs font-bold">{c.authorId === "agent" ? "Agent" : "You"}</div>
             <MentionText text={c.body} />
           </div>
         ))}
-        <form className="flex flex-col gap-2" data-guide="comment" onSubmit={(e) => (e.preventDefault(), body.trim() && comment.mutate())}>
-          <MentionTextarea className="min-h-16" placeholder="Comment, or @agent to hand the step back…" value={body} onChange={(e) => setBody(e.target.value)} />
-          <button className="btn self-end" disabled={!body.trim() || comment.isPending}>{mentionsAgent(body) ? "Send to agent" : "Comment"}</button>
-          {comment.error && <p className="text-red-ink" role="alert">{comment.error.message}</p>}
-        </form>
+        {(step.status === "review" || step.status === "agent") && (
+          <form className="flex flex-col gap-2" data-guide="comment" onSubmit={(e) => (e.preventDefault(), body.trim() && comment.mutate())}>
+            <textarea className="field min-h-16" aria-label="Write to the agent" placeholder="Answer the agent, or ask for a change…" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={submitOnModEnter} />
+            <button className="btn self-end" disabled={!body.trim() || comment.isPending}>Send to the agent</button>
+            {comment.error && <p className="text-red-ink" role="alert">{comment.error.message}</p>}
+          </form>
+        )}
       </section>
     </aside>
   );
 }
 
-export function QuotePage({ id, user }: { id: string; user: string }) {
+export function QuotePage({ id }: { id: string }) {
   const qc = useQueryClient();
   const quote = useQuery({ queryKey: ["quote", id], queryFn: () => api.quote(id) });
   // People's changes and the agent's are both recorded on the quote (the agent's through its tools' `within`).
@@ -136,7 +133,7 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
         {step.name === "party" && (
           <>
             <AgentFields about={`step:${id}-party`} fields={FIELDS.map(([name, label]) => ({ name, label, set: name in party.fields, value: name === "date" ? day(party.fields.date?.value) : (party.fields[name]?.value ?? null), ...(party.fields[name]?.source ? { source: party.fields[name]!.source! } : {}) }))} />
-            <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">What the customer wrote</summary>
+            <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">The customer's message</summary>
               <pre className="mt-2 whitespace-pre-wrap bg-muted p-3 text-xs">{q.request}</pre>
             </details>
           </>
@@ -144,7 +141,7 @@ export function QuotePage({ id, user }: { id: string; user: string }) {
         {step.name === "menu" && <MenuTable offer={step.data as MenuOffer | undefined} />}
         {step.name === "quote" && <Pdf quote={q} versions={(step.data as { versions?: PdfVersion[] } | undefined)?.versions ?? []} />}
       </main>
-      <Review quote={q} step={step} user={user} />
+      <Review quote={q} step={step} />
     </div>
   );
 }

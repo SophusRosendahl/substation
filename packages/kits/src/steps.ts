@@ -12,8 +12,9 @@
  * step, and the step is approved when each of them has.
  *
  * A step's artifact is `step:<flowId>-<name>`. Statuses: waiting → agent →
- * review → approved; an @agent comment on a step in review sends it back to
- * the agent and clears its sign-offs.
+ * review → approved; a comment to the agent on a step in review sends it back to
+ * the agent and clears its sign-offs. A comment is to the agent when it tags
+ * @agent, or always, in an app where people only talk to the agent (`toAgent`).
  */
 import { defineTool, defineResolver, mentionsAgent, parseArtifact, type Actor, type ArtifactRef, type RunRef, type TriggerDefinition } from "@substation-ai/core";
 import { z } from "zod";
@@ -101,7 +102,7 @@ export function workflowSteps(
     if (found.step.status !== "agent") {
       throw new Error(
         found.step.status === "review"
-          ? "You already submitted this step: people are reviewing it. Finish the run; a comment that tags you hands it back."
+          ? "You already submitted this step: people are reviewing it. Finish the run; a comment to you hands it back."
           : `This step is ${found.step.status}, so it is not yours to change. Finish the run.`,
       );
     }
@@ -256,12 +257,12 @@ export function workflowSteps(
       return flow;
     },
     /**
-     * A person comments on a step. One that tags the agent on the agent's step or one in review hands it to
-     * the agent (`step.updated`, `meta.turn = "agent"`); any other is recorded as `step.updated` with `meta.comment`.
+     * A person comments on a step. One to the agent (`toAgent`; by default, one that tags @agent) on the agent's step or
+     * one in review hands it to the agent (`step.updated`, `meta.turn = "agent"`); any other is recorded as
+     * `step.updated` with `meta.comment`.
      */
-    async comment(engine: Recorder, stepId: string, body: string, actor: Actor): Promise<FlowComment> {
+    async comment(engine: Recorder, stepId: string, body: string, actor: Actor, { toAgent = mentionsAgent(body) }: { toAgent?: boolean } = {}): Promise<FlowComment> {
       const { flow, step: s } = existing(stepId);
-      const toAgent = mentionsAgent(body);
       if (toAgent && (s.status === "waiting" || s.status === "approved")) {
         throw new RequestError(`This step is ${s.status === "waiting" ? "not started yet" : "already approved"}, so the agent cannot work on it. Comment on the current step instead.`);
       }

@@ -45,7 +45,7 @@ step.updated:
       note: Choose what they asked for in a version without nuts.
       try:
         - { guest: Leo }
-    - input: "@agent make the truck discount {percent}%"
+    - input: "Make the truck discount {percent}%"
       given:
         - POST /api/quotes: { request: "A taco truck for 20 guests on 12 June, at Elm Road 4. No allergies." }
         - POST /api/steps/{id}-party/approve
@@ -53,7 +53,7 @@ step.updated:
       on: "step:{id}-menu"
       output:
         - set_menu: { lines: [ { sku: TRK-TACO, discount: "{percent}" } ] }
-        - submit_step: { summary: "{any}Lena{any}" }
-      note: A discount this big needs Lena's sign-off too. Say so.
+        - submit_step: {}
+      note: Give the discount they ask for, on the truck, and leave the rest of the menu as it was.
       try:
         - { percent: 20 }

@@ -2,7 +2,7 @@
  * The scripted agent for examples/quotes (Crumb & Co., food trucks): reads any
  * request loosely, and never makes up what it does not
  * find. The party: fill the fields, ask for what is missing. Truck and menu:
- * by food wishes, guests and allergies; "@agent make the truck discount 20%",
+ * by food wishes, guests and allergies; "make the truck discount 20%",
  * "add ice cream", "no lemonade" change only that. The quote: the PDF and email.
  */
 import type { ToolCall, ToolOutcome } from "./script.js";
@@ -13,7 +13,6 @@ interface Line { sku: string; qty: number; discount: number; why?: string }
 interface Step {
   stepId: string;
   step: string;
-  flow: { owner: string };
   customerRequest: string;
   fields: { name: string; status: string; value?: string }[];
   data?: { lines?: (Line & Record<string, unknown>)[]; versions?: unknown[] };
@@ -79,6 +78,17 @@ function partyIn(text: string, today: string): Record<string, string> {
   return Object.fromEntries(Object.entries(found).filter((e): e is [string, string] => !!e[1]));
 }
 
+/** The part of an answer that names a place, when no address is in it: short, and nothing else it knows or a request. */
+function placeIn(answer: string, today: string): string | undefined {
+  const parts = answer.split(/[.;,!?\n]+/).map((p) => p.trim()).filter(Boolean);
+  const place = parts.find((p) =>
+    p.split(/\s+/).length <= 5 && !/[%€$]|allerg/i.test(p) && !Object.keys(partyIn(p, today)).length &&
+    !/^(yes|no|nope|none|ok|okay|hi|hello|thanks|thank you|please|we|i|they|he|she|it|make|change|add|use|give|remove|skip|drop|can|could|what|how|why)\b/i.test(p) &&
+    // Among other answers, only a name counts.
+    (parts.length === 1 || /^\p{Lu}/u.test(p)));
+  return place && capital(place);
+}
+
 const ASK: Record<string, string> = { date: "what day is it", guests: "how many guests are coming", place: "where is it" };
 const listed = (parts: string[], and = " and ") => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${and}${parts.at(-1)}` : (parts[0] ?? ""));
 const euro = (n: number) => `€${n.toLocaleString("en-GB", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -100,9 +110,15 @@ export function foodTruckStep(prompt: string, request: string, turn: number, res
     const fresh = step.fields.some((f) => f.status === "to fill");
     const said = fresh ? partyIn(step.customerRequest, today) : {};
     const told = comment ? partyIn(comment, today) : {};
+    // An answer to its own question: a place that is not an address ("Kødbyen"), or "no" to allergies.
+    if (comment && !fresh) {
+      if (!now.place && !told.place) told.place = placeIn(comment, today) ?? "";
+      if (!told.place) delete told.place;
+      if (!Object.keys(told).length && !now.allergies && /^(no|nope|none|nobody|no one)\b/i.test(comment)) told.allergies = "none";
+    }
     const known = { ...now, ...said, ...told };
     const names = step.fields.map((f) => f.name).filter((f) => fresh || told[f]);
-    if (!names.length) return at([[submit(`${ONLY} Try "@agent it's in our garden, Elm Road 4, and Mia's cousin can't have nuts".`)], done("Asked for the details again.")]);
+    if (!names.length) return at([[submit(`${ONLY} Try "It's in our garden, Elm Road 4, and Mia's cousin can't have nuts".`)], done("Asked for the details again.")]);
     const set = names.map((f) => call("set_field", { stepId, field: f, value: known[f] ?? null, source: told[f] ? "your comment" : known[f] ? "their message" : "they don't say" }));
     const missing = Object.keys(ASK).filter((f) => !known[f]);
     const questions = [...missing.map((f) => ASK[f]!), ...(!known.allergies && missing.length < 3 ? ["does anyone have allergies"] : [])];
@@ -149,14 +165,12 @@ export function foodTruckStep(prompt: string, request: string, turn: number, res
         lines = without ? current.filter((l) => !skus.includes(l.sku)) : [...current.filter((l) => !skus.includes(l.sku)), ...skus.map(portion)];
         said = without ? `Took ${listed(foodsIn(comment))} off the menu.` : `Added ${listed(foodsIn(comment))}.`;
       }
-      if (!said) return at([[submit(`${ONLY} Try "@agent make the truck discount 20%" or "@agent add ice cream".`)], done("Asked for the change again.")]);
+      if (!said) return at([[submit(`${ONLY} Try "Make the truck discount 20%" or "Add ice cream".`)], done("Asked for the change again.")]);
     }
     const tried = results.filter((r) => r.name === "set_menu");
     const denied = (r: ToolOutcome | undefined) => !!r && (r.isError || /^Denied/.test(r.text));
     if (!tried.length) return [call("report_progress", { message: comment ? "Changing the menu…" : "Picking a truck and a menu…" }), call("set_menu", { stepId, lines })];
-    // Refused for the discount: offer the most that is allowed. Refused for an allergy: leave the menu as it was.
-    const capped = Number(/Discounts stop at (\d+)%/.exec(tried[0]!.text)?.[1] ?? Number.NaN);
-    if (tried.length === 1 && denied(tried[0]) && Number.isFinite(capped)) return [call("set_menu", { stepId, lines: lines.map((l) => ({ ...l, discount: Math.min(l.discount, capped) })) })];
+    // Refused for an allergy: leave the menu as it was.
     if (!results.some((r) => r.name === "submit_step")) {
       const last = tried.at(-1)!;
       const net = Number(/"net":\s*([\d.]+)/.exec(last.text)?.[1] ?? Number.NaN);
@@ -165,20 +179,17 @@ export function foodTruckStep(prompt: string, request: string, turn: number, res
         const [, item, what] = /(?:Denied:\s*)?([^:]+?) contains (.+?)[,;]/.exec(last.text) ?? [];
         return [submit(item ? `I can't: ${item.toLowerCase()} has ${what} in it, and a guest is allergic. The menu stays as it was.` : "I couldn't change the menu, so it stays as it was.")];
       }
-      if (Number.isFinite(capped)) return [submit(`${percent}% is more than we give, so the truck is ${capped}% off.${total} Lena signs off too.`)];
-      const lena = /signs off too/.test(last.text) ? " Lena signs off too." : "";
       const nuts = allergies.includes("nut") ? " Nothing with nuts." : "";
-      return [submit(said ? `${said}${total}${lena}` : `${lines[0]!.sku === "TRK-PIZZA" ? "Pizza" : lines[0]!.sku === "TRK-ICE" ? "Ice cream" : "Taco"} truck for ${guests}.${nuts}${total}${lena}`)];
+      return [submit(said ? `${said}${total}` : `${lines[0]!.sku === "TRK-PIZZA" ? "Pizza" : lines[0]!.sku === "TRK-ICE" ? "Ice cream" : "Taco"} truck for ${guests}.${nuts}${total}`)];
     }
     return done("The menu is ready to sign off.");
   }
 
   const customer = (party.customer ?? "").split(" ")[0] || "there";
-  const owner = step.flow.owner.replace(/\s*\(.*\)$/, "");
   const what = party.occasion ?? "your party";
   const days = Number(/(\d+) days/i.exec(comment ?? "")?.[1] ?? 14);
   const allergy = !party.allergies ? "Does anyone have allergies? Let us know and we'll adapt the menu." : party.allergies === "none" ? "Bring your appetite!" : `We've kept the menu free of ${party.allergies.replace(/\s*\(.*\)/, "")}.`;
-  if (comment && !/\d+ days/i.test(comment)) return at([[submit(`${ONLY} Try "@agent make it valid for 30 days".`)], done("Asked for the change again.")]);
+  if (comment && !/\d+ days/i.test(comment)) return at([[submit(`${ONLY} Try "Make it valid for 30 days".`)], done("Asked for the change again.")]);
   return at([
     [
       call("report_progress", { message: "Making the quote…" }),
@@ -189,7 +200,7 @@ export function foodTruckStep(prompt: string, request: string, turn: number, res
         note: `We can't wait to park up for ${what}! ${allergy}`,
         email: {
           subject: `Your food truck for ${what}`,
-          body: `Hi ${customer},\n\nThe truck is ready to roll! Your quote for ${what} is attached. It's valid for ${days} days.\n\n${allergy}\n\nSee you at the party,\n${owner}, Crumb & Co.`,
+          body: `Hi ${customer},\n\nThe truck is ready to roll! Your quote for ${what} is attached. It's valid for ${days} days.\n\n${allergy}\n\nSee you at the party,\nCrumb & Co.`,
         },
       }),
     ],

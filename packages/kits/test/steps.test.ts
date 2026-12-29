@@ -75,7 +75,7 @@ test("a step goes to the agent, then to people; signing it off hands the next st
   await assert.rejects(steps.comment(engine, id, "@agent change the company", sam), /already approved/);
 });
 
-test("an @agent comment on a step in review hands it back with the comment; ", async () => {
+test("a comment to the agent on a step in review hands it back with the comment: one that tags it, or any the app says is to the agent (toAgent)", async () => {
   const flow = await steps.start(engine, { title: "Chairs", request: "10 chairs" }, sam);
   const first = await claim();
   const id = `${flow.id}-intake`;
@@ -91,4 +91,9 @@ test("an @agent comment on a step in review hands it back with the comment; ", a
   const again = await claim();
   assert.equal((again.pkg.context.step as { request: string }).request, "@agent the address is Storgata 1, Oslo");
   assert.equal((again.pkg.context.step as { comments: unknown[] }).comments.length, 3);
+
+  await again.call("submit_step", { stepId: id, summary: "Which floor?" });
+  await again.call("finish", { outcome: "done", summary: "ok" });
+  await steps.comment(engine, id, "The second", sam, { toAgent: true });
+  assert.equal(((await claim()).pkg.context.step as { request: string }).request, "The second");
 });

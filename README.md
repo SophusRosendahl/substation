@@ -39,7 +39,7 @@ You can run these in 2 modes: with a scripted LLM or a real LLM with API key (ty
 | --- | --- | --- |
 | [**Documents**](examples/documents) | `npm run dev:documents` | Highlight "two (2) times" in §7, right-click, and comment `@agent cap liability at one year's fees, here and in §12`. The agent's edits arrive as tracked changes |
 | [**Tickets**](examples/tickets) | `npm run dev:tickets` | Set a ticket's owner to **Agent**. It does the work in a Markdown file and moves the ticket to Done. On another ticket, comment `@agent close this`: that waits for your approval |
-| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Mia turns 8 and wants a taco truck. Click "Use the example email" and start the quote: the agent plans the party step by step, asks for what is missing, and you sign off each step |
+| [**Quotes**](examples/quotes) | `npm run dev:quotes` | Crumb & Co. rents out food trucks, and Mia turns 8. A guide walks you through her quote: the agent plans the party step by step, asks for what is missing, and you sign off each step |
 
 ## Tutorials
 

@@ -1,4 +1,4 @@
-/** Crumb & Co.'s fixed data: the trucks and the menu, the price rules, the people, and an example request to try. */
+/** Crumb & Co.'s fixed data: the trucks and the menu, the price rules, and who uses the app. */
 import type { Person } from "@substation-ai/kits";
 
 /** What a guest can be allergic to, as the menu lists it. */
@@ -20,29 +20,8 @@ export const menu: MenuItem[] = [
   { sku: "LEMON", name: "Homemade lemonade", emoji: "🍋", per: "portion", price: 2.5, contains: [] },
 ];
 
-/**
- * Price rules: prices in `currency`, `vat` % included. A discount over `signOffOver` % needs `approver` to sign the menu
- * off too; none may exceed `maxDiscount` %. Quotes use the default terms unless the customer or a comment asks otherwise.
- */
-export const pricing = { currency: "EUR", vat: 25, signOffOver: 15, approver: "u_lena", maxDiscount: 30, paymentTerms: "after the party, within 14 days", validDays: 14 };
+/** Prices are in `currency`, `vat` % included. Quotes use the default terms unless the customer or a comment asks otherwise. */
+export const pricing = { currency: "EUR", vat: 25, paymentTerms: "after the party, within 14 days", validDays: 14 };
 
-/** The team. v0 has no auth: you are Sam, or Lena. */
-export const people: Person[] = [
-  { id: "u_sam", name: "Sam (Bookings)" },
-  { id: "u_lena", name: "Lena (Kitchen boss)" },
-];
-
-export const exampleRequest = {
-  request: `From: Jonas Berg <jonas.berg@example.com>
-Subject: TACO TRUCK!!!
-
-Hi Crumb & Co.,
-
-Mia turns 8 on Saturday 12 June and she has demanded a taco truck. We'll be about 25 kids and 10 grown-ups.
-
-And churros. She was very clear about the churros.
-
-Can you do us a good price?
-
-Jonas (Mia's dad)`,
-};
+/** The one person who uses the app: "you" on the page, and this name to the agent. v0 has no auth. */
+export const you: Person = { id: "u_you", name: "Bookings" };
