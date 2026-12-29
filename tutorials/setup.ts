@@ -77,6 +77,10 @@ let opened = false;
 /** Starts your app, like `npm run dev` in its folder, and opens it in your browser. If it runs already, it starts again. */
 export function startApp() {
   stop();
+  // Another program there would answer instead of your app.
+  if (new Deno.Command("curl", { args: ["--silent", "--output", "/dev/null", `http://localhost:${PORT}`] }).outputSync().success) {
+    throw new Error(`Another program already uses port ${PORT}. Stop it, then run this cell again.`);
+  }
   // In a process group of its own, so stopApp() stops everything it started. The number is kept in a file, for a restarted notebook.
   const child = new Deno.Command("sh", { args: ["-c", "exec npm run dev > app.log 2>&1"], cwd: APP, env: { PORT }, stdin: "null", stdout: "null", stderr: "null", detached: true }).spawn();
   child.unref();
@@ -112,7 +116,8 @@ function stop(): boolean {
   const ps = (...args: string[]) => new TextDecoder().decode(new Deno.Command("ps", { args, stdout: "piped", stderr: "null" }).outputSync().stdout);
   // The number may belong to another program by now.
   if (!ps("-p", pid, "-o", "command=").includes("npm run dev")) return false;
-  run("sh", "-c", `kill -TERM -- -${pid}; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- -${pid} 2>/dev/null || exit 0; sleep 0.3; done; kill -KILL -- -${pid} 2>/dev/null || true`);
+  // Without "--" before the group: Linux's sh does not take it.
+  run("sh", "-c", `kill -TERM -${pid} || exit 1; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -${pid} 2>/dev/null || exit 0; sleep 0.3; done; kill -KILL -${pid} 2>/dev/null || true`);
   return true;
 }
 
