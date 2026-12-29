@@ -1,0 +1,6 @@
+{
+  "name": "my-chat",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx server.ts" }
+}

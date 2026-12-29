@@ -1,0 +1,6 @@
+{
+  "name": "my-reviewer",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "rm -rf data && tsx server.ts" }
+}

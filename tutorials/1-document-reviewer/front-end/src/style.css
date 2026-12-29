@@ -1,0 +1,15 @@
+body { margin: 0; background: #fdfcf8; color: #1c1a17; font: 15px/1.6 system-ui, sans-serif; }
+main { display: grid; grid-template-columns: 1fr 340px; gap: 24px; max-width: 1100px; margin: 0 auto; padding: 24px; }
+main > article { padding: 8px 32px; border: 2px solid #1c1a17; background: white; box-shadow: 4px 4px 0 #1c1a17; }
+main > article p { margin: 12px 0; line-height: 1.75; }
+h1 { font-size: 22px; }
+/* The comment pane stays in view while you scroll. */
+aside { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); padding: 0 4px 4px 0; overflow: auto; }
+aside > form, aside > p { margin: 0 0 16px; padding: 12px; border: 2px solid #1c1a17; background: white; }
+aside > form textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 8px; border: 2px solid #1c1a17; font: inherit; }
+aside > form button { margin-top: 8px; padding: 4px 12px; border: 2px solid #1c1a17; background: #1c1a17; color: white; font-weight: 700; }
+aside b { display: block; }
+/* The agent's parts from Substation in the look of this page */
+[data-substation] { --substation-border: #1c1a17; --substation-radius: 0; --substation-accent: #1c1a17; }
+[data-substation="comment-form"], [data-substation="comment"] { border-width: 2px; background: white; }
+aside [data-substation="proposal"] { margin: 0 0 16px; background: white; }

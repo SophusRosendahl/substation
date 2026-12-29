@@ -32,9 +32,9 @@ export interface TextSuggestion {
 /** What the reader selected: a quote, or why the selection cannot be one. */
 export type TextSelection = { at: TextQuote; problem?: undefined } | { at: null; problem?: string };
 
-/** The edits in a text-edit call's input, `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @substation-ai/kits takes). */
+/** The edits in a text-edit call's input: `{ edits: [{ find, replace, rationale? }] }` (as `propose_edit` from @substation-ai/kits takes), or one `{ find, replace }`. */
 export function editsOf(input: unknown): { find: string; replace: string; rationale?: string }[] {
-  const edits = (input as { edits?: unknown } | null)?.edits;
+  const edits = (input as { edits?: unknown } | null)?.edits ?? [input];
   return Array.isArray(edits) ? edits.filter((e) => typeof e?.find === "string" && typeof e?.replace === "string") : [];
 }
 

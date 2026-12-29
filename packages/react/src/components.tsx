@@ -192,7 +192,8 @@ function Step({ entry, start }: { entry: RunDetailEntry; start: string }) {
       </li>
     );
   }
-  const outcome = entry.readOnly && entry.result.status === "executed" ? { label: "read", tone: "neutral" as Tone } : CALL[entry.result.status];
+  const quiet = entry.tool === "request_approval" ? "asked" : entry.readOnly ? "read" : undefined;
+  const outcome = quiet && entry.result.status === "executed" ? { label: quiet, tone: "neutral" as Tone } : CALL[entry.result.status];
   const reason = entry.result.status === "error" ? entry.result.message : entry.result.reason;
   const finish = entry.tool === "finish";
   return (

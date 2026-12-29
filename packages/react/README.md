@@ -8,7 +8,7 @@ Connects a page to the agent: records what people do, and shows what the agent d
 import { SubstationBrowserClient, SubstationProvider, Proposals, Questions, useAgentic } from "@substation-ai/react";
 import "@substation-ai/react/styles.css";
 
-// Once, at the root: who is using the page.
+// Once, at the root: who is using the page. Without users yet, leave it out: the person is then "You".
 <SubstationProvider client={new SubstationBrowserClient({ user: { kind: "human", id: "u_sam", name: "Sam" } })}>…</SubstationProvider>
 
 // Per item: wrap the page's saves, named by what happens to the item.
@@ -29,8 +29,9 @@ agent.run;                               // the agent's latest run on this item;
 | `AgentStatus`, `RunSteps`, `RunEffects`, `Proposals`, `Questions` | `src/components.tsx` |
 | `MentionTextarea`, `MentionText`: typing and showing `@agent` | `src/mention.tsx` |
 | `TextDocument`, `EditProposals`: a text document with the agent's edits as tracked changes | `src/text.tsx` |
+| `CommentPane`: a form and the comments, for any item; your app keeps the comments | `src/comments.tsx` |
 | `AgentFields`: form fields the agent fills in | `src/fields.tsx` |
 | `SubstationBrowserClient`: the browser client, without React (`@substation-ai/react/client`) | `src/client.ts` |
 | The default look; set its CSS variables to your theme | `styles.css` |
 
-Use the components for a ready UI, or the hooks to draw your own. In use: [`examples/tickets/src/TicketPanel.tsx`](../../examples/tickets/src/TicketPanel.tsx).
+The components are Substation's templates for the page: they take your data and your functions, and never keep the data. Use them for a ready UI, or the hooks to draw your own. In use: [`examples/tickets/src/TicketPanel.tsx`](../../examples/tickets/src/TicketPanel.tsx).

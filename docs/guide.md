@@ -151,7 +151,7 @@ export const orderPlaced = defineInteraction({
 
 **8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one Substation does not run.
 
-If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-ready-made-agent-modules).
+If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-templates-for-the-agent).
 
 ## Intent: what the agent should do, by example
 
@@ -239,9 +239,11 @@ import "@substation-ai/react/styles.css";
 <SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
 ```
 
+The provider says who is using the page. An app without users yet can leave it out: the hooks and components then connect to `/substation`, and the person is "You".
+
 A run's changes read as their tool's `label`, which the engine stores with each call: `defineTool({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
 
-Components cover the agent's side of a page. The app still renders its own content, e.g. what an edit changes, because only it knows its format:
+The components are Substation's templates for the page: ready-made parts that take your data and your functions, and never keep the data. Use them where they fit, and your own parts everywhere else:
 
 ```tsx
 <AgentStatus about={`thread:${threadId}`} />        {/* working, waiting for an answer, or the outcome, with steps and effects */}
@@ -250,12 +252,13 @@ Components cover the agent's side of a page. The app still renders its own conte
 <RunEffects runId={runId} />                        {/* what a run changed: applied, proposed or refused, each linking to its place */}
 <RunSteps runId={runId} />                          {/* the run's prompt and tool calls */}
 <TextDocument blocks={doc.blocks} suggestions={useTextSuggestions(`doc:${docId}`)} highlights={anchors} onSelect={setSelection} />  {/* text with the agent's pending edits as tracked changes; a selection becomes { block, quote } */}
-<EditProposals target={`doc:${docId}`} />           {/* Proposals for propose_edit, each edit a tracked change */}
+<EditProposals target={`doc:${docId}`} />           {/* Proposals for propose_edit, each edit a tracked change; `tool` for your own tool that takes { find, replace } */}
+<CommentPane comments={ticket.comments} onComment={agent.commented} />  {/* a form and the comments ({ author, text }), for any item; your app keeps them */}
 <MentionTextarea value={body} onChange={…} />       {/* @agent marked as you type; Ctrl+Enter sends the form */}
 <MentionText text={c.body} about={`comment:${c.id}`} />  {/* posted text; with about, the agent's status when it tags the agent */}
 ```
 
-`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)`, the rule your server uses for `meta.mentionsAgent`. The components show the agent's activity only; your app's own screens (lists, forms, settings) stay yours.
+`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)`, the rule your server uses for `meta.mentionsAgent`. Your app's own screens (lists, forms, settings) stay yours.
 
 They are unstyled apart from `styles.css`: restyle them through their `data-substation` attributes and the `--substation-*` CSS variables, or use the hooks and render everything yourself:
 
@@ -268,7 +271,7 @@ const { effects } = useRunEffects(runId);
 
 Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the [HTTP routes](harnesses.md#routes).
 
-## Kits: ready-made agent modules
+## Kits: templates for the agent
 
 `@substation-ai/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
 

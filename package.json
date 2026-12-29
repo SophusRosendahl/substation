@@ -13,7 +13,7 @@
     "postinstall": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
     "build": "tsc -b packages/core packages/engine packages/client packages/kits packages/react",
     "check": "tsc -b packages/core packages/engine packages/client packages/kits packages/react examples/tickets examples/documents examples/quotes && tsc -p packages/tsconfig.test.json && substation check examples/tickets examples/documents examples/quotes",
-    "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts",
+    "test": "node --import tsx --experimental-eventsource --test --test-timeout=30000 --test-force-exit --no-warnings packages/*/test/*.test.ts examples/*/test/*.test.ts tutorials/test/*.test.ts",
     "dev": "npm run dev -w documents",
     "dev:tickets": "npm run dev -w tickets",
     "dev:documents": "npm run dev -w documents",
@@ -22,7 +22,9 @@
     "e2e": "node --import tsx --test --test-concurrency=1 --test-force-exit --no-warnings examples/*/test/e2e.ts"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "express": "^5.3.0",
     "tsx": "^4.23.15",
     "typescript": "^5.6.0",
     "vite": "^8.4.2"
