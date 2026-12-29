@@ -55,7 +55,7 @@ A harness with its own "ask the user" tool (the Claude Agent SDK's AskUserQuesti
 
 ## 12. Your users' rules are a policy function
 
-A rule a person sets in the app ("edits to §12 need approval") belongs in a policy function that reads app data and returns `{ decision, reason }`. See `policy` in `packages/kits/src/text.ts`, which the documents demo feeds through `textDocuments({ rules, fallback })`. The user's rules override the app's defaults: put the default in the branch where no rule applies. Never enforce rules in the harness or the UI.
+A rule a person sets in the app ("edits to §12 need approval") belongs in a policy function that reads app data and returns `{ decision, reason }`. See `policy` in `packages/kits/src/text.ts`, which an app feeds through `textDocuments(store, { rules, fallback })`. The user's rules override the app's defaults: put the default in the branch where no rule applies. Never enforce rules in the harness or the UI.
 
 ## 13. One way to resume, one way to add input
 

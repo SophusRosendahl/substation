@@ -2,7 +2,7 @@
 
 How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, run the [tutorials](../tutorials/README.md) instead; to add an agent to an app you have, start with [your own app](your-own-app.md); for the harness side, [harnesses.md](harnesses.md).
 
-An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
+An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page, plus `zod`, and `vite` and `tsx` to run it. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
 
 An app meets Substation in four places:
 
@@ -58,7 +58,7 @@ const fail = (message: string, status: number): never => { throw new HttpError(m
 
 `body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list. `api.request(method, path, body)` calls a route in process (starters read items this way).
 
-The app's OS and its server are two short files, the same in every example:
+The app's Substation and its server are two short files, the same in every example:
 
 ```ts
 // agent/station.ts
@@ -266,7 +266,7 @@ const { effects } = useRunEffects(runId);
 // approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
 ```
 
-Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the routes above.
+Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the [HTTP routes](harnesses.md#routes).
 
 ## Kits: ready-made agent modules
 
@@ -284,7 +284,7 @@ export const comments = commentThreads(db.comments, { documents: db.documents })
 export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId) });
 
 // server: a person's comment goes through the kit's door, which records the event that starts the run
-await comments.post(engine, input, user);
+await comments.post(station, input, user);
 ```
 
 `workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal ([design](design.md#approvals)). An @agent comment on a step in review hands it back with the comment as the request; while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your tool: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_menu` and `make_pdf`, in `examples/quotes/agent/tools.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
@@ -338,7 +338,7 @@ await engine.record({
   artifact: `note:${note.id}`,
   change: "created",
   actor: { kind: "human", id: user.id, name: user.name },
-  meta: { mentionsAgent: /(^|\s)@agent\b/i.test(note.text), target: `doc:${note.docId}` },
+  meta: { mentionsAgent: mentionsAgent(note.text), target: `doc:${note.docId}` },
 });
 ```
 

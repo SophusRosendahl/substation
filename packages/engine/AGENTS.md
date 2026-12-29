@@ -43,7 +43,7 @@ const agent = useAgentic(`ticket:${id}`, { commented: (body: string) => api.comm
 agent.commented("@agent take this one"); // saves as before, then records ticket:<id> commented
 ```
 
-An app installs two packages. Everything for the server comes from `@substation-ai/engine` (`Substation`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react`. The worker and the default harness come with the engine.
+An app installs two packages, plus `zod`, and `vite` and `tsx` as dev dependencies to run it. Everything for the server comes from `@substation-ai/engine` (`Substation`, `appApi`, `defineTool`, `defineResolver`, `defineInteraction`, `parseArtifact`, `mentionsAgent`, `StaleError`, `formatZodError`); everything for the page from `@substation-ai/react`. The worker and the default harness come with the engine.
 
 ## Adding something the agent can do
 
@@ -75,7 +75,7 @@ An app installs two packages. Everything for the server comes from `@substation-
 ## Running it
 
 - `tsx server.ts` in development (start it again after a change in `agent/` or `server/`); `vite build`, then `NODE_ENV=production tsx server.ts`.
-- With no API key a mocked model plays the agent; it knows only scripted requests. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default).
+- With no API key a mocked model plays the agent; it knows only scripted requests. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default). `claude-agent` needs `@anthropic-ai/claude-agent-sdk` installed; `hermes` and `nat` need uv.
 - The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling.
 
 The full guide, complete example apps and the design decisions are in the repository: https://github.com/SophusRosendahl/substation

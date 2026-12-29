@@ -8,7 +8,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 | --- | --- |
 | `npm install` | Installs, and builds `packages/*`. Fails on Node older than 22.13 |
 | `npm run dev:documents` | The document review app on http://localhost:5173. Also `dev:tickets`, `dev:quotes`; plain `npm run dev` is the documents app |
-| `npm run check` | Typecheck, then `substation check` on every app under `examples/` |
+| `npm run check` | Typecheck, then `substation check` on the three example apps |
 | `npm test` | Unit tests of the packages and the examples |
 | `npm run e2e` | Every example end to end over HTTP, on the mocked model, with no network |
 | `npm run build` | Rebuilds `packages/*`. Run it (or `check`) after changing a package, so the examples pick it up |
@@ -38,11 +38,11 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 - It loads the app's `agent/station.ts`, `agent/interactions.ts` and `agent/tools.ts`.
 - It prints JSON on stdout (every interaction with its trigger, context and tools with their policies), a one-line summary on stderr, and exits 1 on an error.
 - Errors: `not_registered` (an exported interaction Substation does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_tool` (a tool no interaction lists), `no_interactions`.
-- A new app under `examples/` also needs adding to the `tsc` list in the root `check` script.
+- The root `npm run check` names the example apps, so add a new app under `examples/` to both lists in that script. Until then: `npm run check -w <name>`.
 
 ## End to end, and the other harnesses
 
-`npm run e2e` runs each example's `test/e2e.ts`. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play tickets (take a ticket; close one, which waits for approval; give one away, which is refused; a comment without `@agent` starts nothing), documents (an approval rule, ask first, the two edits, reads, a follow-up while the agent works) and quotes (a birthday from email to PDF, with a menu item refused for an allergy; a request that says almost nothing).
+`npm run e2e` runs each example's `test/e2e.ts`. Each starts its example the way `npm run dev` does, on its own data and a free port, so it runs next to `npm run dev`. They play tickets (take a ticket; close one, which waits for approval; give one away, which is refused; a comment without `@agent` starts nothing), documents (a comment without `@agent`, ask first, the two edits, reads, a follow-up while the agent works, acting on another comment) and quotes (a birthday from email to PDF, with a menu item refused for an allergy; a request that says almost nothing).
 
 - One example: `node --import tsx --test examples/tickets/test/e2e.ts`.
 - Another harness: `SUBSTATION_HARNESS=claude-agent npm run e2e`, or `hermes`, or `nat`. CI runs all four.
@@ -60,7 +60,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 
 | Variable | Effect |
 | --- | --- |
-| `SUBSTATION_HARNESS` | `pi` (default), `claude-agent`, `hermes` or `nat`. The Claude Agent SDK takes models that speak the Anthropic Messages API (`anthropic/<id>`, `alibaba/<id>`). Hermes and the NeMo Agent Toolkit are Python, need uv, and take OpenAI-compatible models (`openai/<id>`, `alibaba/<id>`). All take `mock` |
+| `SUBSTATION_HARNESS` | `pi` (default), `claude-agent`, `hermes` or `nat`. The Claude Agent SDK takes models that speak the Anthropic Messages API (`anthropic/<id>`, `alibaba/<id>`, `fireworks/<id>`), and needs `@anthropic-ai/claude-agent-sdk` installed. Hermes and the NeMo Agent Toolkit are Python, need uv, and take OpenAI-compatible models (`openai/<id>`, `alibaba/<id>`, `fireworks/<id>`). All take `mock` |
 | `SUBSTATION_MODEL` | `provider/model-id` or `mock`, e.g. `anthropic/claude-sonnet-4-6`. The default is the first API key set in the app's `.env`, else the mock |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY` | One model key, in the app's `.env`. `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick Alibaba's region; the default is Singapore |
 | `SUBSTATION_WORKER` | `off`: `station.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere with `substation-worker` |

@@ -2,7 +2,12 @@
 
 Four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
 
-> Install the two packages in your app: `npm install @substation-ai/engine @substation-ai/react`. `station.serve()` serves a React app built with Vite; for another server, see "The engine on its own" in the [guide](guide.md).
+```bash
+npm install @substation-ai/engine @substation-ai/react zod
+npm install -D vite tsx        # to serve the page, and to run TypeScript
+```
+
+This is for a React app built with Vite, which `station.serve()` serves for you. For another server, see [Keeping your own server](guide.md#keeping-your-own-server) in the guide.
 
 ## An app you already have
 
@@ -51,12 +56,15 @@ export const caseMention = defineInteraction({
 **4. Serve the app with Substation, and tag the agent.**
 
 ```ts
-// server.ts
-const station = new Substation({ interactions: [caseMention], api });
+// agent/station.ts
+import * as interactions from "./interactions.js";
+export const station = new Substation({ interactions: Object.values(interactions), api });
+
+// server.ts, next to your index.html
 await station.serve({ app: import.meta.dirname });
 ```
 
-Run the app and write `@agent` in a reply. With no API key the mocked model answers and says which tools it would use: enough to see that the page, the API and the agent are connected. Add a key for real work.
+`npx substation check` tells you whether it is wired correctly. Run the app with `npx tsx server.ts` and write `@agent` in a reply. With no API key the mocked model answers and says which tools it would use: enough to see that the page, the API and the agent are connected. Add a key for real work.
 
 That is the whole integration: your data and your functions stay where they are, and the agent goes through them.
 
@@ -78,7 +86,7 @@ npm run dev -w my-app
 | What wakes the agent, and what it is told | `agent/interactions.ts` |
 | The page | `src/` |
 
-`npm run check` tells you whether the agent's side is wired correctly, with the fix for anything that is not. To build with a coding agent, point it at [`AGENTS.md`](../packages/engine/AGENTS.md).
+`npm run check -w my-app` tells you whether the agent's side is wired correctly, with the fix for anything that is not. To build with a coding agent, point it at [`AGENTS.md`](../packages/engine/AGENTS.md).
 
 ## Check it
 
@@ -88,6 +96,6 @@ Write what the agent should do as cases in `agent/intent.yaml`, and play them wi
 
 - **Say who is calling.** `new Substation({ identify: (req) => userOf(req) })` makes the signed-in person the actor of every change and approval. Without it the server trusts the browser, and listens on localhost only.
 - **Pick a model.** A key in the app's `.env`, or `new Substation({ model, apiKey })`.
-- **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one.
+- **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one. The Claude Agent SDK needs `npm install @anthropic-ai/claude-agent-sdk`; Hermes and the NeMo Agent Toolkit need [uv](https://docs.astral.sh/uv/).
 
 More on each part: the [guide](guide.md).

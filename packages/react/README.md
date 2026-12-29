@@ -25,7 +25,7 @@ agent.run;                               // the agent's latest run on this item;
 
 | | File |
 | --- | --- |
-| `useAgentic`, and the hooks under it: `useRunStatus`, `useRun`, `useProposals`, `useApprovals`, `useToolCalls`, `useSubstationEvents` | `src/hooks.tsx` |
+| `useAgentic`, and the hooks under it: `useRunStatus`, `useRun`, `useRunEffects`, `useProposals`, `useApprovals`, `useToolCalls`, `useSubstationEvents` | `src/hooks.tsx` |
 | `AgentStatus`, `RunSteps`, `RunEffects`, `Proposals`, `Questions` | `src/components.tsx` |
 | `MentionTextarea`, `MentionText`: typing and showing `@agent` | `src/mention.tsx` |
 | `TextDocument`, `EditProposals`: a text document with the agent's edits as tracked changes | `src/text.tsx` |

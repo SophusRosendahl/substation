@@ -69,7 +69,7 @@ const FOLLOW_UP = /^\s*@agent\s+also\b/i;
 const isQuestion = (request: string) => /\?\s*$/.test(request.trim()) || /^(@agent\s+)?(is|are|does|do|what|why|how|can|could|should)\b/i.test(request.trim());
 
 const SCRIPTED = "\"@agent cap liability at one year's fees, here and in §12\" on the contract (I propose edits to §7 and §12), optionally with \"ask first\", and \"@agent implement the first comment\" after a comment like \"make this 45 days\" on \"thirty (30) days\"";
-const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or DASHSCOPE_API_KEY) in the app's .env (or pass apiKey to Substation) and restart it";
+const REAL_MODEL = "set a model API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, DASHSCOPE_API_KEY or FIREWORKS_API_KEY) in the app's .env (or pass apiKey to Substation) and restart it";
 
 /** A string field of the context JSON in the system prompt, e.g. thread.request (JSON escapes, quotes included, are decoded). */
 function field(prompt: string, name: string): string | undefined {

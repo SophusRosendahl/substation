@@ -54,7 +54,16 @@ Each button opens that notebook in your browser, with everything installed. The 
 | 3 | [**From intent to action**](tutorials/3-from-intent-to-action.ipynb) | Say what you want by example. A policy decides what is applied, what waits for approval and what is refused | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/3-from-intent-to-action/devcontainer.json) |
 | 4 | [**Test the agent, then swap what runs it**](tutorials/4-evals-and-swaps.ipynb) | Turn those examples into evals, break something and see them catch it, then change the harness and the model | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/4-evals-and-swaps/devcontainer.json) |
 
-To run them on your own machine: `npm run tutorials` ([what you need](tutorials/README.md#run-them)). Then [bring it to your own app](docs/your-own-app.md).
+To run them on your own machine: `npm run tutorials` ([what you need](tutorials/README.md#run-them)).
+
+## In your own app
+
+```bash
+npm install @substation-ai/engine @substation-ai/react zod
+npm install -D vite tsx        # to serve the page, and to run TypeScript
+```
+
+Four steps connect it to an app you already have: [bring it to your own app](docs/your-own-app.md).
 
 The reference for everything is [the guide](docs/guide.md). Building with a coding agent? Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
 
