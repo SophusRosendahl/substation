@@ -3,7 +3,8 @@
  * model would see (system prompt, tool names, earlier tool results), the tool
  * calls it makes next. `mock.ts` serves them through Pi's faux provider;
  * `mock-server.ts` serves them over the Anthropic Messages API, for harnesses
- * that call a model over HTTP (the Claude Agent SDK). It knows only the demo's
+ * that call a model over HTTP (the Claude Agent SDK). In an app of your own it
+ * plays the cases of agent/intent.yaml (cases.ts). Besides, it knows the demo's
  * scenarios:
  * - hero: "@agent cap liability at one year's fees, here and in §12" (or any
  *   comment on the contract about the liability cap): read the contract,
@@ -20,14 +21,15 @@
  * - tickets (examples/tickets, tutorials/3-from-intent-to-action.ipynb): do a ticket and write the work in a file,
  *   close one, give one to someone, delete a file.
  * - quotes (examples/quotes): Crumb & Co.'s food trucks, in food-truck.ts.
- * - any other interaction that says "A person tagged you on this <item>.": read
- *   the item and say what a real model would do, with the app's tools.
+ * - any other interaction: its cases in agent/intent.yaml; without cases, say
+ *   what a real model would do, with the app's tools.
  * New input that comes back from finish ("Not finished: …", a harness that
  * takes it mid-run) is handled like a run of its own, in the same run.
  * Anything else gets an honest reply saying so. To demo new agent behaviour
  * without an API key, add a scenario here (and a case in the example's test/e2e.ts to guard it).
  */
 
+import { caseStep } from "./cases.js";
 import { foodTruckStep } from "./food-truck.js";
 
 export interface ToolCall {
@@ -49,6 +51,10 @@ export interface ScriptInput {
   systemPrompt: string;
   /** Tool names as Substation defines them (no harness prefix). */
   tools: string[];
+  /** Each tool's input as JSON Schema, by name. */
+  schemas?: Record<string, Record<string, unknown>>;
+  /** The run's first user message: the events it handles. */
+  user?: string;
   /** Model turns already taken in this run. */
   turn: number;
   results: ToolOutcome[];
@@ -256,16 +262,17 @@ function ticketWorkStep(prompt: string, turn: number, results: ToolOutcome[]): T
 }
 
 /** The tool calls for the next model turn. */
-export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: ScriptInput): ToolCall[] {
+export function scriptedStep(input: ScriptInput): ToolCall[] {
+  const { systemPrompt: prompt, tools, turn, results } = input;
   // New input came back from finish: handle its newest request as a run of its own, from the step reached since.
   const newAt = results.map((r) => r.name === "finish" && r.text.startsWith("Not finished:")).lastIndexOf(true);
   if (newAt >= 0) {
     const update = results[newAt]!;
     const latest = (field(update.text, "request") ?? "").split("\n\n").at(-1) ?? "";
     return scriptedStep({
+      ...input,
       // The newest request first, then the run's own context, then the updated sections.
       systemPrompt: `## Context\n"request": ${JSON.stringify(latest)}\n${prompt}\n${update.text}`,
-      tools,
       turn: turn - (update.turn ?? turn),
       results: results.slice(newAt + 1),
     });
@@ -343,6 +350,8 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
       ];
       return steps[Math.min(turn, steps.length - 1)]!;
     }
+    const played = caseStep(input);
+    if (played) return played;
     // Show what was read: the item's title and description, when it has them.
     const title = field(prompt, "title");
     const description = field(prompt, "description")?.replace(/[.\s]+$/, "");
@@ -353,7 +362,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
         outcome: "done",
         summary:
           `I read the ${item}${read}. I'm the mocked model, so I can't work out more than that` +
-          `${own.length ? `; with a real model I would use ${own.join(", ")} for the changes you ask for` : ", and I have no tools to change it yet"}. For real answers, ${REAL_MODEL}.`,
+          `${own.length ? `; with a real model I would use ${own.join(", ")} for the changes you ask for. Add a case to agent/intent.yaml and I'll play it` : ", and I have no tools to change it yet"}. For real answers, ${REAL_MODEL}.`,
       })],
     ];
     return reply[Math.min(turn, reply.length - 1)]!;
@@ -372,7 +381,7 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
   // The ask took the first turn; the work after the answer starts at turn 0.
   const at = answeredInRun ? turn - 1 : turn;
 
-  const unknownInteraction = [[call("finish", { outcome: "failed", summary: `Mocked model: no scenario for an interaction with the tools ${tools.join(", ")}. Add one in packages/client/src/worker/script.ts, or ${REAL_MODEL}.` })]];
+  const unknownInteraction = [[call("finish", { outcome: "done", summary: `The agent woke up. I'm the mocked model, so I only play the cases in agent/intent.yaml, and there are none for this yet: add one, or ${REAL_MODEL}.` })]];
   const unknownRequest = [
     [call("reply_to_thread", { threadId, body: `I'm the mocked model, so I only know the scripted demo: ${SCRIPTED}. To ask me anything else, ${REAL_MODEL}.` })],
     [call("finish", { outcome: "failed", summary: "The mocked model has no scenario for this request." })],
@@ -427,6 +436,10 @@ export function scriptedStep({ systemPrompt: prompt, tools, turn, results }: Scr
     return script[Math.min(turn, script.length - 1)]!;
   }
 
+  if (!["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId) {
+    const played = caseStep(input);
+    if (played) return played;
+  }
   const script = !["read_document", "propose_edit", "reply_to_thread"].every((t) => tools.includes(t)) || !threadId
     ? unknownInteraction
     : field(prompt, "id") !== "contract" || !/\balign|liabilit|\bcap\b|playbook|indemn/i.test(request) || isQuestion(request)

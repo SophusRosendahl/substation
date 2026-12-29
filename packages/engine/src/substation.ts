@@ -18,7 +18,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation-ai/core";
 import type { ViteDevServer } from "vite";
-import { staticFiles, warnIfOpen, type AppApi } from "./app.js";
+import { staticFiles, warnIfOpen, type AppApi, type ServerApp } from "./app.js";
 import { createEngine, type Engine } from "./engine.js";
 import { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 import { loadIntent, withIntent } from "./intent.js";
@@ -54,8 +54,11 @@ export interface SubstationOptions {
   model?: string;
   /** The model provider's API key. It goes to the agent's worker only, never into the event log or the page. */
   apiKey?: string;
-  /** Your app's API (made with appApi): served under its prefix by `serve()`. */
-  api?: AppApi;
+  /**
+   * Your app's API: made with appApi, or the Express or Connect app you already have. `serve()` serves it with the page,
+   * on one port. An existing app is passed as it is, without calling its `listen()`.
+   */
+  api?: AppApi | ServerApp;
   /** Folder for the event log (`substation.db`) and the worker's log. Default: SUBSTATION_DATA_DIR, else `data`. */
   data?: string;
   /** What the agent does: each interaction says what wakes it, what it reads and which tools it may call. */
@@ -105,7 +108,7 @@ export class Substation {
   #onSigterm: (() => void) | undefined;
   #onExit: (() => void) | undefined;
   #engine: Engine | undefined;
-  readonly #api: AppApi | undefined;
+  readonly #api: AppApi | ServerApp | undefined;
   #vite: ViteDevServer | undefined;
   #server: Server | undefined;
   /** Whether serve() was given an app with pages to show. */
@@ -128,7 +131,7 @@ export class Substation {
     this.#apiKey = options.apiKey || undefined;
     this.#api = options.api;
     // The API's routes record into this Substation (ctx.station), whichever engine it runs on.
-    this.#api?.attach(this);
+    if (this.#api && "attach" in this.#api) this.#api.attach(this);
     this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
     const intent = options.intent && existsSync(options.intent) ? loadIntent(options.intent) : undefined;
     this.#interactions = intent ? withIntent([...(options.interactions ?? [])], intent) : [...(options.interactions ?? [])];
@@ -232,7 +235,12 @@ export class Substation {
       return handler.handle;
     };
     const server = createServer((req, res) => {
-      const next = () => (api ? void api(req, res, () => assets(req, res)) : assets(req, res));
+      const pages = (err?: unknown) => {
+        if (!err) return assets(req, res);
+        console.error(err);
+        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "The app's API failed. See the server's log." }));
+      };
+      const next = () => (api ? void api(req, res, pages) : assets(req, res));
       void engineHandler()(req, res, next).catch(() => res.headersSent || res.writeHead(500).end());
     });
     await new Promise<void>((resolve, reject) => server.once("error", reject).listen(port, host, resolve));

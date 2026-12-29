@@ -1,6 +1,6 @@
 {
   "name": "@substation-ai/kits",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ready-made Substation agent modules: text documents, comment threads and work in steps.",
   "license": "Apache-2.0",
   "repository": {
@@ -36,11 +36,11 @@
     }
   },
   "dependencies": {
-    "@substation-ai/core": "0.1.0",
+    "@substation-ai/core": "0.1.1",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@substation-ai/engine": "0.1.0"
+    "@substation-ai/engine": "0.1.1"
   },
   "engines": {
     "node": ">=22.13"

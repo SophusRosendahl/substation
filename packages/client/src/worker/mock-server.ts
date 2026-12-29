@@ -23,7 +23,7 @@ interface MessagesRequest {
   model: string;
   stream?: boolean;
   system?: string | Block[];
-  tools?: { name: string }[];
+  tools?: { name: string; input_schema?: Record<string, unknown> }[];
   messages: { role: "user" | "assistant"; content: string | Block[] }[];
 }
 
@@ -46,6 +46,9 @@ function toToolUse(call: ToolCall, id: string): Block {
 const textOf = (content: unknown): string =>
   typeof content === "string" ? content : Array.isArray(content) ? content.map((c: Block) => (c.type === "text" ? String(c.text) : "")).join("") : "";
 
+/** What the person's side of the conversation says: the events the run handles. */
+const userText = (messages: { role: string; content?: unknown }[]) => messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n");
+
 /** The script's view of a Messages API request. */
 function step(req: MessagesRequest): Block[] {
   const tools = (req.tools ?? []).map((t) => t.name);
@@ -67,7 +70,7 @@ function step(req: MessagesRequest): Block[] {
   if (last?.name === "finish" && !last.isError) return [{ type: "text", text: "Done." }];
   const systemPrompt = typeof req.system === "string" ? req.system : (req.system ?? []).map((b) => String(b.text ?? "")).join("\n");
   const turn = req.messages.filter((m) => m.role === "assistant").length;
-  const calls = scriptedStep({ systemPrompt, tools: tools.map(toSubstation), turn, results });
+  const calls = scriptedStep({ systemPrompt, tools: tools.map(toSubstation), schemas: Object.fromEntries((req.tools ?? []).map((t) => [toSubstation(t.name), t.input_schema ?? {}])), user: userText(req.messages), turn, results });
   return calls.map((c, i) => toToolUse(c, `toolu_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`));
 }
 
@@ -77,7 +80,7 @@ const CLARIFY = "clarify";
 interface ChatRequest {
   model: string;
   stream?: boolean;
-  tools?: { function: { name: string } }[];
+  tools?: { function: { name: string; parameters?: Record<string, unknown> } }[];
   messages: { role: string; content?: unknown; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string }[];
 }
 interface ChatToolCall {
@@ -118,7 +121,7 @@ function chatStep(req: ChatRequest): { text?: string; calls: ChatToolCall[] } {
   if (last?.name === "finish" && !last.isError) return { text: "Done.", calls: [] };
   const systemPrompt = req.messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n");
   const turn = req.messages.filter((m) => m.role === "assistant").length;
-  const calls = scriptedStep({ systemPrompt, tools: tools.map((t) => (t === CLARIFY ? "request_approval" : t)), turn, results });
+  const calls = scriptedStep({ systemPrompt, tools: tools.map((t) => (t === CLARIFY ? "request_approval" : t)), schemas: Object.fromEntries((req.tools ?? []).map((t) => [t.function.name, t.function.parameters ?? {}])), user: userText(req.messages), turn, results });
   return {
     calls: calls.map((c, i) => ({
       id: `call_mock_${turn}_${i}_${Math.random().toString(36).slice(2, 8)}`,

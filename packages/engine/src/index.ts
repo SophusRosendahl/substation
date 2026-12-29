@@ -9,6 +9,6 @@ export { Substation, HARNESSES, type SubstationOptions, type Harness, type Serve
 export { createEngine, EngineError, artifactType, type Engine, type EngineOptions, type EventListener } from "./engine.js";
 export { createHandler, type HandlerOptions, type NodeHandler } from "./http.js";
 export { sqliteStorage, type Storage } from "./storage.js";
-export { appApi, HttpError, type AppApi, type EventLog, type Route, type RouteContext, type Routes } from "./app.js";
+export { appApi, HttpError, type AppApi, type EventLog, type ServerApp, type Route, type RouteContext, type Routes } from "./app.js";
 export { checkApp, type AppReport } from "./check.js";
 export { loadIntent, parseIntent, renderCases, validateIntent, withIntent, type Intent, type IntentCase, type IntentInput, type IntentIssue } from "./intent.js";

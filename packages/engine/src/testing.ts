@@ -4,7 +4,7 @@
  *   const app = await startApp(new URL("..", import.meta.url));
  *   after(() => app.stop());
  *   await app.post("/api/tickets/t_1/comments", { body: "@agent take this one" });
- *   await app.until("the ticket in review", async () => (await app.json("/api/tickets/t_1")).status === "in_review");
+ *   await app.until("the ticket done", async () => (await app.json("/api/tickets/t_1")).status === "done");
  *
  * The app runs on the mocked model (unless SUBSTATION_MODEL is set), on a free port and a throwaway data folder.
  */
@@ -59,13 +59,16 @@ export async function startApp(dir: string | URL, options: { port?: number; mock
     // "app": the model the app would use itself (SUBSTATION_MODEL, else the first key in its .env, else the mock).
     // "mock" is the mock whatever the environment says; left out, SUBSTATION_MODEL decides.
     env: { ...(options.model === "app" ? {} : { SUBSTATION_MODEL: "mock" }), ...process.env, ...(options.model === "mock" ? { SUBSTATION_MODEL: "mock" } : {}), SUBSTATION_MOCK_DELAY_MS: String(options.mockDelayMs ?? 200), SUBSTATION_DATA_DIR: dataDir, PORT: String(port) },
-    stdio: ["ignore", options.quiet ? "ignore" : "inherit", options.quiet ? "ignore" : "inherit"],
+    stdio: ["ignore", options.quiet ? "ignore" : "inherit", options.quiet ? "pipe" : "inherit"],
     detached: true, // its own process group, with the worker it starts
   });
+  // Quiet: the app's errors are kept, to show when it does not start.
+  let errors = "";
+  dev.stderr?.on("data", (chunk) => (errors = (errors + String(chunk)).slice(-4000)));
   let exited: string | undefined;
   let stopping = false;
-  dev.on("exit", (code, signal) => {
-    if (!stopping) exited = `The app's server exited (${signal ?? `code ${code}`}) before the test finished; its output is above.`;
+  dev.on("close", (code, signal) => {
+    if (!stopping) exited = `The app's server exited (${signal ?? `code ${code}`}) before the test finished${options.quiet ? `:\n${errors.trim()}` : "; its output is above."}`;
   });
   const kill = () => {
     stopping = true;
@@ -133,7 +136,8 @@ export async function startApp(dir: string | URL, options: { port?: number; mock
     events,
     stop: async () => {
       kill();
-      await new Promise((resolve) => {
+      // It may have exited already, e.g. when it could not start.
+      if (dev.exitCode === null && dev.signalCode === null) await new Promise((resolve) => {
         dev.once("exit", resolve);
         setTimeout(resolve, 5000).unref();
       });

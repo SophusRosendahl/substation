@@ -1,22 +1,42 @@
 # Bring it to your own app
 
-Four steps add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
+Add an agent to an app you already have, whatever its items are: orders, documents, support cases, pull requests.
+
+## Let your coding agent do it
+
+Open your app in Claude Code, Cursor or another coding agent, and paste this, with your own words in the brackets:
+
+> Add an AI agent to this app with Substation. Install `@substation-ai/engine`, `@substation-ai/react` and `zod`, then run `npx substation guide` and follow it.
+>
+> When I write @agent in a **[comment on an order]**, it should read the **[order]**, answer in a comment, and suggest changes that I accept or reject on the page.
+>
+> Keep the app working as it does now. Write two or three cases in `agent/intent.yaml`, run `npx substation check` and `npx substation eval --mock`, and tell me how to try it.
+
+`substation guide` prints [the guide for coding agents](../packages/engine/AGENTS.md), which comes with the package.
+
+## By hand, in four steps
 
 ```bash
 npm install @substation-ai/engine @substation-ai/react zod
 npm install -D vite tsx        # to serve the page, and to run TypeScript
 ```
 
-This is for a React app built with Vite, which `station.serve()` serves for you. For another server, see [Keeping your own server](guide.md#keeping-your-own-server) in the guide.
-
-## An app you already have
+This is for a React app built with Vite, with an Express server or none. For anything else, see [Keeping your own server](guide.md#keeping-your-own-server) in the guide.
 
 Say the app has support cases, a page that shows one, and an API with `GET /cases/:id` and `POST /cases/:id/replies`.
 
-**1. Write your routes as an `appApi`** (or move them into one):
+**1. Export your server.** With Express, export the app and take out its `app.listen(...)`: Substation serves it, the page and the agent on one port, so the `/api` proxy in `vite.config.ts` can go too.
 
 ```ts
 // server/api.ts
+export const api = express();
+api.get("/api/cases/:id", …);          // your routes, as they are
+api.post("/api/cases/:id/replies", …);
+```
+
+No server yet? Write the routes with `appApi`:
+
+```ts
 export const api = appApi({
   "GET /cases/:id": ({ params }) => getCase(params.id!),
   "POST /cases/:id/replies": async ({ params, body }) => addReply(params.id!, user.name, (await body(replyInput)).body),
@@ -58,13 +78,26 @@ export const caseMention = defineInteraction({
 ```ts
 // agent/station.ts
 import * as interactions from "./interactions.js";
-export const station = new Substation({ interactions: Object.values(interactions), api });
+export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });
 
 // server.ts, next to your index.html
 await station.serve({ app: import.meta.dirname });
 ```
 
-`npx substation check` tells you whether it is wired correctly. Run the app with `npx tsx server.ts` and write `@agent` in a reply. With no API key the mocked model answers and says which tools it would use: enough to see that the page, the API and the agent are connected. Add a key for real work.
+`npx substation check` tells you whether it is wired correctly.
+
+Then say what the agent should do, by example. `npx substation intent` starts `agent/intent.yaml` for you; add a case:
+
+```yaml
+case.replied:
+  cases:
+    - input: "@agent tell them it ships on {day}"
+      output:
+        - reply_to_case: {}
+          result: proposed
+```
+
+Run the app with `npx tsx watch server.ts` and write `@agent tell them it ships on Monday` in a reply. With no API key a mocked model plays your case: a real suggestion from your own function, waiting for your yes, in words that are not a real model's. Add a key and the agent writes its own. To show suggestions and progress on the page, add `<Proposals>` and `<AgentStatus>` ([the page, complete](../packages/engine/AGENTS.md#the-one-path)).
 
 That is the whole integration: your data and your functions stay where they are, and the agent goes through them.
 

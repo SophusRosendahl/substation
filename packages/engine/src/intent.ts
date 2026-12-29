@@ -4,19 +4,19 @@
  * agent's instructions are written from the cases, and `substation eval`
  * plays them to see that the agent follows them.
  *
- *   schedule.noted:                                   # an input type: what an interaction's trigger is on
- *     via: POST /api/shifts/{shift}/notes             # how the page makes this change
- *     on: schedule:week                               # the artifact the change is recorded on
+ *   ticket.commented:                                 # an input type: what an interaction's trigger is on
+ *     via: POST /api/tickets/{ticket}/comments        # how the page makes this change
+ *     on: ticket:{ticket}                             # the artifact the change is recorded on
  *     allowed:                                        # generated: the tools, with their arguments
- *       assign_shift: { shiftId: string, person: string | null }
+ *       update_ticket: { ticketId: string, owner: string }
  *     cases:
- *       - input: "@agent give this one to {person} anyway"
+ *       - input: "@agent give this to {person}"
  *         output:
- *           - assign_shift: { shiftId: "{shift}", person: "{person}" }
+ *           - update_ticket: { ticketId: "{ticket}", owner: "{person}" }
  *             result: refused
- *         note: Leave the shift open and say who could take it.
+ *         note: Say who can give it to someone.
  *         try:
- *           - { shift: sat_evening_counter, person: Lena }
+ *           - { ticket: t_2, person: Sam }
  *
  * A {placeholder} stands for the same value in the input and the output. The
  * agent sees the case as written; the eval fills it from each row of `try`.

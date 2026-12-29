@@ -41,6 +41,9 @@ export type Route = (ctx: RouteContext) => unknown;
 /** Routes by `"METHOD /path/:param"`, relative to the API's prefix. */
 export type Routes = Record<`${"GET" | "POST" | "PUT" | "PATCH" | "DELETE"} /${string}`, Route>;
 
+/** A server you already have, as the function it is: an Express or Connect app. It calls `next` for what it does not answer. */
+export type ServerApp = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => unknown;
+
 export interface AppApi {
   (req: IncomingMessage, res: ServerResponse, next?: () => void): Promise<void>;
   /** Where the API is mounted, e.g. `/api`. */
