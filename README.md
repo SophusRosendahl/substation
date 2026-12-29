@@ -43,14 +43,14 @@ You can run these in 2 modes: with a scripted LLM or a real LLM with API key (ty
 
 ## Tutorials
 
-Four notebooks, to run cell by cell. Each builds on a new example, and a mock model plays the agent until you add your own key.
+Four notebooks, to run cell by cell. Each builds on a new example, and a scripted model plays the agent until you add your own key.
 
 Each button opens that notebook in your browser, with everything installed. The first start takes a few minutes; if it asks for a kernel, pick **Deno**.
 
 | | Notebook | What you learn | In your browser |
 | --- | --- | --- | --- |
-| 1 | [**Hello, agent**](tutorials/1-hello-agent.ipynb) | Create a `Substation`, give the agent one tool, pick a harness and read the event log. No front end | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/1-hello-agent/devcontainer.json) |
-| 2 | [**Connect the front end**](tutorials/2-connect-the-front-end.ipynb) | Build a contract page in React, step by step: people comment, the agent suggests edits, people accept them | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/2-connect-the-front-end/devcontainer.json) |
+| 1 | [**Build a document reviewer**](tutorials/1-build-a-document-reviewer.ipynb) | Build a contract page in React, connect it to Substation, and add an agent that suggests changes for you to accept | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/1-build-a-document-reviewer/devcontainer.json) |
+| 2 | [**Switch the harness**](tutorials/2-switch-the-harness.ipynb) | Build a team chat, run its agent on Pi and on the Claude Agent SDK, and see how a harness works with Substation | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/2-switch-the-harness/devcontainer.json) |
 | 3 | [**From intent to action**](tutorials/3-from-intent-to-action.ipynb) | Say what you want by example. A policy decides what is applied, what waits for approval and what is refused | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/3-from-intent-to-action/devcontainer.json) |
 | 4 | [**Test the agent, then swap what runs it**](tutorials/4-evals-and-swaps.ipynb) | Turn those examples into evals, break something and see them catch it, then change the harness and the model | [![Open in Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SophusRosendahl/substation?devcontainer_path=.devcontainer/4-evals-and-swaps/devcontainer.json) |
 

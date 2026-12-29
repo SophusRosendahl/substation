@@ -17,7 +17,6 @@
  * - "@agent implement the first comment" on the contract: take the earliest
  *   comment in other_comments that asks for a number of days on a passage
  *   like "thirty (30) days", and propose that change.
- * - hello (tutorials/1-hello-agent.ipynb): greet the guest who arrived with say_hello.
  * - document reviewer (tutorials/1-build-a-document-reviewer.ipynb): one liability cap in §7 and §12, as two suggestions.
  * - team chat (tutorials/2-switch-the-harness.ipynb): ask for how many people, then book the table.
  * - tickets (examples/tickets, tutorials/3-from-intent-to-action.ipynb): do a ticket and write the work in a file,
@@ -324,15 +323,6 @@ export function scriptedStep(input: ScriptInput): ToolCall[] {
     });
   }
   if (tools.includes("create_file") && tools.includes("update_ticket")) return ticketWorkStep(prompt, turn, results);
-  // The first tutorial (tutorials/1-hello-agent.ipynb): greet the guest by name, with what the app knows about them.
-  if (tools.includes("say_hello")) {
-    const [guestId, name, city] = ["id", "name", "from"].map((key) => field(prompt, key));
-    const hello = [
-      [call("say_hello", { guestId, message: `Hello ${name}, welcome! I hope the trip from ${city} was easy.` })],
-      [call("finish", { outcome: "done", summary: `Said hello to ${name}.` })],
-    ];
-    return hello[Math.min(turn, hello.length - 1)]!;
-  }
   // The document reviewer (tutorials/1-build-a-document-reviewer.ipynb): one liability cap in both clauses.
   if (tools.includes("change_text") && tools.includes("reply")) return reviewerStep(prompt, turn);
   // The team chat (tutorials/2-switch-the-harness.ipynb).

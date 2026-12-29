@@ -15,7 +15,7 @@ An app meets Substation in four places:
 
 ## Substation: one object for your app
 
-`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The [first notebook](../tutorials/1-hello-agent.ipynb) creates one from scratch; in an app, the same lines go in its server.
+`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The [first notebook](../tutorials/1-build-a-document-reviewer.ipynb) creates one from scratch; in an app, the same lines go in its server.
 
 ```ts
 import { Substation } from "@substation-ai/engine";
