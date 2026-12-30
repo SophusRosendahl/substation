@@ -1,6 +1,6 @@
 {
   "name": "@substation-ai/engine",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Substation, your Agent OS in a Box. Make your web app agent-native: connect front-end interactions to AI agents, let agents act in your app under your rules, generate evals, and plug in any agent harness.",
   "license": "Apache-2.0",
   "repository": {
@@ -45,8 +45,8 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "@substation-ai/client": "0.1.1",
-    "@substation-ai/core": "0.1.1",
+    "@substation-ai/client": "0.1.2",
+    "@substation-ai/core": "0.1.2",
     "tsx": "^4.23.15",
     "yaml": "^2.9.1",
     "zod": "^4.0.0"
