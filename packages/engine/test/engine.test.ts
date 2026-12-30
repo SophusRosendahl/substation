@@ -124,3 +124,25 @@ test("an idempotency key replays the same call, and refuses a different call und
   assert.match(other.text, /already used in this run for a different call .*tool call id/);
   engine.close();
 });
+
+test("a change no interaction is on: a near miss or a tagged agent is said once, other changes are not", async () => {
+  const lines: string[] = [];
+  const engine = createEngine({
+    interactions: [defineInteraction({ name: "case.reply", trigger: { on: "case.replyed" }, context: [], instructions: "", tools: [] })],
+    storage: sqliteStorage(":memory:"),
+    log: (line) => lines.push(line),
+  });
+  const by = { kind: "human", id: "u_1" } as const;
+  for (let i = 0; i < 2; i++) await engine.record({ artifact: "case:1", change: "replied", actor: by });
+  await engine.record({ artifact: "case:1", change: "archived", actor: by });
+  await engine.record({ artifact: "order:1", change: "commented", actor: by, meta: { mentionsAgent: true } });
+  engine.close();
+  assert.equal(lines.length, 2, lines.join("\n"));
+  assert.match(lines[0]!, /"case\.replied" was recorded, but no interaction is on it.*Did you mean "case\.replyed" \(interaction "case\.reply"\)\?/);
+  assert.match(lines[1]!, /"order\.commented" was recorded.*Interactions are on: "case\.replyed"\./);
+});
+
+test("defineTool refuses an async policy, which would deny every call", () => {
+  const policy = (async () => ({ decision: "auto" })) as never;
+  assert.throws(() => defineTool({ name: "do_it", description: "d", input: z.object({}), target: () => "case:1", policy, execute: () => 1 }), /policy of tool "do_it" is an async function.*Make it a plain function/);
+});

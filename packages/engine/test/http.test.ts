@@ -232,3 +232,15 @@ test("identify: no caller is 401; callers act as themselves; harness and human r
   const event = (await (await call("/events", "Bearer sam", { artifact: "comment:c1", change: "created", actor: { kind: "human", id: "u_boss" } })).json()) as LogEvent;
   assert.equal(event.actor.id, "u_sam");
 });
+
+test("token: the harness is let in by its token, and identify only answers for people", async (t) => {
+  const engine = createEngine({ interactions: [], storage: sqliteStorage(":memory:"), claimWaitMs: 20 });
+  const server = createServer(createHandler(engine, { token: "secret", identify: () => undefined })).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => (server.closeAllConnections(), server.close(), engine.close()));
+  const claim = (authorization: string) =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/substation/runs/claim`, { method: "POST", headers: { "content-type": "application/json", authorization }, body: JSON.stringify({ harness: "pi" }) });
+  assert.equal((await claim("Bearer secret")).status, 200);
+  assert.equal((await claim("Bearer secreT")).status, 401);
+  assert.equal((await claim("Bearer ")).status, 401);
+});

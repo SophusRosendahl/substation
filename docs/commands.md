@@ -10,6 +10,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 | `npm run dev:documents` | The document review app on http://localhost:5173. Also `dev:tickets`, `dev:quotes`; plain `npm run dev` is the documents app |
 | `npm run check` | Typecheck, then `substation check` on the three example apps |
 | `npm test` | Unit tests of the packages and the examples |
+| `npm run test:new-app` | Follows [your-own-app.md](your-own-app.md) in a new app outside the repository and uses its page in Chrome (needs the network) |
 | `npm run e2e` | Every example end to end over HTTP, on the mocked model, with no network |
 | `npm run build` | Rebuilds `packages/*`. Run it (or `check`) after changing a package, so the examples pick it up |
 
@@ -17,7 +18,7 @@ Run from the repo root. Needs Node 22.13 or newer; the Python harnesses need [uv
 
 `npm run dev` first runs `substation setup`, which asks who plays the agent: the mocked (scripted) model, which knows each example's scripted requests and says so for anything else, or a real model. For a real model it asks the provider (each has its model), the harness and the key (typed hidden), and saves them in the app's `.env`, which git ignores. A key you saved in another example app is offered first, so you type it once. A real model is tried with one tiny request every time, before the app opens: a wrong key is asked for again, and a saved choice that does not answer stops with the provider's reason. It asks once: when `.env` sets `SUBSTATION_MODEL` or a model key it says what runs and starts the app, and with no terminal to ask in (CI, the e2e tests) it asks nothing. To choose again, remove those lines from `.env`. You can also write the file yourself from the example's `.env.example`. A key that is only in your shell is not used unless `SUBSTATION_MODEL` names its provider.
 
-For your own app, put it in front of the dev script: `"dev": "substation setup && tsx server.ts"`.
+For your own app, put it in front of the dev script: `"dev": "substation setup && tsx watch server.ts"`.
 
 ## `substation intent` and `substation eval`
 
@@ -65,7 +66,7 @@ Is an app's agent wired correctly? The command ships with `@substation-ai/engine
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY` | One model key, in the app's `.env`. `DASHSCOPE_BASE_URL` (Pi) and `DASHSCOPE_ANTHROPIC_BASE_URL` (Claude Agent SDK) pick Alibaba's region; the default is Singapore |
 | `SUBSTATION_WORKER` | `off`: `station.serve()` starts no worker, so you can claim runs and call tools by hand over HTTP, or run workers elsewhere with `substation-worker` |
 | `SUBSTATION_URL` | Where a worker finds the engine, including the mount path: `http://localhost:3000/substation`. `station.serve()` sets it for the worker it starts |
-| `SUBSTATION_TOKEN` | Sent by a worker as `Authorization: Bearer …`, for a Substation with `identify` |
+| `SUBSTATION_TOKEN` | The worker's secret, for a Substation with `identify`. `station.serve()` makes one for the worker it starts; set it on both sides for a worker you start elsewhere |
 | `SUBSTATION_PYTHON_PROJECT` | The uv project the Python harnesses run from (default: `packages/client-py`; from npm, the copy inside `@substation-ai/client`) |
 | `SUBSTATION_MOCK_DELAY_MS` | The mocked model's pause before each step (default 600; the end-to-end tests use 200) |
 | `SUBSTATION_DATA_DIR` | Where an app keeps its SQLite files. The default is `data/` in the app's folder |

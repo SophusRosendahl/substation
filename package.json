@@ -19,6 +19,7 @@
     "dev:documents": "npm run dev -w documents",
     "dev:quotes": "npm run dev -w quotes",
     "tutorials": "uvx --from jupyterlab jupyter lab tutorials",
+    "test:new-app": "node --import tsx --test --test-force-exit --no-warnings docs/test/new-app.ts",
     "e2e": "node --import tsx --test --test-concurrency=1 --test-force-exit --no-warnings examples/*/test/e2e.ts"
   },
   "devDependencies": {

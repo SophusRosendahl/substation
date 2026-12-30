@@ -188,3 +188,9 @@ test("CommentPane shows a form and the app's comments, with @agent marked", () =
   assert.equal(out.match(/data-substation="comment"/g)!.length, 2);
   assert.equal(out.match(/data-substation="mention"/g)!.length, 1);
 });
+
+test("AgentStatus shows what the agent said when a finished run changed nothing", () => {
+  const done = [run("done", { summary: "I only know the cases in agent/intent.yaml." })];
+  assert.match(html(fakeClient({ runs: done }), h(AgentStatus, { about: "comment:c_1" })), /I only know the cases/);
+  assert.doesNotMatch(html(fakeClient({ runs: done, detail }), h(AgentStatus, { about: "comment:c_1" })), /I only know the cases/);
+});

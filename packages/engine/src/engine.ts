@@ -121,6 +121,17 @@ export interface Engine {
   retire(): Promise<void>;
 }
 
+/** How many letters differ between two names (Levenshtein). */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length]!;
+}
+
 const ENDED = new Set<RunStatus>(["done", "failed", "cancelled"]);
 const ACTIVE: RunStatus[] = ["running", "awaiting_approval"];
 const DECISIONS = new Set(["auto", "propose", "deny"]);
@@ -386,10 +397,22 @@ export function createEngine(options: EngineOptions): Engine {
     return event;
   }
 
+  /** A change that looks meant for the agent, but that no interaction is on: says so, once per kind. Other changes need no listener. */
+  const unheard = new Set<string>();
+  function warnUnheard(type: string, event: LogEvent): void {
+    if (event.actor.kind !== "human" || unheard.has(type) || interactions.some((i) => i.trigger.on === type)) return;
+    const close = interactions.find((i) => distance(i.trigger.on, type) <= 2);
+    if (!close && event.meta?.mentionsAgent !== true) return;
+    unheard.add(type);
+    const on = [...new Set(interactions.map((i) => `"${i.trigger.on}"`))].join(", ") || "nothing yet";
+    log(`"${type}" was recorded, but no interaction is on it, so the agent did not wake. ${close ? `Did you mean "${close.trigger.on}" (interaction "${close.name}")?` : `Interactions are on: ${on}.`} The name the page gives the change (useAgentic) and the interaction's trigger.on must be the same.`);
+  }
+
   /** Queues (or joins) a run for each interaction the event triggers. Returns the new runs. */
   async function dispatch(event: LogEvent): Promise<Run[]> {
     const type = `${artifactType(event.artifact)}.${event.change}`;
     const queued: Run[] = [];
+    warnUnheard(type, event);
     try {
       for (const interaction of interactions) {
         if (interaction.trigger.on !== type) continue;

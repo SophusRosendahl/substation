@@ -60,6 +60,16 @@ export async function checkApp(dir: string): Promise<AppReport> {
       await station.stop();
     }
   }
+  // The intent file the Substation is given must be the one here: otherwise the cases never reach the agent.
+  const given = rejected.size ? undefined : ((await load("station.ts")).station as Substation | undefined);
+  if (given?.engine) {
+    const file = path.resolve(intentFile(dir));
+    if (given.intentFile && !existsSync(given.intentFile)) {
+      issues.push({ severity: "error", code: "intent_missing", message: `agent/station.ts passes ${given.intentFile} as intent, but there is no such file. ${existsSync(file) ? "The cases are in agent/intent.yaml: use new URL(\"./intent.yaml\", import.meta.url)." : "Run `substation intent` to create agent/intent.yaml, or leave intent out."}` });
+    } else if (!given.intentFile && existsSync(file)) {
+      issues.push({ severity: "error", code: "intent_unused", message: "agent/intent.yaml exists, but agent/station.ts does not pass it, so the agent never sees its cases. Add intent: new URL(\"./intent.yaml\", import.meta.url) to new Substation." });
+    }
+  }
   // The intent file: its cases must name tools, arguments and results the app can produce.
   let intent: AppReport["intent"];
   if (existsSync(intentFile(dir)) && !rejected.size) {

@@ -11,10 +11,12 @@
  * wakes the agent, what it reads and which tools it may call.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import type { ArtifactRef, EventInput, InteractionDefinition, LogEvent, RunView } from "@substation-ai/core";
 import type { ViteDevServer } from "vite";
@@ -65,13 +67,13 @@ export interface SubstationOptions {
   interactions?: InteractionDefinition[];
   /**
    * The app's intent file (agent/intent.yaml): its cases are added to the instructions of the interactions they are for,
-   * and `substation eval` plays them. E.g. `new URL("./intent.yaml", import.meta.url)`. A file that does not exist is ignored.
+   * and `substation eval` plays them. E.g. `new URL("./intent.yaml", import.meta.url)`. Until the file exists its cases are missing, and `serve()` and `substation check` say so.
    */
   intent?: string | URL;
   /**
-   * Who is calling the engine: the person behind a browser request (from your session cookie) and the agent's worker
-   * (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`); see `createHandler`. Without it the engine trusts every
-   * request, so set it before anyone but you can reach the server.
+   * Who is calling the engine: the person behind a browser request, from your session cookie, or undefined. Without it the
+   * engine trusts every request, so set it before anyone but you can reach the server. The agent's worker is let in by
+   * itself; for a worker you start elsewhere, set the same SUBSTATION_TOKEN there and here.
    */
   identify?: HandlerOptions["identify"];
 }
@@ -104,7 +106,10 @@ export class Substation {
   readonly #apiKey: string | undefined;
   readonly #data: string;
   readonly #interactions: InteractionDefinition[];
-  readonly #identify: HandlerOptions["identify"];
+  /** The intent file given, whether it exists or not. */
+  readonly intentFile: string | undefined;
+  /** Who may call the engine: people through `identify`, the worker with its token. */
+  readonly #access: Pick<HandlerOptions, "identify" | "token">;
   #onSigterm: (() => void) | undefined;
   #onExit: (() => void) | undefined;
   #engine: Engine | undefined;
@@ -133,9 +138,10 @@ export class Substation {
     // The API's routes record into this Substation (ctx.station), whichever engine it runs on.
     if (this.#api && "attach" in this.#api) this.#api.attach(this);
     this.#data = path.resolve(options.data ?? (process.env.SUBSTATION_DATA_DIR || "data"));
-    const intent = options.intent && existsSync(options.intent) ? loadIntent(options.intent) : undefined;
+    this.intentFile = options.intent === undefined ? undefined : options.intent instanceof URL || String(options.intent).startsWith("file:") ? fileURLToPath(options.intent) : path.resolve(String(options.intent));
+    const intent = this.intentFile && existsSync(this.intentFile) ? loadIntent(this.intentFile) : undefined;
     this.#interactions = intent ? withIntent([...(options.interactions ?? [])], intent) : [...(options.interactions ?? [])];
-    this.#identify = options.identify;
+    this.#access = options.identify ? { identify: options.identify, token: process.env.SUBSTATION_TOKEN || envFileValue("SUBSTATION_TOKEN") || randomBytes(32).toString("hex") } : {};
   }
 
   /** The engine that keeps the event log, built on first use. */
@@ -201,7 +207,9 @@ export class Substation {
   async serve({ app, port = Number(process.env.PORT) || 5173, host = process.env.HOST || "localhost", hint }: ServeOptions = {}) {
     if (this.#vite || this.#server) await this.stop();
     const root = path.resolve(app ?? ".");
-    warnIfOpen(host, this.#identify);
+    warnIfOpen(host, this.#access.identify);
+    if (this.intentFile && !existsSync(this.intentFile)) console.warn(`[substation] ${this.intentFile} does not exist, so the agent gets no cases. Check the path, or run \`npx substation intent\` to create the file.`);
+    if (process.env.SUBSTATION_WORKER !== "off") requireHarness(this.harness, root);
     this.#pages = app !== undefined;
     if (app === undefined) await this.#serveNode(port, host);
     else if (process.env.NODE_ENV === "production") await this.#serveNode(port, host, staticFiles(path.join(root, "dist")));
@@ -220,7 +228,7 @@ export class Substation {
       root,
       server: { port, host, strictPort: true },
       logLevel: "warn",
-      plugins: [mount({ engine: () => this.engine, ...(api ? { api } : {}), ...(this.#identify ? { identify: this.#identify } : {}) })],
+      plugins: [mount({ engine: () => this.engine, ...(api ? { api } : {}), access: this.#access })],
     });
     await this.#vite.listen();
   }
@@ -231,7 +239,7 @@ export class Substation {
     // One handler per engine: stop() closes the engine, and the next use builds a new one.
     let handler: { engine: Engine; handle: NodeHandler } | undefined;
     const engineHandler = () => {
-      if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine, this.#identify ? { identify: this.#identify } : {}) };
+      if (handler?.engine !== this.engine) handler = { engine: this.engine, handle: createHandler(this.engine, this.#access) };
       return handler.handle;
     };
     const server = createServer((req, res) => {
@@ -308,6 +316,7 @@ export class Substation {
     const file = resolveWorker(root);
     const [provider = ""] = this.model?.split("/") ?? [];
     const env: Record<string, string | undefined> = { ...process.env, SUBSTATION_URL: url, SUBSTATION_HARNESS: this.harness };
+    if (this.#access.token) env.SUBSTATION_TOKEN = this.#access.token;
     if (this.model) env.SUBSTATION_MODEL = this.model;
     if (this.#apiKey) env[KEY_VARIABLES[provider]!] = this.#apiKey;
     // The data folder may not exist yet: the engine creates it on first use, which can be after the worker starts.
@@ -358,6 +367,18 @@ export class Substation {
 const noPages: ReturnType<typeof staticFiles> = (_req, res) => {
   res.writeHead(404, { "content-type": "text/plain" }).end("No front end is served here. Pass its folder: station.serve({ app }).");
 };
+
+/** Says what to install when the harness's own package is missing, before anything is served. (Pi comes with Substation.) */
+function requireHarness(harness: Harness, root: string): void {
+  if (harness !== "claude-agent") return;
+  try {
+    createRequire(resolveWorker(root)).resolve("@anthropic-ai/claude-agent-sdk");
+  } catch (err) {
+    // Any other error means it is there, but not made for require().
+    if ((err as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") return;
+    throw new Error('The harness "claude-agent" needs the Claude Agent SDK: npm install @anthropic-ai/claude-agent-sdk. Then start the app again.');
+  }
+}
 
 /** The worker that ships with @substation-ai/client, from the app's folder or this package's. */
 function resolveWorker(root: string): string {

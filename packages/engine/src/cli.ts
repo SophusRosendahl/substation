@@ -12,7 +12,7 @@
  * Prints JSON on stdout and a one-line summary on stderr; exits 1 on errors.
  * Uses a throwaway data folder, so it never touches an app's data.
  */
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkApp } from "./check.js";
@@ -57,7 +57,8 @@ if (command === "eval") {
   console.log(JSON.stringify(report, null, 2));
   const passed = report.rows.filter((r) => r.passed).length;
   console.error(`eval: ${passed} of ${report.rows.length} passed${report.skipped.length ? `, ${report.skipped.length} skipped (${report.skipped.join("; ")})` : ""}`);
-  process.exit(passed === report.rows.length ? 0 : 1);
+  if (!report.rows.length) console.error("eval: failed, because nothing was played. Add a case that can be: with via and on, and try rows for its {placeholders}.");
+  process.exit(report.rows.length && passed === report.rows.length ? 0 : 1);
 }
 if (command !== "check") {
   console.error(`Unknown command${command ? ` "${command}"` : ""}. ${USAGE}`);
@@ -65,7 +66,13 @@ if (command !== "check") {
 }
 
 const data = (process.env.SUBSTATION_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "substation-check-")));
+// A pattern (apps/*) also matches files, which are skipped; a path that does not exist is a mistake.
+const missing = args.filter((d) => !existsSync(d));
 const dirs = (args.length ? args : ["."]).filter((d) => statSync(d, { throwIfNoEntry: false })?.isDirectory());
+if (missing.length || !dirs.length) {
+  console.error(`check: failed. ${missing.length ? `There is no folder ${missing.join(", ")}` : `${args.join(", ")} is not a folder`}. Pass the app's folder: the one that holds agent/.`);
+  process.exit(1);
+}
 const apps = [];
 for (const dir of dirs) apps.push(await checkApp(dir));
 rmSync(data, { recursive: true, force: true });

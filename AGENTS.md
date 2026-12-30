@@ -63,6 +63,7 @@ Options and environment variables: [`docs/commands.md`](docs/commands.md).
 
 - `npm install`: also builds `packages/*`.
 - `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation-ai/engine`, so an app outside this repo has it too.
+- `npm run test:new-app`: follows `docs/your-own-app.md` word for word in a new app (`docs/test/new-app.ts`). Run it when you change that guide or what a package ships.
 - `npm test`: unit tests. `npm run e2e`: the examples end to end (`examples/*/test/e2e.ts`), mocked model, no network.
 - `npm run dev:documents` (also `dev:tickets`, `dev:quotes`): an example on http://localhost:5173, with the mocked model unless the app's `.env` has a key. `npm run dev` is the documents app.
 - `npm run build`: after changing `packages/*`, so the examples pick it up.
