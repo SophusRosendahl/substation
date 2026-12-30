@@ -76,7 +76,7 @@ import { station } from "./agent/station.js";
 await station.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
 ```
 
-`tsx watch server.ts` in development: Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin) and updates them as you edit. A change in `agent/` or `server/` restarts it. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
+`"dev": "substation setup && tsx watch server.ts"` in development (`setup` asks once who plays the agent): Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin) and updates them as you edit. A change in `agent/` or `server/` restarts it. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
 
 Without `app`, `station.serve()` runs the engine, your API and the agent with no front end. `await station.events()` reads the event log, or one item's part of it: `station.events("ticket:t_1")`.
 
@@ -299,14 +299,12 @@ await comments.post(station, input, user);
 Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `station.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new Substation({ identify })` or `createHandler`), which says who is calling:
 
 ```ts
-createHandler(engine, {
-  identify: (req) =>
-    req.headers.authorization === `Bearer ${process.env.SUBSTATION_TOKEN}` ? { kind: "agent", id: "worker" } // your harness
-    : sessionUser(req),                                                                                    // the person, from your app's session cookie
-});
+new Substation({ interactions, api, identify: (req) => sessionUser(req) }); // the person, from your app's session cookie, or undefined
 ```
 
-Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. Harness clients send `SUBSTATION_TOKEN` as `Authorization: Bearer …` (TypeScript and Python alike); the browser sends its cookies.
+Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. The worker `station.serve()` starts gets a secret of its own and is let in by it. For a worker you start elsewhere, set the same `SUBSTATION_TOKEN` there and on the server; with your own server, pass it as `createHandler(engine, { identify, token: process.env.SUBSTATION_TOKEN })`.
+
+`identify` says who someone is, not what they may see: any signed-in person can read any run, its prompt included, and decide on any proposal. A policy function can refuse an approval (`approvedBy` in its context), but nothing limits reading yet.
 
 ## Keeping your own server
 

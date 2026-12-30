@@ -35,12 +35,12 @@ if (harness === "hermes" || harness === "nat") {
   const inRepo = fileURLToPath(new URL("../../../client-py", import.meta.url));
   const project = process.env.SUBSTATION_PYTHON_PROJECT ?? (existsSync(inRepo) ? inRepo : fileURLToPath(new URL("../../python", import.meta.url)));
   // The Python worker gets what uv and Python need to run and reach the network, and the one key for its
-  // model: never the rest of this process's environment (other keys, cloud and database credentials).
+  // model, and its token for the engine: never the rest of this process's environment (other keys, cloud and database credentials).
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PY_PASS_THROUGH.test(k) && !/(TOKEN|PASSWORD|SECRET|KEY)/.test(k)));
   const child = spawn("uv", ["run", "--quiet", "--project", project, "--extra", harness, "python", "-m", "substation_client.worker"], {
     stdio: "inherit",
     // PYTHONPATH: uv links the client into its venv with a .pth file, which macOS can mark hidden, and Python skips hidden ones.
-    env: { ...env, PYTHONPATH: join(project, "src"), SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
+    env: { ...env, ...(process.env.SUBSTATION_TOKEN ? { SUBSTATION_TOKEN: process.env.SUBSTATION_TOKEN } : {}), PYTHONPATH: join(project, "src"), SUBSTATION_HARNESS: harness, HARNESS_MODEL: model, HARNESS_BASE_URL: baseUrl, HARNESS_API_KEY: apiKey },
   });
   child.on("error", (err) => {
     log(`could not start the ${harness} worker: ${err.message}. Install uv (https://docs.astral.sh/uv/) and start again.`);

@@ -14,18 +14,18 @@ export interface MountOptions {
   engine: () => Engine;
   /** The app's API: made with appApi, or the server it already has. */
   api?: AppApi | ServerApp;
-  /** Who is calling the engine (see `createHandler`). */
-  identify?: HandlerOptions["identify"];
+  /** Who is calling the engine, and the worker's token (see `createHandler`). */
+  access: Pick<HandlerOptions, "identify" | "token">;
 }
 
 const BASE = "/substation";
 
-export function mount({ engine, api, identify }: MountOptions): Plugin {
+export function mount({ engine, api, access }: MountOptions): Plugin {
   // One handler per engine.
   let current: { engine: Engine; handle: NodeHandler } | undefined;
   const handler = () => {
     const now = engine();
-    if (current?.engine !== now) current = { engine: now, handle: createHandler(now, identify ? { identify } : {}) };
+    if (current?.engine !== now) current = { engine: now, handle: createHandler(now, access) };
     return current.handle;
   };
   return {

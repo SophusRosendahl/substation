@@ -43,16 +43,36 @@ export const api = appApi({
 });
 ```
 
-**2. Wrap the page's saves.** Name each by what happens to the item:
+**2. Connect the page.** Import what the page needs:
+
+```tsx
+import { AgentStatus, Proposals, useAgentic } from "@substation-ai/react";
+import "@substation-ai/react/styles.css";
+```
+
+Where the page shows one case, wrap its save function. Name it by what happens to the case:
 
 ```tsx
 const agent = useAgentic(`case:${id}`, { replied: (body: string) => api.reply(id, body) }, { onChange: refetch });
 ```
 
-**3. Say what the agent may do, and what wakes it.** A tool wraps a function you already have. An interaction says which change wakes the agent, what it reads first and which tools it gets:
+Your form now calls `agent.replied(text)`. It saves as before, and tells Substation that `case.replied` happened. Then show what the agent does:
+
+```tsx
+<AgentStatus about={`case:${id}`} />
+<Proposals target={`case:${id}`} tool="reply_to_case" render={(call) => <p>{(call.input as { body: string }).body}</p>} />
+```
+
+`AgentStatus` says what the agent is doing. `Proposals` shows its suggestions, with Accept and Reject.
+
+**3. Say what the agent may do, and what wakes it.** A tool wraps a function you already have:
 
 ```ts
 // agent/tools.ts
+import { defineTool } from "@substation-ai/engine";
+import { z } from "zod";
+import { addReply } from "../server/cases.js";
+
 export const replyToCase = defineTool({
   name: "reply_to_case",
   description: "Reply to the customer on this case.",
@@ -61,9 +81,18 @@ export const replyToCase = defineTool({
   policy: "propose", // a person approves what goes to a customer
   execute: ({ caseId, body }) => addReply(caseId, "Agent", body),
 });
+```
 
+An interaction says which change wakes the agent, what it reads first and which tools it gets. `trigger.on` is the name from step 2: `case` and `replied`.
+
+```ts
 // agent/interactions.ts
+import { defineInteraction, defineResolver, parseArtifact } from "@substation-ai/engine";
+import { getCase } from "../server/cases.js";
+import { replyToCase } from "./tools.js";
+
 const supportCase = defineResolver({ name: "case", resolve: ({ trigger }) => getCase(parseArtifact(trigger.artifact).id) });
+
 export const caseMention = defineInteraction({
   name: "case.mention",
   trigger: { on: "case.replied", when: (e) => e.meta?.mentionsAgent === true },
@@ -73,31 +102,54 @@ export const caseMention = defineInteraction({
 });
 ```
 
-**4. Serve the app with Substation, and tag the agent.**
-
-```ts
-// agent/station.ts
-import * as interactions from "./interactions.js";
-export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });
-
-// server.ts, next to your index.html
-await station.serve({ app: import.meta.dirname });
-```
-
-`npx substation check` tells you whether it is wired correctly.
-
-Then say what the agent should do, by example. `npx substation intent` starts `agent/intent.yaml` for you; add a case:
+Then say what the agent should do, by example:
 
 ```yaml
+# agent/intent.yaml
 case.replied:
+  via: POST /api/cases/{case}/replies   # how the page makes this change
+  on: "case:{case}"
   cases:
     - input: "@agent tell them it ships on {day}"
       output:
         - reply_to_case: {}
           result: proposed
+      try:                              # real values, to test it with
+        - { case: c_1, day: Monday }
 ```
 
-Run the app with `npx tsx watch server.ts` and write `@agent tell them it ships on Monday` in a reply. With no API key a mocked model plays your case: a real suggestion from your own function, waiting for your yes, in words that are not a real model's. Add a key and the agent writes its own. To show suggestions and progress on the page, add `<Proposals>` and `<AgentStatus>` ([the page, complete](../packages/engine/AGENTS.md#the-one-path)).
+**4. Serve the app with Substation, and tag the agent.**
+
+```ts
+// agent/station.ts
+import { Substation } from "@substation-ai/engine";
+import { api } from "../server/api.js";
+import * as interactions from "./interactions.js";
+
+export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });
+```
+
+```ts
+// server.ts
+import { station } from "./agent/station.js";
+
+await station.serve({ app: import.meta.dirname }); // the folder with your index.html
+```
+
+Make it the `dev` script in `package.json`. The first time, `substation setup` asks who plays the agent: the mocked model, or a real one with your key.
+
+```json
+"dev": "substation setup && tsx watch server.ts"
+```
+
+Check that it is wired correctly, then start it:
+
+```bash
+npx substation check
+npm run dev
+```
+
+Write `@agent tell them it ships on Monday` in a reply. With no API key a mocked model plays your case: a real suggestion from your own function, waiting for your yes, in words that are not a real model's. Add a key and the agent writes its own.
 
 That is the whole integration: your data and your functions stay where they are, and the agent goes through them.
 
@@ -123,11 +175,12 @@ npm run dev -w my-app
 
 ## Check it
 
-Write what the agent should do as cases in `agent/intent.yaml`, and play them with `npx substation eval`: [notebook 4](../tutorials/4-evals-and-swaps.ipynb) shows how.
+`npx substation eval` plays the cases in `agent/intent.yaml` on your model and says which ones went right; with `--mock` it tests the wiring, without a key. `npx substation intent` lists every input and tool in that file, for you to add cases: [notebook 4](../tutorials/4-evals-and-swaps.ipynb) shows how.
 
 ## Before other people use it
 
-- **Say who is calling.** `new Substation({ identify: (req) => userOf(req) })` makes the signed-in person the actor of every change and approval. Without it the server trusts the browser, and listens on localhost only.
+- **Say who is calling.** `new Substation({ identify: (req) => userOf(req) })` makes the signed-in person the actor of every change and approval. Return `undefined` for someone who is not signed in. Without `identify` the server trusts the browser, and listens on localhost only.
+- **Everyone who is signed in sees everything the agent did.** `identify` says who someone is, not what they may see: any signed-in person can read any run and decide on any suggestion. If people in your app may not see each other's items, do not open it to them yet.
 - **Pick a model.** A key in the app's `.env`, or `new Substation({ model, apiKey })`.
 - **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one. The Claude Agent SDK needs `npm install @anthropic-ai/claude-agent-sdk`; Hermes and the NeMo Agent Toolkit need [uv](https://docs.astral.sh/uv/).
 

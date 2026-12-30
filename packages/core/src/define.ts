@@ -99,6 +99,9 @@ export function defineTool<S extends z.ZodType, O>(
   if (typeof def.policy !== "function" && !["auto", "propose", "deny"].includes(def.policy as string)) {
     throw new Error(`Tool "${def.name}" has policy ${JSON.stringify(def.policy)}. Use "auto", "propose", "deny" or a function returning one of them.`);
   }
+  if (typeof def.policy === "function" && def.policy.constructor.name === "AsyncFunction") {
+    throw new Error(`The policy of tool "${def.name}" is an async function, so every call would be refused. Make it a plain function: read what it needs from data that is already loaded.`);
+  }
   if (typeof def.target !== "function") {
     throw new Error(`Tool "${def.name}" needs target: a function from its input to the artifact it reads or changes, e.g. target: ({ ticketId }) => \`ticket:\${ticketId}\`.`);
   }

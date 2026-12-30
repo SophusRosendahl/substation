@@ -49,6 +49,9 @@ const textOf = (content: unknown): string =>
 /** What the person's side of the conversation says: the events the run handles. */
 const userText = (messages: { role: string; content?: unknown }[]) => messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n");
 
+/** The Claude Agent SDK adds reminders to a tool's result for some models; the script reads the result alone. */
+const REMINDER = /\s*<system-reminder>[\s\S]*?<\/system-reminder>\s*/g;
+
 /** The script's view of a Messages API request. */
 function step(req: MessagesRequest): Block[] {
   const tools = (req.tools ?? []).map((t) => t.name);
@@ -62,7 +65,7 @@ function step(req: MessagesRequest): Block[] {
     if (typeof m.content === "string") continue;
     for (const b of m.content) {
       if (b.type === "tool_use") names.set(String(b.id), toSubstation(String(b.name)));
-      if (b.type === "tool_result") results.push({ name: names.get(String(b.tool_use_id)) ?? "unknown", text: textOf(b.content), isError: b.is_error === true, turn: turns });
+      if (b.type === "tool_result") results.push({ name: names.get(String(b.tool_use_id)) ?? "unknown", text: textOf(b.content).replace(REMINDER, ""), isError: b.is_error === true, turn: turns });
     }
   }
   // A real model stops after finish succeeds; the script would repeat it.

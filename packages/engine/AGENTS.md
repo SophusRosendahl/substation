@@ -96,7 +96,7 @@ await station.serve({ app: import.meta.dirname, port: Number(process.env.PORT) |
 ```
 
 - There is one port now, the one given to `serve`: `server.port` in `vite.config.ts` is ignored, and the port your server listened on is gone. Remove the whole `server: { port, proxy }` part there.
-- There is one command now: `"dev": "tsx watch server.ts"`, instead of starting the server and Vite side by side.
+- There is one command now: `"dev": "substation setup && tsx watch server.ts"`, instead of starting the server and Vite side by side.
 - Move a catch-all route (`app.get("*")`, `express.static` of the build) out of the app: Substation serves the pages.
 - The tools run in this process, so they can call the same functions your routes call, also when the data is in memory.
 - An API that is not Express, or not JavaScript: leave `api` out and keep Vite's proxy to it, and let the tools and resolvers call it with `fetch`. In production, put both behind your own reverse proxy.
@@ -171,9 +171,9 @@ curl -X POST $S/proposals/<id>/approve -H "$J" -d '{"by":{"kind":"human","id":"u
 
 ## Running it
 
-- `tsx watch server.ts` in development; `vite build`, then `NODE_ENV=production tsx server.ts`.
+- `substation setup && tsx watch server.ts` in development (`setup` asks once, in a terminal, who plays the agent: the mocked model or a real one with its key); `vite build`, then `NODE_ENV=production tsx server.ts`.
 - With no API key a mocked model plays the agent. It plays the cases in `agent/intent.yaml` with your tools, so write one case first and use its `input` in the app: the calls, proposals and refusals are real, the words are not. To anything else it answers which cases it knows. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default). `claude-agent` needs `@anthropic-ai/claude-agent-sdk` installed; `hermes` and `nat` need uv.
 - The event log is in `data/`: add `data/` and `.env` to `.gitignore`, and `agent` and `server.ts` to `include` in `tsconfig.json`. The log stays when an app that keeps its data in memory restarts; delete `data/` to start over.
-- The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling.
+- The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling: the signed-in person, or undefined. The worker is let in by itself. Any signed-in person can read every run and decide on every proposal, so do not open the app to people who may not see each other's items.
 
 The full guide, complete example apps and the design decisions are in the repository: https://github.com/SophusRosendahl/substation

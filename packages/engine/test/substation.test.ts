@@ -119,3 +119,14 @@ test("Substation: serves the server an app already has beside the engine, as Exp
   assert.equal(status, 500);
   assert.doesNotMatch(body, /secret/);
 });
+
+test("Substation: with identify, the worker it starts still gets its runs, and strangers get nothing", { timeout: 40_000 }, async (t) => {
+  const data = mkdtempSync(path.join(os.tmpdir(), "substation-os-"));
+  const mention = defineInteraction({ name: "ticket.mention", trigger: { on: "ticket.commented" }, context: [], instructions: "Help.", tools: [] });
+  const station = new Substation({ data, interactions: [mention], harness: "pi", model: "mock", identify: () => undefined });
+  t.after(async () => (await station.stop(), rmSync(data, { recursive: true, force: true })));
+  await station.serve({ port: 5196 });
+  assert.equal((await fetch("http://localhost:5196/substation/runs?target=ticket:t_1")).status, 401);
+  await station.record({ artifact: "ticket:t_1", change: "commented", actor: sam });
+  assert.equal((await station.waitForAgent("ticket:t_1", 30_000)).status, "done");
+});

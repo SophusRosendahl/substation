@@ -22,6 +22,8 @@ jobs:
       - run: npm run build -w tickets
       - run: npm run build -w documents
       - run: npm run build -w quotes
+      # docs/your-own-app.md, followed word for word in a new Vite app outside this repository, with the packages as npm would get them.
+      - run: npm run test:new-app
       # The end-to-end tests (examples/*/test/e2e.ts): every example started with the mocked model and played over HTTP, on Pi.
       - run: npm run e2e
       # The notebooks (tutorials/), top to bottom in Deno's Jupyter kernel, on Pi. The first two set their own harness, so they run once.

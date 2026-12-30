@@ -58,6 +58,7 @@ const ENDED: Partial<Record<RunStatus, { label: string; tone: Tone }>> = {
  */
 export function AgentStatus({ about, className }: { about: ArtifactRef; className?: string }) {
   const { run, active, error } = useRunStatus(about);
+  const { effects, loading } = useRunEffects(run && !active ? run.id : undefined);
   const [open, setOpen] = useState(false);
   if (error) return <Problem what="The agent's status" error={error} />;
   if (!run) return null;
@@ -78,8 +79,8 @@ export function AgentStatus({ about, className }: { about: ArtifactRef; classNam
         ) : (
           <span data-substation="outcome">
             <Badge tone={ended.tone}>{ended.label}</Badge>
-            {/* A done run's report is the agent's reply; otherwise the summary says why it stopped. */}
-            {run.status !== "done" && run.summary && <span data-substation="summary">{run.summary}</span>}
+            {/* A done run shows in what it changed, below. One that changed nothing, or stopped, says why. */}
+            {(run.status !== "done" || (!loading && !effects.length)) && run.summary && <span data-substation="summary">{run.summary}</span>}
           </span>
         )}
         <button type="button" data-substation="steps-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

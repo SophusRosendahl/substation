@@ -4,6 +4,7 @@
  * not run and a tool nothing lists.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -54,4 +55,26 @@ test("substation check: an exported interaction the Substation does not run is a
   const error = report.issues.find((i) => i.severity === "error");
   assert.equal(error?.code, "not_registered");
   assert.match(error?.message ?? "", /Interaction "note\.new" is exported from agent\/interactions\.ts but agent\/station\.ts does not pass it to new Substation.*Add it to the Substation's interactions\./);
+});
+
+test("substation check: a wrong path to intent.yaml, and one the Substation is not given, are errors", async (t) => {
+  const withIntent = (extra: string) => station("Object.values(all)").replace("data:", `${extra} data:`);
+  const wrong = await checkApp(app(t, withIntent('intent: new URL("./intnt.yaml", import.meta.url),')));
+  assert.match(wrong.issues.find((i) => i.code === "intent_missing")?.message ?? "", /intnt\.yaml as intent, but there is no such file\. Run `substation intent`/);
+  const dir = app(t, station("Object.values(all)"));
+  writeFileSync(path.join(dir, "agent", "intent.yaml"), "note.commented:\n  cases: []\n");
+  assert.match((await checkApp(dir)).issues.find((i) => i.code === "intent_unused")?.message ?? "", /does not pass it.*Add intent: new URL/);
+});
+
+test("the substation command: check on a folder that is not there, and an eval that plays nothing, exit 1 and say why", (t) => {
+  const cli = path.resolve(import.meta.dirname, "../src/cli.ts");
+  const run = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", "--no-warnings", cli, ...args], { encoding: "utf8" });
+  const missing = run("check", "no-such-folder");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /There is no folder no-such-folder\. Pass the app's folder/);
+  const dir = app(t, station("Object.values(all)"));
+  writeFileSync(path.join(dir, "agent", "intent.yaml"), 'note.commented:\n  cases:\n    - input: "@agent rename this"\n      output:\n        - rename_note: {}\n');
+  const empty = run("eval", dir, "--mock");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /0 of 0 passed, 1 skipped.*\neval: failed, because nothing was played/);
 });

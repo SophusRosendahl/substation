@@ -68,7 +68,7 @@ export interface IntentInput {
 /** The file, by input type (`ticket.commented`). */
 export type Intent = Record<string, IntentInput>;
 
-export type IntentIssue = Omit<RegistryIssue, "code"> & { code: "intent_invalid" | "intent_unknown_input" | "intent_unknown_tool" | "intent_unknown_argument" | "intent_impossible_result" | "intent_placeholder" | "intent_not_playable" };
+export type IntentIssue = Omit<RegistryIssue, "code"> & { code: "intent_missing" | "intent_unused" | "intent_invalid" | "intent_unknown_input" | "intent_unknown_tool" | "intent_unknown_argument" | "intent_impossible_result" | "intent_placeholder" | "intent_not_playable" };
 
 const PLACEHOLDER = /\{([a-zA-Z_][\w-]*)\}/g;
 /** The placeholders in a value (a string, or the strings inside an object). */

@@ -33,9 +33,12 @@ export interface ModelChoice {
   getApiKey?: (provider: string) => string | undefined;
 }
 
+/** The same on Pi and the Claude Agent SDK, so switching the harness does not switch the model. */
+const CLAUDE_DEFAULT = "claude-sonnet-4-6";
+
 /** Providers Pi knows: it reads their key from the environment. */
 const builtIn: [envKey: string, provider: string, model: string][] = [
-  ["ANTHROPIC_API_KEY", "anthropic", "claude-sonnet-4-6"],
+  ["ANTHROPIC_API_KEY", "anthropic", CLAUDE_DEFAULT],
   ["OPENAI_API_KEY", "openai", "gpt-5.4-mini"],
   ["GEMINI_API_KEY", "google", "gemini-3-flash-preview"],
 ];
@@ -147,7 +150,6 @@ export interface ClaudeAgentChoice {
   close?: () => void;
 }
 
-const CLAUDE_DEFAULT = "claude-opus-5-5";
 /** Alibaba Cloud's Anthropic-compatible endpoint (Singapore). DASHSCOPE_ANTHROPIC_BASE_URL overrides it. */
 const ALIBABA_ANTHROPIC_URL = "https://dashscope-intl.aliyuncs.com/apps/anthropic";
 

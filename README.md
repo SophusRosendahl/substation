@@ -9,6 +9,31 @@
 
 # <img src="docs/assets/sparky.svg" alt="" width="40" align="top"> Substation: your Agent OS in a Box
 
+![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
+
+*Write a comment, tag `@agent`, and its suggestion appears in the text for you to accept. This is the [Documents example](examples/documents), built with Substation.*
+
+You say what the agent may do and what wakes it. The function that does the work is your own:
+
+```ts
+const updateTicket = defineTool({
+  name: "update_ticket",
+  description: "Change the status of a ticket.",
+  input: z.object({ ticketId: z.string(), status: z.enum(["todo", "done"]) }),
+  target: ({ ticketId }) => `ticket:${ticketId}`,
+  policy: "propose", // a person accepts it first
+  execute: ({ ticketId, status }) => changeTicket(ticketId, { status }), // your function
+});
+
+defineInteraction({
+  name: "ticket.mention",
+  trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true }, // a comment with @agent
+  context: [ticket], // what the agent reads first
+  instructions: "Do what the newest comment asks.",
+  tools: [updateTicket],
+});
+```
+
 The world is moving to applications where humans and AI agents work together on the same artifacts and components: comment threads, document edits, task tickets, workflow steps. These are called agent-native applications, or agentic operating systems (OS). They need a lot of plumbing between the front end, the back end and the AI agents, and the challenges include:
 
 - **Boilerplate code to connect front-end components and interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code. That also needs to be maintained.
@@ -32,8 +57,6 @@ npm install
 ```
 
 You can run these in 2 modes: with a scripted LLM or a real LLM with API key (typed hidden, saved in the app's git-ignored `.env`). Pick an app below and run its start command: it asks which mode you want, then ends with the address to open and what to try there.
-
-![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 
 | App | Start | Try this |
 | --- | --- | --- |

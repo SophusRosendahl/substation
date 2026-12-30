@@ -8,7 +8,8 @@
  * atomic compare-and-set operations (one conditional UPDATE each), and
  * `appendEvent` assigns strictly increasing seq numbers.
  */
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -258,8 +259,22 @@ function toProposal(r: Row): Proposal {
   return p;
 }
 
+/** Loads node:sqlite without Node's "SQLite is an experimental feature" warning: the first line a developer would see, about nothing they can act on. */
+function loadSqlite(): new (path: string) => Database {
+  const warn = process.emitWarning;
+  process.emitWarning = ((warning: string | Error, ...rest: never[]) => {
+    if (!String(warning).includes("SQLite")) warn.call(process, warning, ...rest);
+  }) as typeof process.emitWarning;
+  try {
+    return (createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite")).DatabaseSync;
+  } finally {
+    process.emitWarning = warn;
+  }
+}
+
 /** SQLite storage on `node:sqlite` (no native build). Pass `:memory:` for tests. */
 export function sqliteStorage(path: string): Storage {
+  const DatabaseSync = loadSqlite();
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);

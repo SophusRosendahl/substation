@@ -2,6 +2,7 @@
  * The HTTP contract over a plain Node `(req, res, next?)` handler. Works as
  * Connect/Express/Vite middleware and from `http.createServer`.
  */
+import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CONTRACT_VERSION, ENGINE_HEADER, type ArtifactRef, type HttpContract, type Principal, type PrincipalKind, type StreamReady } from "@substation-ai/core";
 import { EngineError, type Engine } from "./engine.js";
@@ -14,15 +15,26 @@ export interface HandlerOptions {
   /**
    * Who is calling. Set it whenever anyone but you can reach the engine:
    * return the person behind a UI request (from your app's session cookie;
-   * the browser sends it with every request) and a principal of kind "agent"
-   * for your harness (`SUBSTATION_TOKEN`, sent as `Authorization: Bearer …`),
-   * or undefined. Then a request without a caller gets 401; harness routes
+   * the browser sends it with every request), or undefined. Your harness is
+   * known by `token`. Then a request without a caller gets 401; harness routes
    * need an agent or system caller, approving, rejecting and answering a
    * human one; and the `by` (and a human's event `actor`) in a body is
    * replaced by the caller, so no one can act as someone else. Without it,
    * the engine trusts every request: fine on localhost only.
    */
   identify?: (req: IncomingMessage) => Principal | undefined | Promise<Principal | undefined>;
+  /**
+   * The harness's secret, sent as `Authorization: Bearer …` (its SUBSTATION_TOKEN). A request with it is the agent's, and
+   * `identify` is not asked. `new Substation({ identify })` sets it for the worker it starts.
+   */
+  token?: string;
+}
+
+/** Whether the request carries the harness's token. */
+function hasToken(req: IncomingMessage, token: string | undefined): boolean {
+  if (!token) return false;
+  const [sent, expected] = [Buffer.from(req.headers.authorization ?? ""), Buffer.from(`Bearer ${token}`)];
+  return sent.length === expected.length && timingSafeEqual(sent, expected);
 }
 
 type Body<R extends keyof HttpContract> = HttpContract[R]["body"];
@@ -103,7 +115,7 @@ export function createHandler(engine: Engine, options: HandlerOptions = {}): Nod
     const method = req.method ?? "GET";
 
     try {
-      const caller = options.identify ? await options.identify(req) : undefined;
+      const caller: Principal | undefined = !options.identify ? undefined : hasToken(req, options.token) ? { kind: "agent", id: "worker" } : await options.identify(req);
       if (options.identify && !caller) {
         throw new EngineError(401, "Not signed in. A harness sends Authorization: Bearer <its token> (SUBSTATION_TOKEN); a browser needs the app's session.");
       }
