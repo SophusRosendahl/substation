@@ -41,7 +41,9 @@ function app(t: TestContext, osFile: string) {
 }
 
 test("substation check: lists each interaction with its tools, and warns about a tool in agent/tools.ts nothing lists", async (t) => {
-  const report = await checkApp(app(t, station("Object.values(all)")));
+  const dir = app(t, station("Object.values(all)"));
+  writeFileSync(path.join(dir, "server.ts"), 'export const changes = ["commented", "created"];');
+  const report = await checkApp(dir);
   assert.deepEqual(report.interactions.map((i) => [i.name, i.trigger, i.tools?.find((x) => x.name === "rename_note")?.policy]), [
     ["note.mention", "note.commented", "auto"],
     ["note.new", "note.created", "auto"],
@@ -77,4 +79,31 @@ test("the substation command: check on a folder that is not there, and an eval t
   const empty = run("eval", dir, "--mock");
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /0 of 0 passed, 1 skipped.*\neval: failed, because nothing was played/);
+});
+
+test("substation check: a change renamed in a component is an error that names the evals it breaks; a removed one is a warning", async (t) => {
+  const check = async (page: string, server = "") => {
+    const dir = app(t, station("Object.values(all)").replace("data:", 'intent: new URL("./intent.yaml", import.meta.url), data:'));
+    writeFileSync(path.join(dir, "agent", "intent.yaml"), 'note.commented:\n  via: POST /api/notes/n_1\n  on: "note:n_1"\n  cases:\n    - input: "@agent rename this"\n      output:\n        - rename_note: {}\n');
+    mkdirSync(path.join(dir, "src"));
+    writeFileSync(path.join(dir, "src", "Note.tsx"), page);
+    writeFileSync(path.join(dir, "server.ts"), `export const made = { change: "created" };${server}`);
+    return (await checkApp(dir)).issues.filter((i) => i.code.startsWith("change_"));
+  };
+  const hook = (changes: string, ref = "`note:${id}`") => `// useAgentic("note:x", { old: save })\nconst agent = useAgentic(${ref}, ${changes}, { onChange: () => refetch({ a: 1 }) });`;
+
+  assert.deepEqual(await check(hook("{ commented: (body: string) => api.comment(id, body) }")), []);
+  const [renamed] = await check(hook("{ replied: (body: string) => api.comment(id, body) }"));
+  assert.equal(renamed?.severity, "error");
+  assert.match(renamed?.message ?? "", /^src\/Note\.tsx records "note\.replied", but "note\.mention" waits for "note\.commented", which nothing in the app records: the agent does not wake\. One case in agent\/intent\.yaml no longer fits the app: "@agent rename this"\. Use one name/);
+  // The ref in a variable, and a save in short form.
+  assert.equal((await check(`const ref = \`note:\${id}\` as const;\n${hook("{ replied, async moved(to: string) {} }", "ref")}`))[0]?.code, "change_renamed");
+  const [removed] = await check("export const Note = () => null;");
+  assert.equal(removed?.severity, "warning");
+  assert.match(removed?.message ?? "", /Nothing in the app records "note\.commented".*"@agent rename this"/);
+
+  // What the source does not say is never reported: recorded on the server, or names built elsewhere.
+  assert.deepEqual(await check(hook("{ replied: save }"), ' record({ change: "commented" });'), []);
+  assert.deepEqual(await check(hook("saves")), []);
+  assert.deepEqual(await check(hook("{ ...saves, replied: save }")), []);
 });

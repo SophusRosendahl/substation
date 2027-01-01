@@ -7,11 +7,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 license"></a>
 </p>
 
-# <img src="docs/assets/sparky.svg" alt="" width="40" align="top"> Substation: your Agent OS in a Box
+# <img src="docs/assets/sparky.svg" alt="" width="40" align="top"> Substation: add AI agents to your app, with less code
+
+Your users write `@agent` in a comment, on a ticket or in a document. The agent does the work right there, and people accept or reject what it suggests.
 
 ![A contract in a document editor. The agent's edit to the liability clause sits in the text as a tracked change, struck through in red and inserted in green. Beside it, a card with the suggested change and Accept and Reject, and the comment that tagged the agent with its reply.](docs/assets/documents.png)
 
 *Write a comment, tag `@agent`, and its suggestion appears in the text for you to accept. This is the [Documents example](examples/documents), built with Substation.*
+
+## Why Substation
+
+Calling a model is the easy part. Everything around it is the work, and you redo it for every feature. Substation does that part, so you can:
+
+- **Write and maintain less code.** [43 lines](docs/your-own-app.md) give an app you already have a working agent. Triggers, approvals, live updates and history are included.
+- **Easily test harnesses, models and providers.** Change a setting, not your app. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit ([which models run where](docs/guide.md#which-models-run-on-which-harness)).
+- **Keep your evals from drifting.** Evals are linked to your components, tools and triggers. Change one, and `substation check` names every eval that no longer fits.
 
 You say what the agent may do and what wakes it. The function that does the work is your own:
 
@@ -34,18 +44,7 @@ defineInteraction({
 });
 ```
 
-The world is moving to applications where humans and AI agents work together on the same artifacts and components: comment threads, document edits, task tickets, workflow steps. These are called agent-native applications, or agentic operating systems (OS). They need a lot of plumbing between the front end, the back end and the AI agents, and the challenges include:
-
-- **Boilerplate code to connect front-end components and interactions with prompt generation.** The chat, the comment box, the button on a ticket: each one its own prompt, its own tool list, its own glue code. That also needs to be maintained.
-- **You need to write and maintain evals matching the front-end.** Agentic systems are stochastic and you need eval cases to check if your agent behaves the way you want. Connecting a new front-end feature to an agent, or rewriting a prompt, will change your eval cases. You need to keep track yourself and maintain a growing list of eval cases.
-- **You get tied to one agent harness.** Moving from one agent SDK to another means rewriting the integration.
-
-Substation accelerates your development of agentic applications in four ways:
-
-- **Connecting front-end interactions to the agent.** Build your front-end components and interactions; declare which components to connect with an agent; say which changes wake the agent and which of your functions it may call.
-- **Set up agent functions that connect to front-end and back-end.** Easily define interactions. The descriptions the agent reads are generated from your definitions.
-- **Automated evals.** You wire the connections and describe the intent; Substation generates the eval file: every input, and the functions allowed for it.
-- **Switching harnesses and models.** Pi, the Claude Agent SDK, Hermes, the NVIDIA NeMo Agent Toolkit, and any model behind them. One setting; your app does not change.
+It is for web apps in React and TypeScript where the agent works on the same things as your users. If you only want a chat box, you don't need it.
 
 ## Try example apps
 
@@ -56,7 +55,7 @@ git clone https://github.com/SophusRosendahl/substation.git && cd substation
 npm install
 ```
 
-You can run these in 2 modes: with a scripted LLM or a real LLM with API key (typed hidden, saved in the app's git-ignored `.env`). Pick an app below and run its start command: it asks which mode you want, then ends with the address to open and what to try there.
+You can run these in two ways: with the scripted agent, or with a real model and your API key (typed hidden, saved in the app's git-ignored `.env`). Pick an app below and run its start command: it asks which one you want, then ends with the address to open and what to try there.
 
 | App | Start | Try this |
 | --- | --- | --- |
@@ -64,9 +63,21 @@ You can run these in 2 modes: with a scripted LLM or a real LLM with API key (ty
 | [**Tickets**](examples/tickets) | `npm run dev:tickets` | Set a ticket's owner to **Agent**. It does the work in a Markdown file and moves the ticket to Done. On another ticket, comment `@agent close this`: that waits for your approval |
 | [**Quotes**](examples/quotes) | `npm run dev:quotes` | Crumb & Co. rents out food trucks, and Mia turns 8. A guide walks you through her quote: the agent plans the party step by step, asks for what is missing, and you sign off each step |
 
+## In your own app
+
+Open your app in Claude Code, Cursor or another coding agent, and paste this, with your own words in the brackets:
+
+> Add an AI agent to this app with Substation. Install `@substation-ai/engine`, `@substation-ai/react` and `zod`, then run `npx substation guide` and follow it.
+>
+> When I write @agent in a **[comment on an order]**, it should read the **[order]**, answer in a comment, and suggest changes that I accept or reject on the page.
+>
+> Keep the app working as it does now. Write two or three cases in `agent/intent.yaml`, run `npx substation check` and `npx substation eval --mock`, and tell me how to try it.
+
+It works for a React app built with Vite, with an Express server or none, and needs no API key to try: a scripted agent plays your cases with your own functions. Rather do it by hand? [Four steps](docs/your-own-app.md).
+
 ## Tutorials
 
-Four notebooks, to run cell by cell. Each builds on a new example, and a scripted model plays the agent until you add your own key.
+Four notebooks, to run cell by cell. Each builds on a new example, and a scripted agent plays along until you add your own key.
 
 Each button opens that notebook in your browser, with everything installed. The first start takes a few minutes; if it asks for a kernel, pick **Deno**.
 
@@ -83,41 +94,18 @@ To run them on your own machine: `npm run tutorials` ([what you need](tutorials/
 
 Substation comes with templates: ready-made parts that many agent apps need. You give a template your data and your functions. It never keeps your data.
 
+- **For the page:** a comment pane, accept and reject, tracked changes in a text, the agent's questions and status, and more. See [`@substation-ai/react`](packages/react/README.md).
+- **For the agent:** working with text documents, comment threads, and work in steps that people sign off. See [`@substation-ai/kits`](packages/kits/README.md).
+
 The core of Substation is the event log, tools, policies, interactions and approvals. Templates are built on top of it, and you can use, swap or skip them.
 
-**For the page** (React, in [`@substation-ai/react`](packages/react/README.md)):
+## Documentation
 
-| Template | What it does |
-| --- | --- |
-| `CommentPane` | Write and read comments, and tag `@agent` |
-| `Proposals` | Accept or reject what the agent suggests |
-| `EditProposals` | The same for changes to a text: old words crossed out, new words next to them |
-| `TextDocument` | Show a text with the agent's suggestions in it |
-| `Questions` | Answer the agent's questions |
-| `AgentStatus` | See if the agent is working or done, and what it did |
-| `AgentFields` | A form that the agent fills in while you watch |
-
-**For the agent** (its tools, what it reads and when it acts, in [`@substation-ai/kits`](packages/kits/README.md)):
-
-| Template | What it does |
-| --- | --- |
-| `textDocuments` | Read a text and suggest changes to it |
-| `commentThreads` | Act on a comment that tags `@agent`, and reply |
-| `workflowSteps` | Work step by step, with your approval of each step |
-
-## In your own app
-
-Open your app in Claude Code, Cursor or another coding agent, and paste this, with your own words in the brackets:
-
-> Add an AI agent to this app with Substation. Install `@substation-ai/engine`, `@substation-ai/react` and `zod`, then run `npx substation guide` and follow it.
->
-> When I write @agent in a **[comment on an order]**, it should read the **[order]**, answer in a comment, and suggest changes that I accept or reject on the page.
->
-> Keep the app working as it does now. Write two or three cases in `agent/intent.yaml`, run `npx substation check` and `npx substation eval --mock`, and tell me how to try it.
-
-It works for a React app built with Vite, with an Express server or none, and needs no API key to try: a mocked model plays your cases with your own functions. Rather do it by hand? [Four steps](docs/your-own-app.md).
-
-The reference for everything is [the guide](docs/guide.md). Building with a coding agent? Point it at [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md).
+- [Bring it to your own app](docs/your-own-app.md): four steps, by hand or with your coding agent.
+- [The guide](docs/guide.md): the reference for everything.
+- [Commands and settings](docs/commands.md).
+- [Harnesses](docs/harnesses.md): how they connect, and how to add one.
+- [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md): the guide for your coding agent.
 
 ## License
 

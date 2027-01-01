@@ -17,7 +17,7 @@ const api = appApi({
   "POST /tickets/:id/comments": async ({ params, body }) => addComment(params.id!, "Sam", (await body(commentInput)).body),
 });
 
-const station = new Substation({ interactions: [ticketMention], api });
+const station = new Substation({ interactions: [ticketMention], api, intent: new URL("./agent/intent.yaml", import.meta.url) });
 await station.serve({ app: import.meta.dirname }); // pages, your API, the engine under /substation, the worker: one port
 ```
 
@@ -40,7 +40,7 @@ npx substation eval         # play those cases on the model and report what the 
 npx substation setup        # ask who plays the agent (the mock, or a real model and its key) and save it in .env
 ```
 
-`check` loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema. Each issue states its fix.
+`check` loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema, or a change renamed in a component while its trigger and evals were not. Each issue states its fix.
 
 `agent/intent.yaml` holds what the agent should do, by example: for each input type, cases of a specific input and the right output. The agent's instructions are written from the cases, and `substation eval` plays them. Pass it as `new Substation({ intent: new URL("./intent.yaml", import.meta.url) })`.
 
