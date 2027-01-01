@@ -14,6 +14,8 @@ Open your app in Claude Code, Cursor or another coding agent, and paste this, wi
 
 `substation guide` prints [the guide for coding agents](../packages/engine/AGENTS.md), which comes with the package.
 
+To let your coding agent find Substation by itself when a task fits, add the skill: `npx skills add SophusRosendahl/substation`.
+
 ## By hand, in four steps
 
 ```bash

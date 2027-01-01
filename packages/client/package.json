@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/client",
   "version": "0.1.2",
-  "description": "The Substation worker and harness client: Pi and the Claude Agent SDK, with a mocked model for development.",
+  "description": "The Substation worker: runs AI agents on Pi, the Claude Agent SDK, Hermes or NVIDIA NeMo, with a scripted agent for development.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,14 @@
     "agents",
     "ai",
     "agent-harness",
-    "llm"
+    "llm",
+    "ai-agent",
+    "ai-agents",
+    "human-in-the-loop",
+    "approvals",
+    "claude-agent-sdk",
+    "evals",
+    "typescript"
   ],
   "files": [
     "dist",

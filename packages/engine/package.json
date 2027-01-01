@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/engine",
   "version": "0.1.2",
-  "description": "Substation, your Agent OS in a Box. Make your web app agent-native: connect front-end interactions to AI agents, let agents act in your app under your rules, generate evals, and plug in any agent harness.",
+  "description": "Add AI agents to your React app, with less code. People tag @agent in a comment, ticket or document; the agent works on your data, with approvals, live updates and evals. Runs on Pi, the Claude Agent SDK, Hermes and NVIDIA NeMo.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,15 @@
     "ai",
     "agent-harness",
     "llm",
-    "agent-os"
+    "agent-os",
+    "ai-agent",
+    "ai-agents",
+    "human-in-the-loop",
+    "approvals",
+    "claude-agent-sdk",
+    "evals",
+    "typescript",
+    "react"
   ],
   "files": [
     "dist",

@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/react",
   "version": "0.1.2",
-  "description": "React hooks and components for Substation: record people's changes and show the agent's work.",
+  "description": "React hooks and components for AI agents in your app: accept or reject suggestions, tracked changes, @agent comments and live status. Part of Substation.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -19,7 +19,14 @@
     "ai",
     "agent-harness",
     "llm",
-    "react"
+    "react",
+    "ai-agent",
+    "ai-agents",
+    "human-in-the-loop",
+    "approvals",
+    "claude-agent-sdk",
+    "evals",
+    "typescript"
   ],
   "files": [
     "dist",
