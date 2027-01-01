@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/core",
   "version": "0.1.2",
-  "description": "The contract and the define helpers every Substation package shares.",
+  "description": "The types and define helpers for AI agent tools, triggers and approval policies that every Substation package shares.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,14 @@
     "agents",
     "ai",
     "agent-harness",
-    "llm"
+    "llm",
+    "ai-agent",
+    "ai-agents",
+    "human-in-the-loop",
+    "approvals",
+    "claude-agent-sdk",
+    "evals",
+    "typescript"
   ],
   "files": [
     "dist"

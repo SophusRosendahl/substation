@@ -1,0 +1,15 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Substation",
+  "description": "TypeScript framework for adding AI agents to a React web app. People tag @agent in a comment, ticket or document, the agent works on the app's own data, and its changes are applied, proposed for approval or refused by policy. Runs on Pi, the Claude Agent SDK, Hermes and the NVIDIA NeMo Agent Toolkit. Includes React components, live updates, an event log and evals.",
+  "folders": ["docs", "packages", "examples", "tutorials"],
+  "excludeFolders": ["node_modules", "dist", "test", "tests"],
+  "excludeFiles": ["design.md", "rules.md", "CHANGELOG.md", "LICENSE.md"],
+  "rules": [
+    "Install @substation-ai/engine, @substation-ai/react and zod. Run `npx substation guide` for the guide that matches the installed version.",
+    "Start an app with new Substation({ interactions, api, intent }) and station.serve().",
+    "Define what the agent may do with defineTool, what it reads with defineResolver and what wakes it with defineInteraction.",
+    "Use policy \"propose\" for a tool that changes what a person wrote, so that a person accepts it first.",
+    "Write what the agent should do as cases in agent/intent.yaml, then run `npx substation check` and `npx substation eval --mock`."
+  ]
+}

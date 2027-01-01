@@ -1,7 +1,7 @@
 {
   "name": "@substation-ai/kits",
   "version": "0.1.2",
-  "description": "Ready-made Substation agent modules: text documents, comment threads and work in steps.",
+  "description": "Ready-made AI agent tools for your app: edit text documents, answer comment threads, and do work in steps that people approve. Part of Substation.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,14 @@
     "agents",
     "ai",
     "agent-harness",
-    "llm"
+    "llm",
+    "ai-agent",
+    "ai-agents",
+    "human-in-the-loop",
+    "approvals",
+    "claude-agent-sdk",
+    "evals",
+    "typescript"
   ],
   "files": [
     "dist"
