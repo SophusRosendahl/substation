@@ -15,7 +15,8 @@ Read them in that order. Every app has the same layout:
 | `server/` | The app's data and the routes the page calls |
 | `agent/tools.ts` | What the agent may do, each tool with a policy |
 | `agent/interactions.ts` | What wakes the agent, what it reads, what it is told |
-| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
+| `agent/intent.yaml` | What it should do, by example: also its evals (not in `documents`) |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api, intent })` and `station.serve()` |
 | `src/` | The page |
 | `test/` | The agent's side on a real engine |
 

@@ -36,7 +36,8 @@ The file and its fields: [Intent](guide.md#intent-what-the-agent-should-do-by-ex
 
 Is an app's agent wired correctly? The command ships with `@substation-ai/engine`; each example runs it as `npm run check`, and an app of your own as `npx substation check`.
 
-- It loads the app's `agent/station.ts`, `agent/interactions.ts` and `agent/tools.ts`.
+- It loads the app's `agent/station.ts`, `agent/interactions.ts` and `agent/tools.ts`, and reads the source of the page and the server for the changes they record.
+- It keeps the evals true to the app: a tool, argument or trigger that changed, or a change renamed in a component (`change_renamed`) or removed (`change_not_recorded`, a warning), is reported with the cases in `agent/intent.yaml` that no longer fit.
 - It prints JSON on stdout (every interaction with its trigger, context and tools with their policies), a one-line summary on stderr, and exits 1 on an error.
 - Errors: `not_registered` (an exported interaction Substation does not run), `engine_trigger`, duplicate names, invalid input schemas. Warnings: `unused_tool` (a tool no interaction lists), `no_interactions`.
 - The root `npm run check` names the example apps, so add a new app under `examples/` to both lists in that script. Until then: `npm run check -w <name>`.

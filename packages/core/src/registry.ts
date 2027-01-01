@@ -11,7 +11,7 @@ const ENGINE_ARTIFACTS = new Set(["run", "proposal", "approval"]);
 
 export interface RegistryIssue {
   severity: "error" | "warning";
-  /** `unused_tool`, `no_interactions` and `not_registered` come from `npm run check`, which also sees the app's files. */
+  /** `unused_tool`, `no_interactions`, `not_registered`, `change_renamed` and `change_not_recorded` come from `npm run check`, which also sees the app's files. */
   code:
     | "not_an_interaction"
     | "duplicate_interaction"
@@ -25,6 +25,8 @@ export interface RegistryIssue {
     | "duplicate_resolver"
     | "denied_tool_listed"
     | "unused_tool"
+    | "change_renamed"
+    | "change_not_recorded"
     | "no_interactions"
     | "policy_override";
   interaction?: string;

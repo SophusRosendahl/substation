@@ -32,7 +32,8 @@ With no API key, a mocked model plays the agent. It works through any ticket and
 | `server/api.ts` | The routes the page calls; each person's change is recorded here, which is what wakes the agent |
 | `agent/tools.ts` | `update_ticket`, `comment_on_ticket`, and the file tools `read_file`, `create_file`, `edit_file`, `delete_file` |
 | `agent/interactions.ts` | What the agent reads (`ticket`, `files`) and what wakes it (`ticket.assigned`, `ticket.mention`) |
-| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
+| `agent/intent.yaml` | What the agent should do, by example: take a ticket, ask before closing someone else's, never hand out work. `npm run eval -w tickets -- --mock` plays the cases |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api, intent })` and `station.serve()` |
 | `src/Guide.tsx` | The walkthrough |
 | `src/App.tsx`, `src/TicketPanel.tsx`, `src/Files.tsx` | The board, one ticket, and the agent's files |
 | `test/tickets.test.ts` | The agent's side on a real engine |

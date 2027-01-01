@@ -1,14 +1,16 @@
 /**
  * `substation check`: is an app's agent wired correctly? Loads the app's
  * agent/interactions.ts, its tools (agent/tools.ts) and
- * agent/station.ts, and reports what is wrong, each issue with its fix.
+ * agent/station.ts, and reports what is wrong, each issue with its fix. Reads the
+ * source of the page and the server for the changes they record (recorded.ts).
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { toolsFor, validateRegistry, type ToolDefinition, type InteractionDefinition, type RegistryIssue } from "@substation-ai/core";
-import { loadIntent, validateIntent, type IntentIssue } from "./intent.js";
+import { loadIntent, validateIntent, type Intent, type IntentIssue } from "./intent.js";
 import { intentFile } from "./intent-file.js";
+import { checkRecorded } from "./recorded.js";
 import type { Substation } from "./substation.js";
 
 export interface AppReport {
@@ -72,15 +74,18 @@ export async function checkApp(dir: string): Promise<AppReport> {
   }
   // The intent file: its cases must name tools, arguments and results the app can produce.
   let intent: AppReport["intent"];
+  let cases: Intent | undefined;
   if (existsSync(intentFile(dir)) && !rejected.size) {
     try {
-      const parsed = loadIntent(intentFile(dir));
+      const parsed = (cases = loadIntent(intentFile(dir)));
       issues.push(...validateIntent(parsed, interactions));
       intent = Object.entries(parsed).map(([type, e]) => ({ type, cases: e.cases.length, runs: e.cases.reduce((n, c) => n + c.try.length, 0) }));
     } catch (err) {
       issues.push({ severity: "error", code: "intent_invalid", message: (err as Error).message });
     }
   }
+  // The page and the server must record what the interactions wait for.
+  if (!rejected.size) issues.push(...checkRecorded(dir, interactions, cases));
   return {
     app: path.basename(path.resolve(dir)),
     interactions: interactions.map((i) => ({

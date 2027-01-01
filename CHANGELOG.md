@@ -2,6 +2,10 @@
 
 All `@substation-ai/*` packages share one version.
 
+## Unreleased
+
+- `substation check` also reads your components: renaming or removing a change there is reported, with the cases in `agent/intent.yaml` that no longer fit.
+
 ## 0.1.2 (2026-12-30)
 
 **New**

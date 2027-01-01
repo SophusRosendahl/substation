@@ -8,7 +8,7 @@ An app meets Substation in four places:
 
 | Where | What you write | With |
 | --- | --- | --- |
-| The server | One object that keeps the log, runs the agent and serves the app | `new Substation({ interactions, api })`, `station.serve()` |
+| The server | One object that keeps the log, runs the agent and serves the app | `new Substation({ interactions, api, intent })`, `station.serve()` |
 | The page | Which saves the agent should hear about | `useAgentic(ref, saves)` |
 | The tools | What the agent may do, each with a policy | `defineTool` |
 | The interaction | What wakes the agent, what it reads, what it is told | `defineInteraction`, `defineResolver` |
@@ -26,6 +26,7 @@ const station = new Substation({
   model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
   apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
   api,                                     // your appApi: served under /api
+  intent: new URL("./intent.yaml", import.meta.url),  // what the agent should do, by example; also its evals
   data: "data",                            // the event log, data/substation.db
 });
 await station.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
@@ -33,6 +34,21 @@ await station.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), y
 
 - **Reading runs.** `station.record(event)` records a person's change from server code. `station.runs("ticket:t_1")` lists the agent's runs, and `station.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await station.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `station`, a run and `station.view()` show themselves.
 - **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
+
+### Which models run on which harness
+
+You pick both with a setting, but not every pair works:
+
+| Models from | `pi` | `claude-agent` | `hermes`, `nat` |
+| --- | --- | --- | --- |
+| Anthropic (`anthropic/…`) | Yes | Yes | No |
+| OpenAI (`openai/…`) | Yes | No | Yes |
+| Google (`google/…`) | Yes | No | No |
+| Alibaba (`alibaba/…`) | Yes | Yes | Yes |
+| Fireworks (`fireworks/…`) | Yes | Yes | Yes |
+| The scripted agent (`mock`) | Yes | Yes | Yes |
+
+A pair that does not work stops with the models that do. To compare all four harnesses on one model, use one from Alibaba or Fireworks. `claude-agent` needs `npm install @anthropic-ai/claude-agent-sdk`; `hermes` and `nat` are Python and need [uv](https://docs.astral.sh/uv/).
 
 Substation is the one way to start an app. A server that cannot use `station.serve()` mounts the engine itself: see [Keeping your own server](#keeping-your-own-server).
 
@@ -66,7 +82,7 @@ import { Substation } from "@substation-ai/engine";
 import { api } from "../server/api.js";
 import * as interactions from "./interactions.js";
 
-export const station = new Substation({ interactions: Object.values(interactions), api });
+export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });
 ```
 
 ```ts
@@ -185,12 +201,12 @@ ticket.commented:                                 # an input type (generated)
 - **`given`** lists requests that come before the input, for a case that starts further along, and such a case has its own `via` and `on`. `{id}` is the `id` in the app's first answer. One the app cannot take yet (409) is made again until it can. See [`examples/quotes`](../examples/quotes/agent/intent.yaml).
 - `substation intent` refreshes `allowed` when your tools change. It never changes `via`, `on` or your cases.
 
-Pass the file to Substation, in `agent/station.ts`: `new Substation({ interactions, api, intent: new URL("./intent.yaml", import.meta.url) })`. The file is then read twice:
+`agent/station.ts` passes the file to Substation as `intent`; without it the agent never sees the cases. The file is then read twice:
 
 - **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written, if the interaction has the tools they call: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
 - **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via` (and records it, if your server does not), and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
 
-`substation check` checks the file too: a case that names a tool or an argument the input type does not have, a result the tool's policy can never give, or a placeholder without a value is an error, each with its fix.
+`substation check` checks the file too: a case that names a tool or an argument the input type does not have, a result the tool's policy can never give, or a placeholder without a value is an error, each with its fix. So is a change renamed in a component: it names the cases that test the old one.
 
 The policy stays in code. The file says what should happen; the policy is what makes it so, whatever the model does.
 

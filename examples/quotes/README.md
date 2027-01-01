@@ -36,7 +36,7 @@ With no API key a scripted agent plays along. It reads simple requests in your o
 | `agent/tools.ts` | The `workflowSteps` kit with this app's three steps, and its two own tools: `set_menu` and `make_pdf` |
 | `agent/interactions.ts` | One interaction per step |
 | `agent/intent.yaml` | Three cases the agent must get right: ask about allergies, no nuts, the discount you asked for. `npm run eval -w quotes -- --mock` plays them; [notebook 4](../../tutorials/4-evals-and-swaps.ipynb) explains them |
-| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api })` and `station.serve()` |
+| `agent/station.ts`, `server.ts` | `new Substation({ interactions, api, intent })` and `station.serve()` |
 | `src/Guide.tsx` | The walkthrough |
 | `src/QuotePage.tsx` | The page: the steps, their fields, sign-off and comments |
 | `test/quotes.test.ts` | The agent's side on a real engine |
