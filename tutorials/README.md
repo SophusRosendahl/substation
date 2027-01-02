@@ -19,6 +19,6 @@ On your own machine you need Node 22.13+, [Deno](https://deno.com) (then `deno j
 npm run tutorials        # opens this folder in JupyterLab
 ```
 
-The mock is a scripted agent: it needs no API key, and only knows the requests in the notebooks. To use a real model in the first two, follow "Use a real model" at the end of the notebook. For the last two, put its key in a file called `.env` in this folder, for example `ANTHROPIC_API_KEY=...`. Git ignores that file.
+The scripted agent needs no API key, and only knows the requests in the notebooks. To use a real model in the first two, follow "Use a real model" at the end of the notebook. For the last two, put its key in a file called `.env` in this folder, for example `ANTHROPIC_API_KEY=...`. Git ignores that file.
 
 Next: [bring it to your own app](../docs/your-own-app.md).

@@ -1,6 +1,6 @@
 # Examples
 
-Complete apps built on Substation. Each runs on its own with `npm run dev -w <name>` from the repo root, with no API key: a mocked model plays the agent.
+Complete apps built on Substation. Each runs on its own with `npm run dev -w <name>` from the repo root, with no API key: a scripted agent takes its place.
 
 | App | What it shows | Run |
 | --- | --- | --- |

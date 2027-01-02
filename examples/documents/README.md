@@ -25,7 +25,7 @@ After a short introduction, the guide's three tasks:
 
 Add "ask me first" to a comment and the agent asks before it edits.
 
-With no API key a mocked model plays the agent and knows these requests. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
+With no API key, a scripted agent takes its place. It knows these requests. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
 
 ## Files
 

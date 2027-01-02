@@ -1,5 +1,7 @@
 # The rules
 
+For people changing Substation. Building an app? See the [guide](guide.md).
+
 `AGENTS.md` has each rule in a line. This is the full text, with the reasons and the edge cases. The numbers match. The decisions behind them are in [design.md](design.md).
 
 ## 1. One way to do each thing
