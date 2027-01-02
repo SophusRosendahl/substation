@@ -19,12 +19,12 @@ Substation connects an app's items (tickets, documents, comments) to an agent ha
 - `packages/engine`: `Substation`, `appApi`, the engine and its HTTP handler. [README](packages/engine/README.md)
 - `packages/react`: `useAgentic`, hooks, and the templates for the page (components, e.g. `CommentPane`, `Proposals`). [README](packages/react/README.md)
 - `packages/kits`: the templates for the agent (text documents, comment threads, work in steps). Use one before writing your own. [README](packages/kits/README.md)
-- `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the mocked model. [README](packages/client/README.md)
+- `packages/client`: the harness client, the Pi and Claude Agent SDK adapters, the worker, the scripted agent. [README](packages/client/README.md)
 - `packages/client-py`: the Python client, the Hermes and NeMo Agent Toolkit adapters. [README](packages/client-py/README.md)
 - `examples/`: complete apps, all with the same layout ([README](examples/README.md)). `tickets` (`npm run dev:tickets`): the shortest app, a board where the agent owns tickets and keeps its work in Markdown files, and one policy applies, proposes or refuses. `documents` (`npm run dev:documents`): the lead demo, the agent's edits as tracked changes that a person accepts, on the kits. `quotes` (`npm run dev:quotes`): a food truck company's quotes, work in steps that people sign off. `examples/theme` is the stylesheet they share, not an app.
 - `tutorials/`: four notebooks, in order (Deno's Jupyter kernel). [README](tutorials/README.md)
-- `docs/`: [`guide.md`](docs/guide.md) for building an app, [`harnesses.md`](docs/harnesses.md) for the run lifecycle, the HTTP routes and writing an adapter, [`rules.md`](docs/rules.md), [`commands.md`](docs/commands.md), [`design.md`](docs/design.md), and [`your-own-app.md`](docs/your-own-app.md).
-- `examples/*/test/e2e.ts`: each example's end-to-end test: the app started as `npm run dev` starts it, driven over HTTP on the mocked model (`npm run e2e`). Unit tests are the `*.test.ts` files in each package's and each example's `test/`.
+- `docs/`: [the index](docs/README.md) says which pages are for app developers and which for people changing Substation. Keep the two apart.
+- `examples/*/test/e2e.ts`: each example's end-to-end test: the app started as `npm run dev` starts it, driven over HTTP with the scripted agent (`npm run e2e`). Unit tests are the `*.test.ts` files in each package's and each example's `test/`.
 
 ## Rules
 
@@ -50,7 +50,7 @@ Each in a line; the full text with reasons is in [`docs/rules.md`](docs/rules.md
 
 The steps are in [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md), and in full in [the guide](docs/guide.md#adding-an-interaction). Two more apply in this repo:
 
-- The mocked model plays the agent when no API key is set. It knows only the scenarios in `packages/client/src/worker/script.ts`. New behaviour in an example needs a scenario there.
+- The scripted agent plays when no API key is set. It knows only the scenarios in `packages/client/src/worker/script.ts`. New behaviour in an example needs a scenario there.
 - Guard it with a case in the example's end-to-end test (`examples/<example>/test/e2e.ts`). A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
 
 ## When you change what app developers do
@@ -59,13 +59,13 @@ The shipped guide, `packages/engine/AGENTS.md`, is what their coding agents read
 
 ## Commands
 
-Options and environment variables: [`docs/commands.md`](docs/commands.md).
+All of them: [`CONTRIBUTING.md`](CONTRIBUTING.md). The `substation` command and the environment variables: [`docs/commands.md`](docs/commands.md).
 
 - `npm install`: also builds `packages/*`.
 - `npm run check`: typecheck, then `substation check` on every example: is each app's agent wired correctly? JSON on stdout, exit 1 on errors, each with its fix. The command ships with `@substation-ai/engine`, so an app outside this repo has it too.
 - `npm run test:new-app`: follows `docs/your-own-app.md` word for word in a new app (`docs/test/new-app.ts`). Run it when you change that guide or what a package ships.
-- `npm test`: unit tests. `npm run e2e`: the examples end to end (`examples/*/test/e2e.ts`), mocked model, no network.
-- `npm run dev:documents` (also `dev:tickets`, `dev:quotes`): an example on http://localhost:5173, with the mocked model unless the app's `.env` has a key. `npm run dev` is the documents app.
+- `npm test`: unit tests. `npm run e2e`: the examples end to end (`examples/*/test/e2e.ts`), scripted agent, no network.
+- `npm run dev:documents` (also `dev:tickets`, `dev:quotes`): an example on http://localhost:5173, with the scripted agent unless the app's `.env` has a key. `npm run dev` is the documents app.
 - `npm run build`: after changing `packages/*`, so the examples pick it up.
 
 ## Design

@@ -4,35 +4,7 @@
 
 The contract every other package shares, and the three helpers an app defines its agent with.
 
-```ts
-import { defineTool, defineInteraction, defineResolver, parseArtifact } from "@substation-ai/engine"; // re-exported from here
-import { z } from "zod";
-
-// What the agent reads first.
-const ticket = defineResolver({
-  name: "ticket",
-  resolve: ({ trigger }) => getTicket(parseArtifact(trigger.artifact).id),
-});
-
-// What it may do. The engine checks the policy on every call: "auto", "propose", "deny", or a function.
-const commentOnTicket = defineTool({
-  name: "comment_on_ticket",
-  description: "Add a comment to the ticket.",
-  input: z.object({ ticketId: z.string(), body: z.string().min(1) }),
-  target: ({ ticketId }) => `ticket:${ticketId}`,
-  policy: "auto",
-  execute: ({ ticketId, body }) => addComment(ticketId, "Agent", body),
-});
-
-// What wakes it.
-export const ticketMention = defineInteraction({
-  name: "ticket.mention",
-  trigger: { on: "ticket.commented", when: (e) => e.meta?.mentionsAgent === true },
-  context: [ticket],
-  instructions: "A person tagged you on this ticket. Do what their comment asks.",
-  tools: [commentOnTicket],
-});
-```
+An example of each helper: [the guide for coding agents](../../packages/engine/AGENTS.md#the-one-path).
 
 ## What is in it
 

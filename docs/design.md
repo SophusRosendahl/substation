@@ -1,5 +1,7 @@
 # Design
 
+For people changing Substation. Building an app? See the [guide](guide.md).
+
 The decisions Substation v0 is built on. They are binding: when a change would break one, stop and say so instead of working around it. The rules that follow from them, for day-to-day work, are in [rules.md](rules.md).
 
 ## What it is
@@ -27,7 +29,7 @@ Substation is the plumbing between an app's own items (documents, tickets, quote
 - **Agents call only Substation tools.** Adapters turn off a harness's own shell, file and web tools. A change to another system people see (an issue tracker, a calendar) is a tool whose `execute` calls that system, so policy and the log cover it.
 - **No Vercel dependencies** of any kind.
 - **Friendly to coding agents.** One way to do each thing, strict types, errors that state the fix, `AGENTS.md` kept current.
-- **Demos are for developers.** They show how an app is built, not only the finished app, and use only the public API: no helper files or patches in the repo. They run with no cloud service and no API key, on a mocked model, and `npm run e2e` plays them on every harness.
+- **Demos are for developers.** They show how an app is built, not only the finished app, and use only the public API: no helper files or patches in the repo. They run with no cloud service and no API key, with a scripted agent, and `npm run e2e` plays them on every harness.
 
 ## Approvals
 

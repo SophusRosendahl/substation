@@ -21,7 +21,7 @@ Open **Summarise the customer feedback** and set the owner to **Agent**. The age
 
 Or create a ticket with the agent as its owner, e.g. "Write the changelog" with "What shipped: dark mode, and a faster editor." in the description. Then try the rule on another ticket: `@agent close this` waits for you to accept it, and `@agent give this to Alex` is refused. A comment that does not tag `@agent` starts nothing.
 
-With no API key, a mocked model plays the agent. It works through any ticket and says its draft is scripted. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
+With no API key, a scripted agent takes its place. It works through any ticket and says its draft is scripted. For real answers, pick a real model when `npm run dev` asks, or set a key in `.env` (see `.env.example`).
 
 ## Files
 

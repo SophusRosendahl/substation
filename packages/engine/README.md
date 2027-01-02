@@ -25,7 +25,7 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 
 | | |
 | --- | --- |
-| `new Substation({ interactions, api, intent, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the mocked model, `data/` for the log |
+| `new Substation({ interactions, api, intent, harness, model, apiKey, data, identify })` | Every option has a default: Pi, the first API key in `.env` (else the scripted agent), `data/` for the log |
 | `station.serve({ app, port, host, hint })` | Vite in development, the `dist` build with `NODE_ENV=production`. Without `app`: no front end, only the engine, your API and the agent. Listens on localhost unless told otherwise |
 | `station.record(event)` | Record a person's change from server code (`ctx.station` in an API route) |
 | `station.runs(ref)`, `station.run(id)`, `station.waitForAgent(ref)`, `station.events(ref)` | Read what the agent did, and the event log |
@@ -36,8 +36,8 @@ await station.serve({ app: import.meta.dirname }); // pages, your API, the engin
 ```bash
 npx substation check        # in an app's folder: is its agent wired correctly?
 npx substation intent       # write or refresh agent/intent.yaml: input types and their tools, for you to add cases
-npx substation eval         # play those cases on the model and report what the agent did (--mock: on the mocked model, which plays them as written)
-npx substation setup        # ask who plays the agent (the mock, or a real model and its key) and save it in .env
+npx substation eval         # play those cases on the model and report what the agent did (--mock: with the scripted agent, which plays them as written)
+npx substation setup        # ask who plays the agent (the scripted agent, or a real model and its key) and save it in .env
 ```
 
 `check` loads `agent/station.ts`, `agent/interactions.ts` and the app's tools, lists every interaction with its tools and policies as JSON, and exits 1 on an error: an exported interaction Substation does not run, a duplicate name, an invalid input schema, or a change renamed in a component while its trigger and evals were not. Each issue states its fix.
@@ -57,11 +57,11 @@ await app.post("/api/tickets/t_1/comments", { body: "@agent take this one" });
 await app.until("the ticket done", async () => (await app.json("/api/tickets/t_1")).status === "done");
 ```
 
-It starts the app as `npm run dev` does, on the mocked model, a free port and a throwaway data folder. `app.runs(target)`, `app.detail(runId)` and `app.events(target)` read what the agent did. The example apps' end-to-end tests (`examples/*/test/e2e.ts`) are written with it.
+It starts the app as `npm run dev` does, with the scripted agent, a free port and a throwaway data folder. `app.runs(target)`, `app.detail(runId)` and `app.events(target)` read what the agent did. The example apps' end-to-end tests (`examples/*/test/e2e.ts`) are written with it.
 
 ## Also here
 
 - `appApi(routes)`, `HttpError`: the app's own API (`src/app.ts`).
-- `createEngine`, `createHandler`, `sqliteStorage`: what Substation is built on, for a server that cannot use `station.serve()`. See ["Keeping your own server" in the guide](https://github.com/SophusRosendahl/substation/blob/main/docs/guide.md#keeping-your-own-server).
+- `createEngine`, `createHandler`, `sqliteStorage`: what Substation is built on, for a server that cannot use `station.serve()`. See [Keeping your own server](https://github.com/SophusRosendahl/substation/blob/main/docs/own-server.md).
 
 Source: `src/substation.ts` (Substation), `src/engine.ts` (runs, policy, proposals, approval requests), `src/http.ts` (the HTTP contract harnesses speak), `src/storage.ts` (SQLite, `node:sqlite`).

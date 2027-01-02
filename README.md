@@ -102,10 +102,11 @@ The core of Substation is the event log, tools, policies, interactions and appro
 ## Documentation
 
 - [Bring it to your own app](docs/your-own-app.md): four steps, by hand or with your coding agent.
-- [The guide](docs/guide.md): the reference for everything.
-- [Commands and settings](docs/commands.md).
-- [Harnesses](docs/harnesses.md): how they connect, and how to add one.
-- [`packages/engine/AGENTS.md`](packages/engine/AGENTS.md): the guide for your coding agent.
+- [Common questions](docs/questions.md): databases, Next.js, failures, and what is not there yet.
+- [The guide](docs/guide.md): the reference for everything you write.
+- [All the docs](docs/README.md), also for connecting a harness.
+
+Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

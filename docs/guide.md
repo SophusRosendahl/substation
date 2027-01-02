@@ -1,39 +1,63 @@
 # Guide
 
-How to build an app on Substation: the server, the page, the agent's tools and what wakes it, approvals, and running beyond your own machine. For a first look, run the [tutorials](../tutorials/README.md) instead; to add an agent to an app you have, start with [your own app](your-own-app.md); for the harness side, [harnesses.md](harnesses.md).
+The reference for building an app on Substation. New here? Start with [your own app](your-own-app.md) or a [tutorial](../tutorials/README.md), and come back when you need the details.
 
-An app installs two packages: `@substation-ai/engine` for the server and `@substation-ai/react` for the page, plus `zod`, and `vite` and `tsx` to run it. The worker and the default harness (Pi) come with the engine; `@substation-ai/kits` is optional.
-
-An app meets Substation in four places:
+An app meets Substation in four places, and this guide takes them in order:
 
 | Where | What you write | With |
 | --- | --- | --- |
-| The server | One object that keeps the log, runs the agent and serves the app | `new Substation({ interactions, api, intent })`, `station.serve()` |
-| The page | Which saves the agent should hear about | `useAgentic(ref, saves)` |
-| The tools | What the agent may do, each with a policy | `defineTool` |
-| The interaction | What wakes the agent, what it reads, what it is told | `defineInteraction`, `defineResolver` |
+| [The server](#the-server) | One object that keeps the log, runs the agent and serves the app | `new Substation({ interactions, api, intent })`, `station.serve()` |
+| [The page](#connecting-an-item-in-react) | Which changes the agent should hear about | `useAgentic(ref, saves)` |
+| [The agent](#adding-an-interaction) | What wakes it, what it reads, and what it may do | `defineInteraction`, `defineResolver`, `defineTool` |
+| [The intent file](#intent-what-the-agent-should-do-by-example) | What it should do, by example. Also its evals | `agent/intent.yaml` |
 
-## Substation: one object for your app
+Some words you will meet:
 
-`new Substation()` is where an app starts. It keeps the event log, runs the agent on the harness and model you pick, and serves your app with Substation connected. The [first notebook](../tutorials/1-build-a-document-reviewer.ipynb) creates one from scratch; in an app, the same lines go in its server.
+- **Artifact**: one item in your app, written as `type:id`, such as `ticket:t_1`.
+- **Event**: a change to an artifact, such as `ticket.commented`.
+- **Run**: one piece of work by the agent, started by an event.
+- **Policy**: whether a tool call is applied, waits for a person, or is refused.
+- **Harness**: the program that runs the agent, such as Pi or the Claude Agent SDK.
+
+## The server
+
+An app installs `@substation-ai/engine` for the server, `@substation-ai/react` for the page, and `zod`. It needs `vite` and `tsx` to run. The default harness, Pi, comes with the engine.
 
 ```ts
+// agent/station.ts
 import { Substation } from "@substation-ai/engine";
+import { api } from "../server/api.js";
+import * as interactions from "./interactions.js";
 
-const station = new Substation({
-  interactions: [ticketMention],           // what wakes the agent, what it reads and which tools it may call
-  harness: "pi",                           // "pi" (default), "claude-agent", "hermes" or "nat"
-  model: "anthropic/claude-sonnet-4-6",    // "provider/model-id", or "mock" (the default): a scripted stand-in
-  apiKey: process.env.ANTHROPIC_API_KEY,   // to the worker only; never in the log or the page
-  api,                                     // your appApi: served under /api
-  intent: new URL("./intent.yaml", import.meta.url),  // what the agent should do, by example; also its evals
-  data: "data",                            // the event log, data/substation.db
+export const station = new Substation({
+  interactions: Object.values(interactions),          // what wakes the agent, what it reads and may do
+  api,                                                // your routes, or your Express app
+  intent: new URL("./intent.yaml", import.meta.url),  // what the agent should do, by example
 });
-await station.serve({ app: ".", port: 5173 });  // Vite (your vite.config.ts), your API, the engine under /substation, and the worker
 ```
 
-- **Reading runs.** `station.record(event)` records a person's change from server code. `station.runs("ticket:t_1")` lists the agent's runs, and `station.run(id)` returns one with its detail (`detail[0]` is the prompt: `system` and `user`). `await station.waitForAgent("ticket:t_1")` waits until it is done. In a notebook, `station`, a run and `station.view()` show themselves.
-- **Errors state the fix.** An unknown harness, a model without its provider, or a key with no model throws with what to pass instead.
+```ts
+// server.ts
+import { station } from "./agent/station.js";
+
+await station.serve({ app: import.meta.dirname }); // the page, your API, Substation and the agent, on one port
+```
+
+`new Substation()` also takes:
+
+| Option | What it is | Without it |
+| --- | --- | --- |
+| `harness` | `"pi"`, `"claude-agent"`, `"hermes"` or `"nat"` | `SUBSTATION_HARNESS`, else Pi |
+| `model` | `"provider/model-id"`, or `"mock"` for the scripted agent | `SUBSTATION_MODEL`, else the first API key in the app's `.env`, else the scripted agent |
+| `apiKey` | The model's key. It is never in the log or the page | The key in `.env` |
+| `data` | The folder for the event log | `data/` |
+| `identify` | Who is calling: see [Beyond localhost](#beyond-localhost) | Every request is trusted |
+
+`station.serve()` takes `app` (your app's folder; leave it out for no front end), `port` (default 5173), `host` and `hint`, a line printed when the app is ready.
+
+**In development**, use `"dev": "substation setup && tsx watch server.ts"`. Vite updates the page as you edit, and a change in `agent/` or `server/` restarts the server. Your `vite.config.ts` needs no Substation plugin. **In production**, run `vite build`, then `NODE_ENV=production tsx server.ts`.
+
+**To read what the agent did** from server code: `station.runs("ticket:t_1")` lists its runs, `station.run(id)` gives one with its prompt and tool calls, `station.events("ticket:t_1")` reads the log, and `await station.waitForAgent("ticket:t_1")` waits until it is done.
 
 ### Which models run on which harness
 
@@ -50,53 +74,28 @@ You pick both with a setting, but not every pair works:
 
 A pair that does not work stops with the models that do. To compare all four harnesses on one model, use one from Alibaba or Fireworks. `claude-agent` needs `npm install @anthropic-ai/claude-agent-sdk`; `hermes` and `nat` are Python and need [uv](https://docs.astral.sh/uv/).
 
-Substation is the one way to start an app. A server that cannot use `station.serve()` mounts the engine itself: see [Keeping your own server](#keeping-your-own-server).
+### Routes without Express
 
-## The app's API and its server
-
-An app's own API is a set of routes. Each route gets `station`, the Substation serving the API, to record the person's change once it is saved:
+Have an Express app? Pass it as `api`, without its `listen()`. For a new app, `appApi` is a short way to write routes:
 
 ```ts
 // server/api.ts
 import { appApi, HttpError } from "@substation-ai/engine";
 
 export const api = appApi({
-  "GET /notes/:id": ({ params }) => notes.get(params.id!) ?? fail(`No note ${params.id}.`, 404),
-  "POST /notes": async ({ body, station }) => {
-    const note = notes.create(await body(noteInput));
-    await station.record({ artifact: `note:${note.id}`, change: "created", actor: user, meta: { mentionsAgent: mentionsAgent(note.text) } });
+  "GET /notes/:id": ({ params }) => {
+    const note = notes.get(params.id!);
+    if (!note) throw new HttpError(`No note ${params.id}.`, 404);
     return note;
   },
-  "POST /comments": async ({ body, station }) => comments.post(station, await body(commentInput), user), // a kit's door records it
+  "POST /notes": async ({ body }) => notes.create(await body(noteInput)), // noteInput: a zod schema
 });
-const fail = (message: string, status: number): never => { throw new HttpError(message, status); };
 ```
 
-`body(schema)` reads the JSON body and validates it with zod; a failure answers 400 with the issues and the fields to send. What a route returns is sent as JSON; an error with a numeric `status` answers with it; anything else is a 500 with the message. POST needs `Content-Type: application/json` (so another site cannot post a form here), and so does any route that reads a body. A route that sends something else (a PDF) writes to `res` and returns nothing. Routes live under `/api` (`appApi(routes, { prefix })` changes it), and an unknown route answers 404 with the list. `api.request(method, path, body)` calls a route in process (starters read items this way).
-
-The app's Substation and its server are two short files, the same in every example:
-
-```ts
-// agent/station.ts
-import { Substation } from "@substation-ai/engine";
-import { api } from "../server/api.js";
-import * as interactions from "./interactions.js";
-
-export const station = new Substation({ interactions: Object.values(interactions), api, intent: new URL("./intent.yaml", import.meta.url) });
-```
-
-```ts
-// server.ts
-import { station } from "./agent/station.js";
-
-await station.serve({ app: import.meta.dirname, hint: "what to try first" });  // hint: printed with the address once the app and the agent are ready
-```
-
-`"dev": "substation setup && tsx watch server.ts"` in development (`setup` asks once who plays the agent): Vite serves the pages (with the app's `vite.config.ts`, which needs no Substation plugin) and updates them as you edit. A change in `agent/` or `server/` restarts it. `NODE_ENV=production tsx server.ts` after `vite build`: the build in `dist` instead. Either way the API, the engine under `/substation` and the worker come with it, on `PORT` (default 5173). The worker is `@substation-ai/client/worker`: the harness in `SUBSTATION_HARNESS` (default Pi), the model in `SUBSTATION_MODEL` or the first provider key in the app's `.env`, else the mocked model. To run workers elsewhere, set `SUBSTATION_WORKER=off` and start them with `SUBSTATION_URL=http://<host>:<port>/substation substation-worker`.
-
-Without `app`, `station.serve()` runs the engine, your API and the agent with no front end. `await station.events()` reads the event log, or one item's part of it: `station.events("ticket:t_1")`.
-
-`station.serve()` listens on localhost unless you pass `host` (or set `HOST`); before anyone else can reach the server, give `new Substation({ identify })` who is calling (see [Beyond localhost](#beyond-localhost)).
+- Routes live under `/api`. `appApi(routes, { prefix })` changes that.
+- What a route returns is sent as JSON. To send something else, such as a PDF, write to `res` and return nothing.
+- `body(schema)` checks the JSON body. A wrong one answers 400 and says which fields to send.
+- A request with a body needs `Content-Type: application/json`, so another site cannot post a form here.
 
 ## Connecting an item in React
 
@@ -108,25 +107,50 @@ return <TicketView ticket={ticket} onComment={agent.commented} working={agent.ac
 ```
 
 - Each call saves as before, then records the change: `ticket:t_1` + `commented` is the trigger `ticket.commented`. A text argument that tags @agent sets `meta.mentionsAgent`; a result with a string `id` becomes the event's `ref`.
-- The change is recorded from the browser after the save succeeded. It waits in an outbox (localStorage) until the engine has it, and a failed send is retried on reconnect and after a reload with the same idempotency key, so it is recorded once. A change the engine refuses is dropped, and `agent.error` says why.
+- The change is recorded after the save succeeded, and only once: if the connection drops, the browser tries again. If Substation refuses the change, `agent.error` says why.
 - `onChange` runs when anyone changes the item, the agent included, so the page can refetch it.
-- `agent.run`, `agent.active`, `agent.suggestions` (pending proposals) and `agent.questions` show the agent's activity; or use the components (`AgentStatus`, `Proposals`, `Questions`).
+- `agent.run`, `agent.active`, `agent.suggestions` (pending proposals) and `agent.questions` show the agent's activity; or use the ready-made components (`AgentStatus`, `Proposals`, `Questions`): see [Templates](templates.md).
 
-The engine sets the signed-in person as the actor when Substation has `identify` (see [Beyond localhost](#beyond-localhost)); without it, it trusts the browser, which is fine on localhost only. Server code records the same event with `station.record()` (`ctx.station` in an API route).
+### A change that does not come from the page
+
+Record it on the server, after you saved it. Not in both places, or it is recorded twice:
+
+```ts
+await station.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note) } });
+```
+
+`station` is in the context of an `appApi` route; in an Express route, import it from `agent/station.ts`. `mentionsAgent(text)` is the rule for what counts as tagging the agent, the same on the server and in the page. Add `meta.target` when a page that shows another artifact should hear about it, such as the customer an order belongs to.
+
+### Setting up the page
+
+Wrap the app once. `user` says who is using the page; without users yet, leave the provider out and the person is "You".
+
+```tsx
+import "@substation-ai/react/styles.css";
+
+<SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
+```
+
+`onNavigate` is for links in the agent's components: take the reader to that artifact's page. The page then scrolls to the suggestion, or to the element you marked `data-substation-artifact="thread:…"`.
+
+To show the agent's work, use the [components](templates.md#for-the-page), or draw your own with the hooks:
+
+```tsx
+const { proposals, approve, reject } = useProposals(`doc:${docId}`);
+const { pending, answer } = useApprovals(`comment:${commentId}`);
+const { effects } = useRunEffects(runId);
+// approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
+```
+
+Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the [HTTP routes](harnesses.md#routes).
 
 ## Adding an interaction
 
-The app records what people do (in an API route with `station.record`, or in React with `useAgentic`). The server says what wakes the agent, what it reads and what it can do, in an interaction. `examples/tickets` is the shortest complete example of every step below; its `agent/interactions.ts` is two interactions in under 50 lines.
+An interaction says what wakes the agent, what it reads and what it may do. `examples/tickets` is the shortest complete example: its `agent/interactions.ts` has two. Working with documents, comment threads or work in steps? A [kit](templates.md#for-the-agent) has most of this ready.
 
-**1. The data and its changes.** Keep each change a person can make as one function with one zod schema, in `server/` (`changeTicket` and `ticketChange` in `examples/tickets/server/tickets.ts`). The route validates with the schema; the agent's tool will extend it. People and the agent then go through the same door.
+**1. One function per change.** Keep each change a person can make as one function, in `server/`. Your route calls it, and so does the agent's tool, so people and the agent follow the same rules.
 
-**2. The person's change, recorded.** In React, `useAgentic` records it after the save. From server code, record it with the route's `station`:
-
-```ts
-await station.record({ artifact: `order:${order.id}`, change: "placed", actor: user, meta: { mentionsAgent: mentionsAgent(note), target: `customer:${order.customerId}` } });
-```
-
-`meta.mentionsAgent` is what a trigger filters on (`mentionsAgent`, from `@substation-ai/engine` on the server and `@substation-ai/react` in the page, is one rule for both). `meta.target` routes the event to a page that watches another artifact.
+**2. The person's change, recorded.** With `useAgentic` in the page, or `station.record` on the server: see [above](#connecting-an-item-in-react).
 
 **3. A resolver: what the agent reads first.** `defineResolver({ name, resolve })`, next to the interaction in `agent/interactions.ts`. Fetch what the agent needs from the trigger (`parseArtifact(trigger.artifact).id`).
 
@@ -163,11 +187,9 @@ export const orderPlaced = defineInteraction({
 
 **6. A test, on a real engine.** In the app's `test/` folder, like `examples/tickets/test/tickets.test.ts`: `createEngine` on `sqliteStorage(":memory:")`, then `engine.record` → `engine.claim` → `engine.callTool` → `engine.approve`, and `engine.close()` in `after()`.
 
-**7. The mocked model.** The mocked model plays the agent when no API key is set, and always in e2e. In your own app it plays the cases of `agent/intent.yaml` with your tools, so a new case is all it needs. The example apps in this repo have richer scenarios in `packages/client/src/worker/script.ts`, shared by every harness: when you change an example, add one there for the new behaviour, and a case in the example's end-to-end test (`examples/<example>/test/e2e.ts`) to guard it. That test starts the app with `startApp` from `@substation-ai/engine/testing` and plays the request over HTTP. A question is answered in the same run on the Claude Agent SDK and Hermes, and in a continuation run on Pi and the NeMo Agent Toolkit: a scenario that asks must handle both.
+**7. Try it without a key.** The scripted agent plays the cases of `agent/intent.yaml` with your tools, so a new case is all it needs.
 
-**8. `npm run check`.** It lists every interaction with its tools and policies, and fails on one Substation does not run.
-
-If `@substation-ai/kits` covers the item (text documents, comment threads, work in steps), start there instead: give the kit a store over your data in `agent/tools.ts` and list its parts in the interaction. See [Kits](#kits-templates-for-the-agent).
+**8. `npx substation check`.** It lists every interaction with its tools and policies. It fails on one Substation does not run, and on evals that no longer fit the app.
 
 ## Intent: what the agent should do, by example
 
@@ -204,7 +226,7 @@ ticket.commented:                                 # an input type (generated)
 `agent/station.ts` passes the file to Substation as `intent`; without it the agent never sees the cases. The file is then read twice:
 
 - **The prompt.** The cases of the input type that woke the agent are added to the interaction's instructions, as written, if the interaction has the tools they call: the agent sees `{person}`, never the values under `try`. Keep the interaction's own `instructions` to who the agent is and the rules that hold for every input.
-- **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via` (and records it, if your server does not), and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays the cases on the mocked model, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
+- **The eval.** `npx substation eval` plays every row of `try` on the model the app uses: it starts the app fresh, makes the change through `via` (and records it, if your server does not), and compares the agent's calls with `output`. Two checks come for free on every row: the run does not fail, and after a refusal the agent does not make that change another way. `--mock` plays them with the scripted agent, to see that the file is wired before you spend on a key. It exits 1 when a row fails, and prints the rows as JSON.
 
 `substation check` checks the file too: a case that names a tool or an argument the input type does not have, a result the tool's policy can never give, or a placeholder without a value is an error, each with its fix. So is a change renamed in a component: it names the cases that test the old one.
 
@@ -212,7 +234,7 @@ The policy stays in code. The file says what should happen; the policy is what m
 
 ## Policies and approvals
 
-There are two kinds, and they never mix ([design](design.md#approvals)).
+There are two kinds, and they never mix.
 
 **Proposals: a human approves a tool's effect.** A tool with `policy: "propose"`, or a policy function that returns it, stores a proposal instead of executing; the agent does not wait. Policy functions let the app's users set the rules:
 
@@ -245,120 +267,20 @@ export const setNoteTitle = defineTool({
 
 Use a policy for what must never happen without a person. Use instructions for when the agent should check with someone.
 
-## Showing the agent in the page
-
-`@substation-ai/react` is the React connector. Wrap the app once. `onNavigate` is how a link in an agent component takes the reader to a place in your app: route to the artifact's page, and the connector then scrolls to the proposal (`data-substation-proposal`, set by `<Proposals>`) or to the element you marked `data-substation-artifact="thread:…"`. The connector never needs your router or editor:
-
-```tsx
-import "@substation-ai/react/styles.css";
-
-<SubstationProvider client={new SubstationBrowserClient({ user })} onNavigate={({ artifact }) => navigate(pathOf(artifact))}>
-```
-
-The provider says who is using the page. An app without users yet can leave it out: the hooks and components then connect to `/substation`, and the person is "You".
-
-A run's changes read as their tool's `label`, which the engine stores with each call: `defineTool({ ..., label: ({ edits }) => \`${edits.length} edits\` })`. Without one they read as the tool and its target (`propose_edit on doc:contract`).
-
-The components are Substation's templates for the page: ready-made parts that take your data and your functions, and never keep the data. Use them where they fit, and your own parts everywhere else:
-
-```tsx
-<AgentStatus about={`thread:${threadId}`} />        {/* working, waiting for an answer, or the outcome, with steps and effects */}
-<Questions target={`thread:${threadId}`} />         {/* the agent's open questions, with option buttons or a text box */}
-<Proposals target={`doc:${docId}`} tool="propose_edit" render={(call) => <Diff input={call.input} />} />
-<RunEffects runId={runId} />                        {/* what a run changed: applied, proposed or refused, each linking to its place */}
-<RunSteps runId={runId} />                          {/* the run's prompt and tool calls */}
-<TextDocument blocks={doc.blocks} suggestions={useTextSuggestions(`doc:${docId}`)} highlights={anchors} onSelect={setSelection} />  {/* text with the agent's pending edits as tracked changes; a selection becomes { block, quote } */}
-<EditProposals target={`doc:${docId}`} />           {/* Proposals for propose_edit, each edit a tracked change; `tool` for your own tool that takes { find, replace } */}
-<CommentPane comments={ticket.comments} onComment={agent.commented} />  {/* a form and the comments ({ author, text }), for any item; your app keeps them */}
-<MentionTextarea value={body} onChange={…} />       {/* @agent marked as you type; Ctrl+Enter sends the form */}
-<MentionText text={c.body} about={`comment:${c.id}`} />  {/* posted text; with about, the agent's status when it tags the agent */}
-```
-
-`AgentStatus` includes the agent's questions at `about`; use `Questions` for questions the agent put elsewhere. `MentionText` shows it under text that tags the agent, by `mentionsAgent(text)`, the rule your server uses for `meta.mentionsAgent`. Your app's own screens (lists, forms, settings) stay yours.
-
-They are unstyled apart from `styles.css`: restyle them through their `data-substation` attributes and the `--substation-*` CSS variables, or use the hooks and render everything yourself:
-
-```tsx
-const { proposals, approve, reject } = useProposals(`doc:${docId}`);
-const { pending, answer } = useApprovals(`comment:${commentId}`);
-const { effects } = useRunEffects(runId);
-// approve(p.id), reject(p.id); answer(q.id, { choice }) or answer(q.id, { text })
-```
-
-Without React, use `SubstationBrowserClient` from `@substation-ai/react/client`, or the [HTTP routes](harnesses.md#routes).
-
-## Kits: templates for the agent
-
-`@substation-ai/kits` has the agent's side of the artifacts most apps have, so you don't write it yourself. Each kit works on your data through a store you pass (plain functions over your database), and gives you parts to list in your own interactions:
-
-| Kit | Tools | Resolvers | Also |
-| --- | --- | --- | --- |
-| `textDocuments(store, { docOf, rules, fallback })` | `read_document`, `propose_edit` (exact quotes, every problem reported at once, stale on approval when the text moved) | `document`, `related` | `policy`: your users' rules per document or section; `fallback` decides edits no rule covers |
-| `commentThreads(store, { documents })` | `reply_to_thread` (only in the run's own thread) | `thread` | `trigger` (@agent, grouped by thread), `instructions`, `post` (a person's comment: checked, stored, recorded), `docOf` |
-| `workflowSteps(store, { steps, people, signOff })` | `set_field` (one field, with its source; null when the request does not say), `submit_step` (to people for sign-off; refused until every field is set and the step's `ready` passes) | `step` | `trigger(name)` and `instructions(name)` per step, `own` / `saveData` / `flowOf` for your own step tools, `start` / `comment` / `approve` (people's changes: stored, recorded), `pending` |
-
-```ts
-// agent/tools.ts
-export const comments = commentThreads(db.comments, { documents: db.documents });
-export const docs = textDocuments(db.documents, { docOf: comments.docOf, rules: (docId) => db.rulesFor(docId) });
-
-// server: a person's comment goes through the kit's door, which records the event that starts the run
-await comments.post(station, input, user);
-```
-
-`workflowSteps` runs work in steps: the agent does one, the people `signOff(step, flow)` names approve it, and only then is the next step handed to the agent (`step.updated` with `meta.turn = "agent"`, which the step's trigger starts on). A sign-off is a person's change, not a proposal ([design](design.md#approvals)). An @agent comment on a step in review hands it back with the comment as the request (pass `{ toAgent: true }` to `comment` when people only talk to the agent there, so nobody has to tag it, as the quotes demo does); while the agent works, it reaches the running agent like any new input. A flow's request is the customer's text. A step's own work beyond fields is your tool: check the run's step with `own(stepId, run)` in its `check`, store its output with `saveData`, and give it `within: flowOf` so its changes are recorded on the flow, where the page watches (the quotes demo's `set_menu` and `make_pdf`, in `examples/quotes/agent/tools.ts`). In React, `AgentFields` shows the fields live: a shimmer where the agent is still working, the one it set last marked, a field it set to null as missing.
-
-`fallback(ctx, edit)` returns `{ decision: "auto" | "propose", reason? }` for an edit no rule covers, e.g. `auto` for a whitespace-only edit. A kit's `instructions` are a default: pass your own string to the interaction instead. When a kit does not fit, write the tool with `defineTool`; there is no other way to extend one.
-
 ## Beyond localhost
 
-Without options the handler trusts every request, including the `by` in approve, reject, answer and cancel: fine on localhost, which is where `station.serve()` listens unless you set `host` (or `HOST`). Anywhere else, pass `identify` (to `new Substation({ identify })` or `createHandler`), which says who is calling:
+Without `identify`, Substation trusts every request. That is fine on your own machine, which is where `station.serve()` listens unless you set `host` (or `HOST`). Before anyone else can reach the server, say who is calling:
 
 ```ts
-new Substation({ interactions, api, identify: (req) => sessionUser(req) }); // the person, from your app's session cookie, or undefined
+new Substation({ interactions, api, intent, identify: (req) => sessionUser(req) }); // from your session cookie, or undefined
 ```
 
-Then a request with no caller gets 401; harness routes need an agent or system caller, and approving, rejecting and answering a human one; a `by` (or a human's event `actor`) in a body is replaced by the caller. The worker `station.serve()` starts gets a secret of its own and is let in by it. For a worker you start elsewhere, set the same `SUBSTATION_TOKEN` there and on the server; with your own server, pass it as `createHandler(engine, { identify, token: process.env.SUBSTATION_TOKEN })`.
+Now a request from someone who is not signed in gets a 401, only people can approve, reject and answer, and the log has the signed-in person, whatever the browser says.
 
-`identify` says who someone is, not what they may see: any signed-in person can read any run, its prompt included, and decide on any proposal. A policy function can refuse an approval (`approvedBy` in its context), but nothing limits reading yet.
+**`identify` says who someone is, not what they may see.** Anyone signed in can read every run, its prompt included, and decide on every proposal. A policy function can refuse an approval (`approvedBy` in its context), but nothing limits reading yet. If people in your app may not see each other's items, do not open it to them yet.
+
+The agent's worker that `station.serve()` starts is let in by itself. To run workers elsewhere, set `SUBSTATION_WORKER=off` on the server, the same `SUBSTATION_TOKEN` on both sides, and start them with `SUBSTATION_URL=http://<host>:<port>/substation npx substation-worker`.
 
 ## Keeping your own server
 
-An Express or Connect app needs none of this: pass it as `new Substation({ api: app })`, without its `listen()`, and `station.serve()` serves it with the page.
-
-This is for a server that cannot use `station.serve()`: another framework's server, or a process that only runs the engine. Everything else in this guide works the same.
-
-The engine runs inside your app's process; harnesses reach it over HTTP.
-
-```ts
-// agent/engine.ts
-import { createEngine, sqliteStorage } from "@substation-ai/engine";
-import * as defined from "./interactions.js";
-
-export const engine = createEngine({ interactions: Object.values(defined), storage: sqliteStorage("substation.db") });
-```
-
-```ts
-// server.ts
-import { createServer } from "node:http";
-import { createHandler } from "@substation-ai/engine";
-import { engine } from "./agent/engine.js";
-
-const substation = createHandler(engine); // answers under /substation, calls next() for anything else
-createServer((req, res) => substation(req, res, () => app(req, res))).listen(3000);
-```
-
-`app` is your own request handler. With Express or Connect, mount it as middleware instead: `app.use(createHandler(engine))`, before any body parser such as `express.json()` (mounted after one, it reads the parsed `req.body`).
-
-Then, wherever your app makes a change a person asked for, record it:
-
-```ts
-await engine.record({
-  artifact: `note:${note.id}`,
-  change: "created",
-  actor: { kind: "human", id: user.id, name: user.name },
-  meta: { mentionsAgent: mentionsAgent(note.text), target: `doc:${note.docId}` },
-});
-```
-
-and start a worker with `SUBSTATION_URL=http://localhost:3000/substation`. `station.serve()` does all of this for you; this is for an app that keeps its own server.
+An Express or Connect app is passed as `api`. For a server that cannot use `station.serve()`, see [Keeping your own server](own-server.md).

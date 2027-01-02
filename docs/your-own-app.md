@@ -23,7 +23,7 @@ npm install @substation-ai/engine @substation-ai/react zod
 npm install -D vite tsx        # to serve the page, and to run TypeScript
 ```
 
-This is for a React app built with Vite, with an Express server or none. For anything else, see [Keeping your own server](guide.md#keeping-your-own-server) in the guide.
+This is for a React app built with Vite, with an Express server or none. Something else? See [Common questions](questions.md) and [Keeping your own server](own-server.md).
 
 Say the app has support cases, a page that shows one, and an API with `GET /cases/:id` and `POST /cases/:id/replies`.
 
@@ -138,7 +138,7 @@ import { station } from "./agent/station.js";
 await station.serve({ app: import.meta.dirname }); // the folder with your index.html
 ```
 
-Make it the `dev` script in `package.json`. The first time, `substation setup` asks who plays the agent: the mocked model, or a real one with your key.
+Make it the `dev` script in `package.json`. The first time, `substation setup` asks who plays the agent: the scripted agent, or a real one with your key.
 
 ```json
 "dev": "substation setup && tsx watch server.ts"
@@ -151,7 +151,7 @@ npx substation check
 npm run dev
 ```
 
-Write `@agent tell them it ships on Monday` in a reply. With no API key a mocked model plays your case: a real suggestion from your own function, waiting for your yes, in words that are not a real model's. Add a key and the agent writes its own.
+Write `@agent tell them it ships on Monday` in a reply. With no API key the scripted agent plays your case: a real suggestion from your own function, waiting for your yes, in words that are not a real model's. Add a key and the agent writes its own.
 
 That is the whole integration: your data and your functions stay where they are, and the agent goes through them.
 
@@ -186,4 +186,4 @@ npm run dev -w my-app
 - **Pick a model.** A key in the app's `.env`, or `new Substation({ model, apiKey })`.
 - **Pick a harness.** Pi by default; `harness: "claude-agent"`, `"hermes"` or `"nat"` runs the same app on another one. The Claude Agent SDK needs `npm install @anthropic-ai/claude-agent-sdk`; Hermes and the NeMo Agent Toolkit need [uv](https://docs.astral.sh/uv/).
 
-More on each part: the [guide](guide.md).
+More on each part: the [guide](guide.md). Databases, failures and what is not there yet: [Common questions](questions.md).

@@ -127,7 +127,7 @@ An app installs two packages, plus `zod`, and `vite` and `tsx` as dev dependenci
          try:                                                # each row is one run, and fills via, on, input and output
            - { ticket: t_1, status: done }
    ```
-8. Add `"check": "substation check"`, `"intent": "substation intent"` and `"eval": "substation eval"` to the app's `package.json` scripts, so they run as `npm run …`. `npx substation eval --mock` plays the cases on the mocked model: it proves the wiring (the routes, the tools, the policies), not the agent. `npx substation eval`, with a model key, plays them on the real one. Each case starts the app fresh on a port of its own (`PORT`), so do not fix the port in `server.ts` without reading it: `port: Number(process.env.PORT) || 5173`.
+8. Add `"check": "substation check"`, `"intent": "substation intent"` and `"eval": "substation eval"` to the app's `package.json` scripts, so they run as `npm run …`. `npx substation eval --mock` plays the cases with the scripted agent: it proves the wiring (the routes, the tools, the policies), not the agent. `npx substation eval`, with a model key, plays them on the real one. Each case starts the app fresh on a port of its own (`PORT`), so do not fix the port in `server.ts` without reading it: `port: Number(process.env.PORT) || 5173`.
 9. `npx substation check`. It lists every interaction with its tools and policies, and fails on what is wired wrong, each error with its fix.
 
 ### A test
@@ -171,8 +171,8 @@ curl -X POST $S/proposals/<id>/approve -H "$J" -d '{"by":{"kind":"human","id":"u
 
 ## Running it
 
-- `substation setup && tsx watch server.ts` in development (`setup` asks once, in a terminal, who plays the agent: the mocked model or a real one with its key); `vite build`, then `NODE_ENV=production tsx server.ts`.
-- With no API key a mocked model plays the agent. It plays the cases in `agent/intent.yaml` with your tools, so write one case first and use its `input` in the app: the calls, proposals and refusals are real, the words are not. To anything else it answers which cases it knows. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default). `claude-agent` needs `@anthropic-ai/claude-agent-sdk` installed; `hermes` and `nat` need uv.
+- `substation setup && tsx watch server.ts` in development (`setup` asks once, in a terminal, who plays the agent: the scripted agent or a real one with its key); `vite build`, then `NODE_ENV=production tsx server.ts`.
+- With no API key a scripted agent takes its place. It plays the cases in `agent/intent.yaml` with your tools, so write one case first and use its `input` in the app: the calls, proposals and refusals are real, the words are not. To anything else it answers which cases it knows. Set one key in the app's `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `FIREWORKS_API_KEY`) for a real model, and `SUBSTATION_HARNESS` to pick the harness (`pi` by default). `claude-agent` needs `@anthropic-ai/claude-agent-sdk` installed; `hermes` and `nat` need uv.
 - The event log is in `data/`: add `data/` and `.env` to `.gitignore`, and `agent` and `server.ts` to `include` in `tsconfig.json`. The log stays when an app that keeps its data in memory restarts; delete `data/` to start over.
 - The server listens on localhost. Before anyone else can reach it, pass `identify` to `new Substation()` to say who is calling: the signed-in person, or undefined. The worker is let in by itself. Any signed-in person can read every run and decide on every proposal, so do not open the app to people who may not see each other's items.
 
